@@ -1,3 +1,28 @@
+# convey 1.2.0
+
+The numbers in parentheses are the items of the revision plan of the package.
+
+## New
+
+* `abs_thresh` accepts a variable of the design, such as `abs_thresh = ~ z`, in `svyfgt()`, `svyfgtdec()`, `svywatts()`, `svywattsdec()` and `svyrich()`. Each person has the poverty or richness threshold of the row, also in domains and in database-backed designs. A numeric vector is still accepted, and must have one value for each row of the design. With `na.rm = TRUE`, rows with a missing threshold are dropped (item 8).
+
+## Corrected results
+
+* `svygpg()` finds men and women by the labels of `sex`, and stops with an error if they are not 'male' and 'female'. Before, it took the first level as women, so it returned a wrong gap, without a warning, when "male" was the first level, as in the `eusilc` data of the `laeken` package (item 20).
+* Standard errors of `svyfgt()`, `svyfgtdec()` and `svywattsdec()` in linearized designs, with a relative threshold and incomes exactly at the threshold, which happens with rounded incomes. The ones of the poverty rate, and of the measures that use it, were missing, and so were the design effects of the poverty rate in replicate-weighted designs (item 6).
+* Standard errors of `svyarpt()` in replicate-weighted designs when `percent` is not 0.6, because the replicates always used 0.6 (item 22).
+* Standard errors of `svyfgtdec()` in replicate-weighted designs with a relative threshold, which left out the variability of the threshold. They are now the ones of `svyfgt()` (item 23).
+* Standard errors of `svyrich()` with `type_measure = "FGTT1"`, `g = 0` and a relative threshold in linearized designs, which left out the variability of the threshold. They are now the ones of `svyfgt()` with `g = 0` at the same threshold (item 25).
+* Linearized variables and design effects of `svyfgt()` and `svyrich()` in replicate-weighted designs with `type_thresh = "relq"`, which used the density of the incomes at the threshold and not at the quantile. The standard errors do not change (item 24). The ones of `svyrich()` with `type_measure = "FGTT1"` and `g = 0` also change with `type_thresh = "relm"` (item 25).
+
+Except for `svygpg()`, no estimate changes. No other standard error changes. In replicate-weighted designs, the design effect of `svylorenz()` at the quantile 1, where the curve is always 1, is `NaN`, as it is at the quantile 0. It was the ratio of a rounding error to zero.
+
+## Speed
+
+* With replicate weights, the incomes are sorted once, and not in each replicate, in `svygini()`, `svyzenga()`, `svylorenz()`, `svypoormed()` and `svyrmpg()` (items 3 and 4).
+* With replicate weights, the logarithms and powers of the incomes are computed once, and not in each replicate, in `svygei()`, `svygeidec()`, `svyatk()`, `svyjdiv()` and `svyjdivdec()`.
+* The poverty and richness measures compute the gap only for the people below or above the threshold, in `svyfgt()`, `svyfgtdec()`, `svywatts()`, `svywattsdec()` and `svyrich()`.
+
 # convey 1.1.0
 
 The numbers in parentheses are the items of the revision plan of the package.
