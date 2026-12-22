@@ -181,6 +181,13 @@ threshold_mean_linearized <-
 # values of the selected rows, for objects that have one value or one per row
 rows_of <- function(x , rows) if (length(x) == 1) x else x[rows]
 
+# weighted total of x. rows with zero weight do not count, even if x is missing or
+# infinite.
+weighted_total <- function(x , w) {
+  total <- sum(w * x)
+  if (is.na(total)) sum((w * x)[w != 0]) else total
+}
+
 
 ### replicates ----------------------------------------------------------------
 

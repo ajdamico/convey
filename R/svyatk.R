@@ -250,7 +250,9 @@ svyatk.svyrep.design <-
 
     # compute point estimate and replicates
     estimate <- CalcAtkinson(y , w[rows] , epsilon)
-    qq <- replicate_estimates(design , w , rows , function(wi) CalcAtkinson(y , wi , epsilon))
+    score <- CalcAtkinson_Score(y , epsilon)
+    qq <-
+      replicate_estimates(design , w , rows , function(wi) CalcAtkinson(y , wi , epsilon , score))
 
     # name of the estimate
     labels <- income_name(formula)
@@ -317,30 +319,33 @@ svyatk.DBIsvydesign <-
 
 
 CalcAtkinson <-
-  function(yk , wk , epsilon) {
+  function(yk , wk , epsilon , score = CalcAtkinson_Score(yk , epsilon)) {
 
     # filter observations
-    wk <- ifelse( yk > 0 & wk != 0 , wk , 0 )
-    yk <- ifelse( wk !=0 , yk , 1 )
+    wk[which(yk <= 0)] <- 0
 
     # compute intermediate statistics
     U0 <- sum( wk )
-    U1 <- sum( wk * yk )
-    T0 <- sum( wk * log( yk ) )
-    T1 <- sum( wk * yk * log( yk ) )
+    U1 <- weighted_total(yk , wk)
+    U.score <- weighted_total(score , wk)
 
     # compute values
     if (epsilon == 1) {
-      res <- 1 - ( U0 / U1 ) * exp( T0 / U0 )
+      1 - ( U0 / U1 ) * exp( U.score / U0 )
     } else {
-      U.neps <- sum( wk * yk^( 1 - epsilon ) )
       afac <- epsilon / ( 1 - epsilon )
       bfac <- 1 / ( 1 - epsilon )
-      res <- 1 - ( U.neps^bfac ) / ( U0^afac * U1)
+      1 - ( U.score^bfac ) / ( U0^afac * U1)
     }
-    res
 
   }
+
+# part of the index that depends only on the incomes. it is the same in all the
+# replicates, which compute it once.
+CalcAtkinson_Score <- function(yk , epsilon) {
+  yk[which(yk <= 0)] <- 1
+  if (epsilon == 1) log( yk ) else yk^( 1 - epsilon )
+}
 
 CalcAtkinson_IF <-
   function(yk , wk , epsilon) {

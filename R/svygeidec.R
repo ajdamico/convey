@@ -247,8 +247,9 @@ svygeidec.svyrep.design <-
     ind.rows <- ind[rows , , drop = FALSE]
 
     # total and between components. the within component is the residual.
+    score <- CalcGEI_Score(y , epsilon)
     ComputeGeidec <- function(w) {
-      ttl <- CalcGEI(y , w , epsilon)
+      ttl <- CalcGEI(y , w , epsilon , score)
       btw <- CalcGEI_between(y , w , ind.rows , epsilon)
       c(ttl , ttl - btw , btw)
     }

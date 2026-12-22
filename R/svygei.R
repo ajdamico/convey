@@ -241,7 +241,9 @@ svygei.svyrep.design <-
 
     # compute point estimate and replicates
     estimate <- CalcGEI(y , w[rows] , epsilon)
-    qq <- replicate_estimates(design , w , rows , function(wi) CalcGEI(y , wi , epsilon))
+    score <- CalcGEI_Score(y , epsilon)
+    qq <-
+      replicate_estimates(design , w , rows , function(wi) CalcGEI(y , wi , epsilon , score))
 
     # name of the estimate
     labels <- income_name(formula)
@@ -309,32 +311,33 @@ svygei.DBIsvydesign <-
 
 # function for point estimates
 CalcGEI <-
-  function(y , w, epsilon) {
+  function(y , w , epsilon , score = CalcGEI_Score(y , epsilon)) {
 
     # filter observations
-    w <- ifelse( y > 0 & w != 0 , w , 0 )
-    y <- ifelse( w!=0 , y , 1 )
+    w[which(y <= 0)] <- 0
 
     # intermediate stats
     N <- sum( w )
-    Ytot <- sum( w * y )
-    Ybar <- Ytot / N
+    Ybar <- weighted_total(y , w) / N
+    mean.score <- weighted_total(score , w) / N
 
     # branch on epsilon
-    uscore <- y / Ybar
     if (epsilon == 0) {
-      gscore <- -log(uscore)
+      log(Ybar) - mean.score
     } else if (epsilon == 1) {
-      gscore <- uscore * log(uscore)
+      mean.score / Ybar - log(Ybar)
     } else {
-      gscore <- (uscore ^ epsilon - 1) / (epsilon ^ 2 - epsilon)
+      (mean.score / Ybar ^ epsilon - 1) / (epsilon ^ 2 - epsilon)
     }
-    gei <- sum( w * gscore ) / N
-
-    # return estimate
-    return(gei)
 
   }
+
+# part of the index that depends only on the incomes. it is the same in all the
+# replicates, which compute it once.
+CalcGEI_Score <- function(y , epsilon) {
+  y[which(y <= 0)] <- 1
+  if (epsilon == 0) log(y) else if (epsilon == 1) y * log(y) else y ^ epsilon
+}
 
 # function for linearized functions
 CalcGEI_IF <-

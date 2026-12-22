@@ -229,8 +229,9 @@ svyjdivdec.svyrep.design <-
     ind.rows <- ind[rows , , drop = FALSE]
 
     # total and between components. the within component is the residual.
+    score <- CalcJDiv_Score(y)
     ComputeJdivdec <- function(w) {
-      ttl <- CalcJDiv(y , w)
+      ttl <- CalcJDiv(y , w , score)
       N.g <- colSums(ind.rows * w)
       # ratio of the mean of each group to the overall mean
       r.g <- (colSums(ind.rows * w * y) / N.g) / (sum(y * w) / sum(w))

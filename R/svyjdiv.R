@@ -203,7 +203,8 @@ svyjdiv.svyrep.design <-
 
     # compute point estimate and replicates
     estimate <- CalcJDiv(y , w[rows])
-    qq <- replicate_estimates(design , w , rows , function(wi) CalcJDiv(y , wi))
+    score <- CalcJDiv_Score(y)
+    qq <- replicate_estimates(design , w , rows , function(wi) CalcJDiv(y , wi , score))
 
     # name of the estimate
     labels <- income_name(formula)
@@ -269,22 +270,20 @@ svyjdiv.DBIsvydesign <-
 
 
 # point estimate function
-CalcJDiv <-  function(y , w) {
+CalcJDiv <-  function(y , w , score = CalcJDiv_Score(y)) {
 
   # filter observations
-  w <- ifelse( y > 0 & w != 0 , w , 0 )
-  y <- ifelse( w!=0 , y , 1 )
+  w[which(y <= 0)] <- 0
 
-  # compute point esitmate
+  # compute point estimate, with the logarithms of the incomes as the score
   N <- sum( w )
-  mu <- sum( y * w ) / N
-  jdiv <- ( ( y - mu ) / mu ) * log( y / mu )
-
-  # compute point estimate
-  jdiv <- ifelse( w != 0 , jdiv , 0 )
-  sum( jdiv * w ) / N
+  mu <- weighted_total(y , w) / N
+  weighted_total(( y - mu ) * score , w) / ( N * mu )
 
 }
+
+# part of the index that depends only on the incomes
+CalcJDiv_Score <- function(y) CalcGEI_Score(y , 0)
 
 # function to compute linearized function
 CalcJDiv_IF <-  function(y , w) {
