@@ -188,7 +188,7 @@ svyarpt.svyrep.design <-
     # compute point estimate and replicates
     qfun <- quantile_function(y)
     estimate <- percent * qfun(w[rows] , quantiles)
-    qq <- replicate_estimates(design , w , rows , function(wi) 0.6 * qfun(wi , quantiles))
+    qq <- replicate_estimates(design , w , rows , function(wi) percent * qfun(wi , quantiles))
 
     # name of the estimate
     labels <- income_name(formula)
