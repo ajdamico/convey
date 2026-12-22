@@ -47,6 +47,21 @@ check_design <- function(design , prepared = TRUE , full = FALSE) {
 }
 
 
+# groups of a decomposition, as a matrix with one indicator per group.
+# groups without observations in the domain are left out.
+group_indicators <- function(group , w) {
+  if (inherits(group , "labelled"))
+    stop("This function does not support 'labelled' variables. Try factor().")
+  group <- interaction(group)
+  group[w == 0] <- NA
+  group <- droplevels(group)
+  ind <- sapply(levels(group) , function(z) 1 * (group == z))
+  ind <- matrix(ind , nrow = length(w) , dimnames = list(NULL , levels(group)))
+  ind[w == 0 , ] <- 0
+  ind
+}
+
+
 ### replicates ----------------------------------------------------------------
 
 # apply FUN to each set of replicate weights of the selected rows. returns a

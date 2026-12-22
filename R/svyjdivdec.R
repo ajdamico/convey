@@ -7,12 +7,12 @@
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
 #' @param na.rm Should cases with missing values be dropped? Observations containing missing values in income or group variables will be dropped.
 #' @param deff Return the design effect (see \code{survey::svymean})
-#' @param linearized Should a matrix of linearized variables be returned
-#' @param influence Should a matrix of (weighted) influence functions be returned? (for compatibility with \code{\link[survey]{svyby}})
+#' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
+#' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
 #' @param return.replicates Return the replicate estimates?
 #' @param ... future expansion
 #'
-#' @details you must run the \code{convey_prep} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function.
+#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
 #' This measure only allows for strictly positive variables.
 #'
@@ -104,18 +104,9 @@
 #' @export
 svyjdivdec <-
   function(formula, subgroup, design, ...) {
-    if (length(attr(terms.formula(formula) , "term.labels")) > 1)
-      stop(
-        "convey package functions currently only support one variable in the `formula=` argument"
-      )
-
-    if (length(attr(terms.formula(subgroup) , "term.labels")) > 1)
-      stop(
-        "convey package functions currently only support one variable in the `subgroup=` argument"
-      )
-
+    check_one_variable(formula)
+    check_one_variable(subgroup , "subgroup")
     UseMethod("svyjdivdec", design)
-
   }
 
 #' @rdname svyjdivdec
@@ -129,163 +120,75 @@ svyjdivdec.survey.design <-
             linearized = FALSE ,
             influence = FALSE ,
             ...) {
-    # collect information
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[, ]
-    grpvar <-
-      model.frame(subgroup, design$variables, na.action = na.pass)[, ]
+    # check the design
+    check_design(design , prepared = FALSE)
 
-    if (inherits(grpvar, "labelled")) {
-      stop("This function does not support 'labelled' variables. Try factor().")
-    }
+    # collect income data and groups
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    groupvar <- model.frame(subgroup , design$variables , na.action = na.pass)[[1]]
 
-    # treat missing
-    if (na.rm) {
-      nas <- (is.na(incvar) | is.na(grpvar))
-      design$prob <- ifelse(nas , Inf , design$prob)
-    }
+    # collect weights of the domain
+    w <- as.vector(weights(design , "sampling"))
 
-    # collect weights
-    w <- 1 / design$prob
-    incvar <- ifelse( w == 0 , 0 , incvar )
+    # treat missing values: rows with a weight of zero do not count
+    if (na.rm) w[is.na(incvar) | is.na(groupvar)] <- 0
+    incvar[w == 0] <- 0
 
+    # treat non-positive incomes
+    check_jdiv_incomes(incvar , w)
 
-    # treat non-positive
-    if ( any( incvar[ w != 0 ] <= 0 , na.rm = TRUE ) )
-      stop("The J-divergence index is defined for strictly positive incomes only.")
+    # one indicator for each group
+    ind <- group_indicators(groupvar , w)
 
+    # compute components and linearized variables
+    dec <- jdivdec_linearized(incvar , w , ind)
 
-    # if (any(any(is.na(incvar) | is.na(grpvar)) & (w > 0))) {
-    #   rval <-
-    #     list(estimate = matrix(c(NA, NA, NA), dimnames = list(c(
-    #       "total", "within", "between"
-    #     )))[, ])
-    #   names(rval) <-
-    #     strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
-    #   attr(rval, "var") <-
-    #     matrix(rep(NA, 9), ncol = 3, dimnames = list(
-    #       c("total", "within", "between"),
-    #       c("total", "within", "between")
-    #     ))[, ]
-    #   attr(rval, "statistic") <- "j-divergence decomposition"
-    #   attr(rval, "group") <- as.character(subgroup)[[2]]
-    #   class(rval) <- c("cvydstat" , "cvystat" , "svystat")
-    #
-    #   return(rval)
-    #
-    # }
+    # point estimates
+    estimate <- dec$value
 
-    # create interactions
-    grpvar <- interaction(grpvar)
+    # name of each estimate
+    labels <- c("total" , "within" , "between")
 
-    # total
-    total.jdiv <- CalcJDiv( incvar , w )
+    # linearized variables, one column per estimate
+    lin <- as.matrix(dec$lin)
+    lin[w == 0 , ] <- 0
+    dimnames(lin) <- list(rownames(design$variables) , labels)
 
-    # compute linearized function
-    total.lin <- CalcJDiv_IF( incvar , w )
-
-
-    # within:
-    # create matrix of group-specific weights
-    ind <-
-      sapply(levels(grpvar) , function(z)
-        ifelse(grpvar == z , 1 , 0))
-    wg <- sweep(ind , 1 , w , "*")
-
-    # calc gei components
-    gei0.group <-
-      apply(wg , 2 , function(tw)
-        CalcGEI(incvar , tw , epsilon = 0))
-    gei1.group <-
-      apply(wg , 2 , function(tw)
-        CalcGEI(incvar , tw , epsilon = 1))
-    gei0.group.lin <-
-      apply(wg , 2 , function(tw)
-        CalcGEI_IF(incvar , tw , epsilon = 0))
-    gei1.group.lin <-
-      apply(wg , 2 , function(tw)
-        CalcGEI_IF(incvar , tw , epsilon = 1))
-
-    # calc share components
-    pshare.group <- colSums ( wg ) / sum( w )
-    sshare.group <-
-      ( incvar %*% wg ) / sum( w * incvar )
-    pshare.group.lin <-
-      sweep( ind , 2 , pshare.group , "-" ) / sum( w )
-    sshare.group.lin <-
-      ( ind * incvar - incvar %*% sshare.group ) / sum( w * incvar )
-
-    # create within estimates
-    within.jdiv <-
-      pshare.group * gei0.group + sshare.group * gei1.group
-    mat.gei0 <-
-      sweep(gei0.group.lin , 2 , pshare.group , "*") + sweep(pshare.group.lin , 2 , gei0.group , "*")
-    mat.gei1 <-
-      sweep(gei1.group.lin , 2 , sshare.group , "*") + sweep(sshare.group.lin , 2 , gei1.group , "*")
-    within.jdiv <- sum( within.jdiv )
-    within.lin <- rowSums( mat.gei0 + mat.gei1 )
-    within.lin[w == 0] <- 0
-
-    # between
-    between.jdiv <- total.jdiv - within.jdiv
-    between.lin <- total.lin - within.lin
-    between.lin[w == 0] <- 0
-
-    # create matrix
-    lin.matrix <-
-      matrix(
-        data = c(total.lin, within.lin, between.lin),
-        ncol = 3,
-        dimnames = list(names(w) , c("total", "within", "between"))
-      )
-
-    # compute variance
-    varest <-
-      survey::svyrecvar(
-        sweep(lin.matrix , 1 , w , "*") ,
-        design$cluster,
-        design$strata,
-        design$fpc,
-        postStrata = design$postStrata
-      )
-    varest[ which( is.nan( varest ) ) ] <- NA
+    # compute variance. it is missing if the estimate cannot be computed
+    valid <- colSums(!is.finite(lin * w)) == 0 & !is.na(estimate)
+    variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
+    if (any(valid))
+      variance[valid , valid] <-
+        survey::svyrecvar(
+          lin[, valid , drop = FALSE] * w ,
+          design$cluster ,
+          design$strata ,
+          design$fpc ,
+          postStrata = design$postStrata
+        )
+    variance[is.nan(variance)] <- NA
 
     # compute deff
-    if (is.character(deff) || deff) {
-      nobs <- sum(weights(design) != 0)
-      npop <- sum(weights(design))
-      if (deff == "replace")
-        vsrs <-
-        survey::svyvar(lin.matrix , design, na.rm = na.rm) * npop ^ 2 / nobs
-      else
-        vsrs <-
-        survey::svyvar(lin.matrix , design , na.rm = na.rm) * npop ^ 2 * (npop - nobs) /
-        (npop * nobs)
-      deff.estimate <- varest / vsrs
-    }
+    if (is.character(deff) || deff)
+      deff.estimate <- variance / srs_variance(lin , w , replace = identical(deff , "replace"))
 
     # build result object
-    estimates <- c(total.jdiv , within.jdiv , between.jdiv)
-    names(estimates) <- colnames(varest)
-    rval <- c(estimates)
-    attr(rval, "var") <- varest
-    attr(rval, "statistic") <- "jdiv decomposition"
-    attr(rval, "group") <- as.character(subgroup)[[2]]
-    if (linearized)
-      attr(rval, "linearized") <- lin.matrix
-    if (influence)
-      attr(rval , "influence")  <- sweep(lin.matrix , 1 , w , "*")
-    if (linearized |
-        influence)
-      attr(rval , "index") <- as.numeric(rownames(lin.matrix))
-    if (is.character(deff) ||
-        deff)
-      attr(rval , "deff") <- deff.estimate
+    rval <- as.vector(estimate)
+    names(rval) <- labels
+    attr(rval , "var") <- variance
+    attr(rval , "statistic") <- "jdiv decomposition"
+    attr(rval , "group") <- as.character(subgroup)[[2]]
     class(rval) <- c("cvystat" , "svystat")
+    if (linearized) attr(rval , "linearized") <- lin
+    if (influence) attr(rval , "influence") <- lin * w
+    if (linearized || influence)
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(seq_along(w))
+    if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
+
     rval
-
   }
-
 
 #' @rdname svyjdivdec
 #' @export
@@ -298,220 +201,143 @@ svyjdivdec.svyrep.design <-
            linearized = FALSE ,
            return.replicates = FALSE ,
            ...) {
-    # collect income and group variable
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[, ]
-    grpvar <-
-      model.frame(subgroup, design$variables, na.action = na.pass)[, ]
+    # check the design
+    check_design(design , prepared = FALSE)
 
-    # treat missing
-    if (na.rm) {
-      nas <- is.na(incvar) | is.na(grpvar)
-      design <- design[!nas, ]
-      incvar <- incvar[!nas]
-      grpvar <- grpvar[!nas]
-    }
+    # collect income data and groups
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    groupvar <- model.frame(subgroup , design$variables , na.action = na.pass)[[1]]
 
-    # collect sampling weights
-    ws <- weights( design , "sampling" )
-    incvar <- ifelse( ws == 0 , 0 , incvar )
+    # collect weights of the domain
+    w <- as.vector(weights(design , "sampling"))
+
+    # treat missing values: rows with a weight of zero do not count
+    missings <- na.rm & (is.na(incvar) | is.na(groupvar))
+    w[missings] <- 0
+
+    # rows used by the replicates. without convey_prep, a row can have replicate
+    # weights and a sampling weight of zero
+    rows <- if (is.null(design$full_weights)) which(!missings) else which(w != 0)
+    y <- incvar[rows]
+    incvar[w == 0] <- 0
 
     # treat non-positive incomes
-    if (any(incvar[ws != 0] <= 0, na.rm = TRUE))
-      stop("The J-divergence index is defined for strictly positive incomes.")
+    check_jdiv_incomes(incvar , w)
 
-    # do interactions
-    grpvar <- interaction(grpvar)
+    # one indicator for each group
+    ind <- group_indicators(groupvar , w)
+    ind.rows <- ind[rows , , drop = FALSE]
 
-    # collect replication weights
-    ww <- weights(design, "analysis")
-
-    # Total
-    total.jdiv <- CalcJDiv(incvar , ws)
-    qq.total.jdiv <-
-      apply(ww, 2 , function(wi)
-        CalcJDiv(incvar, wi))
-
-    # create matrix of group-specific weights
-    ind <-
-      sapply(levels(grpvar) , function(z)
-        ifelse(grpvar == z , 1 , 0))
-    wg <- sweep(ind , 1 , ws , "*")
-
-    # calculate between component
-    Ybar <- stats::weighted.mean(incvar , ws)
-    Ybar.group <- colSums(wg * incvar) / colSums(wg)
-    pshare.group <- colSums(wg) / sum(wg)
-    between.jdiv <-
-      sum(pshare.group * (Ybar.group / Ybar - 1) * log(Ybar.group / Ybar))
-    qq.Ybar <-
-      apply(ww , 2 , function(wi)
-        stats::weighted.mean(incvar , wi))
-    qq.Ybar.group <-
-      apply(ww , 2 , function(wi)
-        colSums((wi * incvar) * ind) / colSums(wi * ind))
-    qq.pshare.group <-
-      apply(ww , 2 , function(wi)
-        colSums(wi * ind) / sum(wi))
-    qq.between.jdiv <-
-      colSums(qq.pshare.group * (sweep(qq.Ybar.group , 2 , qq.Ybar , "/") - 1) * log(sweep(qq.Ybar.group , 2 , qq.Ybar , "/")))
-
-    # calculate within component
-    within.jdiv <- total.jdiv - between.jdiv
-    qq.within.jdiv <- qq.total.jdiv - qq.between.jdiv
-
-    # replicate matrix
-    qq.matrix <-
-      matrix(
-        c(qq.total.jdiv, qq.within.jdiv, qq.between.jdiv),
-        ncol = 3,
-        dimnames = list(NULL , c("total", "within", "between"))
-      )
-
-    # collect estimates
-    estimates <- c(total.jdiv , within.jdiv , between.jdiv)
-    names( estimates ) <- colnames( qq.matrix )
-
-    # variance estimation
-    if ( all( is.na( qq.matrix ) ) ) {
-      varest <- matrix( NA , 3 , 3 )
-      deff.estimate <- as.numeric( NA )
-      lin.matrix <-
-        matrix(
-          data = NA ,
-          nrow = length( ws ) ,
-          ncol = 3 ,
-          dimnames = list( names( ws ) , c("total", "within", "between"))
-        )
-    } else {
-      varest <-
-        survey::svrVar( qq.matrix ,
-                        design$scale ,
-                        design$rscales ,
-                        mse = design$mse ,
-                        coef = estimates )
-
-      # compute deff
-      if (is.character(deff) || deff || linearized) {
-
-        # compute linearized function of the total jdiv
-        total.lin <- CalcJDiv_IF(incvar , ws)
-
-        # calculate intermediate statistics
-        gei0.group <-
-          apply(wg , 2 , function(wi)
-            CalcGEI(incvar , wi , 0))
-        gei1.group <-
-          apply(wg , 2 , function(wi)
-            CalcGEI(incvar , wi , 1))
-        sshare.group <- t(wg) %*% incvar
-        sshare.group <- c(t(sshare.group) / sum(sshare.group))
-
-        # compute linearized function of the within jdiv
-        gei0.group.lin <-
-          apply(wg , 2 , function(wi)
-            CalcGEI_IF(incvar , wi , 0))
-        gei1.group.lin <-
-          apply(wg , 2 , function(wi)
-            CalcGEI_IF(incvar , wi , 1))
-        pshare.group.lin <-
-          sweep(ind , 2 , pshare.group , "-") / sum(ws)
-        sshare.group.lin <-
-          (ind * incvar - incvar %*% t(sshare.group)) / sum(ws * incvar)
-        gei0.component.lin <-
-          sweep(gei0.group.lin , 2 , pshare.group , "*") + sweep(pshare.group.lin , 2 , gei0.group , "*")
-        gei1.component.lin <-
-          sweep(gei1.group.lin , 2 , sshare.group , "*") + sweep(sshare.group.lin , 2 , gei1.group , "*")
-        within.lin <-
-          rowSums(gei0.component.lin + gei1.component.lin)
-        within.lin[ws == 0] <- 0
-
-        # between (residual)
-        between.lin <- total.lin - within.lin
-        between.lin[ws == 0] <- 0
-
-        # create linearized matrix
-        lin.matrix <-
-          matrix(
-            data = c(total.lin , within.lin, between.lin),
-            ncol = 3,
-            dimnames = list(names(ws) , c("total", "within", "between"))
-          )
-
-        ### compute deff
-        nobs <- length(design$pweights)
-        npop <- sum(design$pweights)
-        vsrs <-
-          unclass(
-            survey::svyvar(
-              lin.matrix ,
-              design,
-              na.rm = na.rm,
-              return.replicates = FALSE,
-              estimate.only = TRUE
-            )
-          ) * npop ^ 2 / nobs
-        if (deff != "replace")
-          vsrs <- vsrs * (npop - nobs) / npop
-        deff.estimate <- varest / vsrs
-
-      }
-
+    # total and between components. the within component is the residual.
+    ComputeJdivdec <- function(w) {
+      ttl <- CalcJDiv(y , w)
+      N.g <- colSums(ind.rows * w)
+      # ratio of the mean of each group to the overall mean
+      r.g <- (colSums(ind.rows * w * y) / N.g) / (sum(y * w) / sum(w))
+      btw <- sum((N.g / sum(w)) * (r.g - 1) * log(r.g))
+      c(ttl , ttl - btw , btw)
     }
 
+    # compute point estimates and replicates
+    estimate <- ComputeJdivdec(w[rows])
+    qq <- replicate_estimates(design , w , rows , ComputeJdivdec)
+
+    # name of each estimate
+    labels <- c("total" , "within" , "between")
+
+    # compute variance. it is missing if less than two replicates can be computed
+    variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
+    if (sum(stats::complete.cases(qq)) > 1)
+      variance[] <-
+        survey::svrVar(
+          qq ,
+          design$scale ,
+          design$rscales ,
+          mse = design$mse ,
+          coef = as.vector(estimate)
+        )
+
+    # linearized variables, one column per estimate
+    if (linearized || is.character(deff) || deff) {
+      lin <- as.matrix(jdivdec_linearized(incvar , w , ind)$lin)
+      lin[w == 0 , ] <- 0
+      dimnames(lin) <- list(rownames(design$variables) , labels)
+    }
+
+    # compute deff
+    if (is.character(deff) || deff)
+      deff.estimate <- variance / srs_variance(lin , w , replace = identical(deff , "replace"))
+
     # build result object
-    rval <- estimates
-    names(rval) <- c("total", "within", "between")
-    attr(rval, "var") <- varest
-    attr(rval, "statistic") <- "jdiv decomposition"
-    attr(rval, "group") <- as.character( subgroup )[[2]]
+    rval <- as.vector(estimate)
+    names(rval) <- labels
+    attr(rval , "var") <- variance
+    attr(rval , "statistic") <- "jdiv decomposition"
+    attr(rval , "group") <- as.character(subgroup)[[2]]
     class(rval) <- c("cvystat" , "svrepstat" , "svystat")
+    if (linearized) attr(rval , "linearized") <- lin
     if (linearized)
-      attr(rval, "linearized") <- lin.matrix
-    if (linearized)
-      attr(rval , "index") <- as.numeric(rownames( lin.matrix ) )
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(design$full_index)
 
     # keep replicates
     if (return.replicates) {
-      attr(qq.matrix , "scale") <- design$scale
-      attr(qq.matrix , "rscales") <- design$rscales
-      attr(qq.matrix , "mse") <- design$mse
-      rval <- list(mean = rval , replicates = qq.matrix)
+      if (is.matrix(qq)) colnames(qq) <- labels
+      attr(qq , "scale") <- design$scale
+      attr(qq , "rscales") <- design$rscales
+      attr(qq , "mse") <- design$mse
+      rval <- list(mean = rval , replicates = qq)
+      class(rval) <- c("cvystat" , "svrepstat" , "svystat")
     }
 
     # add design effect estimate
-    if (is.character(deff) || deff)
-      attr(rval , "deff") <- deff.estimate
+    if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
-    # retorna objeto
-    class(rval) <- c("cvystat" , "svrepstat" , "svystat")
     rval
-
   }
-
 
 #' @rdname svyjdivdec
 #' @export
 svyjdivdec.DBIsvydesign <-
   function (formula, subgroup, design, ...) {
-    design$variables <-
-      cbind(
-        getvars(
-          formula,
-          design$db$connection,
-          design$db$tablename,
-          updates = design$updates,
-          subset = design$subset
-        ),
-        getvars(
-          subgroup,
-          design$db$connection,
-          design$db$tablename,
-          updates = design$updates,
-          subset = design$subset
-        )
-      )
-
+    design <- load_variables(design , formula , subgroup)
     NextMethod("svyjdivdec", design)
-
   }
+
+check_jdiv_incomes <- function(y , w) {
+  if (any(y[w != 0] <= 0 , na.rm = TRUE))
+    stop("The J-divergence index is defined for strictly positive incomes only.")
+}
+
+# components of the decomposition and their linearized variables
+jdivdec_linearized <- function(y , w , ind) {
+  # total
+  ttl <- CalcJDiv(y , w)
+  ttl.lin <- CalcJDiv_IF(y , w)
+
+  # within: gei components of each group, weighted by the shares of the group in
+  # the population (epsilon = 0) and in the total income (epsilon = 1)
+  N <- sum(w)
+  Y <- sum(w * y)
+  wtn <- 0
+  within.lin <- rep(0 , length(y))
+  for (g in seq_len(ncol(ind))) {
+    wi <- ind[, g] * w
+    pshare <- sum(wi) / N
+    sshare <- sum(wi * y) / Y
+    gei0 <- CalcGEI(y , wi , 0)
+    gei1 <- CalcGEI(y , wi , 1)
+    pshare.lin <- (ind[, g] - pshare) / N
+    sshare.lin <- (ind[, g] * y - y * sshare) / Y
+    wtn <- wtn + pshare * gei0 + sshare * gei1
+    within.lin <-
+      within.lin +
+      CalcGEI_IF(y , wi , 0) * pshare + pshare.lin * gei0 +
+      CalcGEI_IF(y , wi , 1) * sshare + sshare.lin * gei1
+  }
+
+  # between (residual)
+  list(value = c(ttl , wtn , ttl - wtn) ,
+       lin = cbind(ttl.lin , within.lin , ttl.lin - within.lin))
+}
