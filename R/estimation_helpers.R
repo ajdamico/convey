@@ -47,14 +47,6 @@ check_design <- function(design , prepared = TRUE , full = FALSE) {
 }
 
 
-# poverty or richness thresholds given by the user: one value, or one per row
-check_abs_thresh <- function(abs_thresh , n) {
-  if (!(length(abs_thresh) %in% c(1 , n)))
-    stop("abs_thresh= must have one value, or one value for each row of the design.")
-  abs_thresh
-}
-
-
 # groups of a decomposition, as a matrix with one indicator per group.
 # groups without observations in the domain are left out.
 group_indicators <- function(group , w) {
@@ -153,7 +145,7 @@ relative_threshold <-
       value <- percent * mu
       lin <- ifelse(wf != 0 , percent * (y - mu) / N , 0)
     } else {
-      value <- check_abs_thresh(abs_thresh , length(y))
+      value <- abs_thresh
       lin <- rep(0 , length(y))
     }
 
@@ -240,9 +232,27 @@ check_one_variable <- function(x , argument = "formula") {
 
 ### measures that depend on a threshold ---------------------------------------
 
-check_threshold_type <- function(type_thresh , abs_thresh) {
-  if (type_thresh == "abs" & is.null(abs_thresh))
+# thresholds given by the user: one value, or one value for each row of the design,
+# as a vector or as a formula with a variable of the design. NULL if the threshold
+# is relative.
+absolute_threshold <- function(type_thresh , abs_thresh , design) {
+  if (type_thresh != "abs") return(NULL)
+  if (is.null(abs_thresh))
     stop("abs_thresh= must be specified when type_thresh='abs'")
+
+  if (inherits(abs_thresh , "formula")) {
+    check_one_variable(abs_thresh , "abs_thresh")
+    abs_thresh <-
+      model.frame(abs_thresh , design$variables , na.action = na.pass)[[1]]
+  }
+
+  if (!is.numeric(abs_thresh) && !all(is.na(abs_thresh)))
+    stop("abs_thresh= must be numeric, or a formula with a numeric variable of the design.")
+  if (!(length(abs_thresh) %in% c(1 , nrow(design$variables))))
+    stop(
+      "abs_thresh= must have one value, or one value for each row of the design. for thresholds that vary by row, use a formula with a variable of the design, such as abs_thresh = ~ z."
+    )
+  as.vector(abs_thresh)
 }
 
 
@@ -262,14 +272,13 @@ replicate_threshold_measure <-
 
     # absolute thresholds only need the rows of the domain
     if (type_thresh == "abs") {
-      thresh <- check_abs_thresh(abs_thresh , length(incvar))
       rows <- which(w != 0)
       y <- incvar[rows]
-      th <- rows_of(thresh , rows)
+      th <- rows_of(abs_thresh , rows)
       return(list(
         estimate = FUN(y , w[rows] , th) ,
         replicates = replicate_estimates(design , w , rows , function(wi) FUN(y , wi , th)) ,
-        thresh = thresh
+        thresh = abs_thresh
       ))
     }
 

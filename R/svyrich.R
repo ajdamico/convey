@@ -6,7 +6,7 @@
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
 #' @param type_measure A string "Cha", "FGTT1" or "FGTT2" defining the richness measure.
 #' @param type_thresh type of richness threshold. If "abs" the threshold is fixed and given the value of abs_thresh; if "relq" it is given by \code{percent} times the quantile; if "relm" it is \code{percent} times the mean.
-#' @param abs_thresh richness threshold value if type_thresh is "abs"
+#' @param abs_thresh richness threshold if type_thresh is "abs". Either one value for everyone, or one value for each row of the design: a formula with a variable of the design, such as \code{abs_thresh = ~ z}, or a numeric vector. Use the formula when the thresholds vary by row, because the variable follows the rows of the design in domains. With \code{na.rm = TRUE}, rows with a missing threshold are dropped.
 #' @param g Richness preference parameter.
 #' @param percent the multiple of the quantile or mean used in the richness threshold definition. Defaults to \code{percent = 1.5}; i.e., 1.5 times the quantile or mean.
 #' @param quantiles the quantile used used in the richness threshold definition. Defaults to \code{quantiles = .5}, the median.
@@ -189,8 +189,8 @@ svyrich.survey.design <-
     # collect income data
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
 
-    # check the threshold
-    check_threshold_type(type_thresh , abs_thresh)
+    # thresholds given by the user
+    abs_thresh <- absolute_threshold(type_thresh , abs_thresh , design)
 
     # collect weights of the domain and of the full sample
     w <- as.vector(weights(design , "sampling"))
@@ -198,8 +198,10 @@ svyrich.survey.design <-
 
     # treat missing values: rows with a weight of zero do not count
     if (na.rm) {
-      w[is.na(incvar)] <- 0
-      wf[is.na(incvar)] <- 0
+      missings <- is.na(incvar)
+      if (length(abs_thresh) > 1) missings <- missings | is.na(abs_thresh)
+      w[missings] <- 0
+      wf[missings] <- 0
     }
     incvar[wf == 0] <- 0
 
@@ -276,8 +278,8 @@ svyrich.svyrep.design <-
     # collect income data
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
 
-    # check the threshold
-    check_threshold_type(type_thresh , abs_thresh)
+    # thresholds given by the user
+    abs_thresh <- absolute_threshold(type_thresh , abs_thresh , design)
 
     # collect weights of the domain and of the full sample
     w <- as.vector(weights(design , "sampling"))
@@ -285,8 +287,10 @@ svyrich.svyrep.design <-
 
     # treat missing values: rows with a weight of zero do not count
     if (na.rm) {
-      w[is.na(incvar)] <- 0
-      wf[is.na(incvar)] <- 0
+      missings <- is.na(incvar)
+      if (length(abs_thresh) > 1) missings <- missings | is.na(abs_thresh)
+      w[missings] <- 0
+      wf[missings] <- 0
     }
     incvar[wf == 0] <- 0
 
