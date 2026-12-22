@@ -13,12 +13,12 @@
 #' @param curve.col a string defining the color of the curve.
 #' @param na.rm Should cases with missing values be dropped? Defaults to \code{FALSE}.
 #' @param deff Return the design effect (see \code{survey::svymean})
-#' @param linearized Should a matrix of linearized variables be returned
-#' @param influence Should a matrix of (weighted) influence functions be returned? (for compatibility with \code{\link[survey]{svyby}})
+#' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
+#' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
 #' @param return.replicates Return the replicate estimates?
 #' @param ... additional arguments passed to \code{plot} methods
 #'
-#' @details you must run the \code{convey_prep} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function.
+#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
 #' Notice that the 'empirical' curve is observation-based and is the one actually used to calculate the Gini index.
 #' On the other hand, the quantile-based curve is used to estimate the shares, SEs and confidence intervals.
@@ -115,10 +115,7 @@
 #'
 #' @export
 svylorenz <- function(formula, design, ...) {
-  if (length(attr(terms.formula(formula) , "term.labels")) > 1)
-    stop(
-      "convey package functions currently only support one variable in the `formula=` argument"
-    )
+  check_one_variable(formula)
 
   UseMethod("svylorenz", design)
 
@@ -196,7 +193,6 @@ svylorenzpolygon_wrap <-
     polygon(x , y , col = col , border = border , ...)
   }
 
-
 #' @rdname svylorenz
 #' @export
 svylorenz.survey.design <-
@@ -214,200 +210,78 @@ svylorenz.survey.design <-
             linearized = FALSE ,
             influence = FALSE ,
             ...) {
+    # check the design
+    check_design(design , prepared = FALSE)
+
     # collect income data
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[[1]]
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
 
-    # treat missing values
-    if (na.rm) {
-      nas <- is.na(incvar)
-      design <- design[nas == 0, ]
-      if (length(nas) > length(design$prob))
-        incvar <- incvar[nas == 0]
-      else
-        incvar[nas > 0] <- 0
-    }
+    # collect weights of the domain
+    w <- as.vector(weights(design , "sampling"))
 
-    # collect weights
-    w <- 1 / design$prob
+    # treat missing values: rows with a weight of zero do not count
+    if (na.rm) w[is.na(incvar)] <- 0
+    incvar[w == 0] <- 0
 
     # treat remaining missing
-    if (anyNA(incvar [w > 0])) {
-      variance <-
-        matrix(NA ,
-               ncol = length(quantiles) ,
-               nrow = length(quantiles))
-      rval <- rep(NA , length(quantiles))
-      names(rval) <- paste0("L(" , quantiles , ")")
-      attr(rval , "var") <- variance
-      attr(rval , "statistic") <- "lorenz"
-      class(rval) <- c("cvystat" , "svrepstat")
-      return(rval)
-    }
+    if (anyNA(incvar[w > 0])) return(missing_lorenz(quantiles))
 
     # calculate estimates
-    N <- sum(w)
-    Y <- sum(ifelse(w > 0 , w * incvar , 0))
-    mu <- Y / N
     L.p <-
-      as.numeric(lapply(quantiles, function(z)
-        CalcLorenz(incvar, w, z)))
-    GL.p <- L.p * mu
+      vapply(quantiles , function(z) CalcLorenz(incvar , w , z) , numeric(1))
 
-    # compute linearized
-    lin.matrix <-
-      do.call(cbind , lapply(quantiles, function(z)
-        CalcLorenz_IF(incvar, w , z)))
+    # point estimates
+    estimate <- L.p
 
-    # treat out of sample
-    if (nrow(lin.matrix) != length(design$prob)) {
-      rownames(lin.matrix) <- rownames(design$variables)[w > 0]
-      lin.matrix <-
-        lin.matrix[pmatch(rownames(design$variables) , rownames(lin.matrix)) , ]
-      lin.matrix[w <= 0 , ] <- 0
-    }
+    # name of each estimate
+    labels <- paste0("L(" , quantiles , ")")
 
-    # compute variance
-    variance <-
-      survey::svyrecvar(
-        sweep(lin.matrix , 1 , 1 / design$prob , "*") ,
-        design$cluster,
-        design$strata,
-        design$fpc,
-        postStrata = design$postStrata
-      )
-    variance[which(is.nan(variance))] <- NA
-    rownames(variance) <-
-      colnames(variance) <- paste0("L(" , quantiles , ")")
-    se <- sqrt(diag(variance))
+    # linearized variables, one column per estimate
+    lin <- matrix(0 , length(w) , length(quantiles))
+    for (p in seq_along(quantiles))
+      lin[w > 0 , p] <- CalcLorenz_IF(incvar , w , quantiles[p])
+    lin[w == 0 , ] <- 0
+    dimnames(lin) <- list(rownames(design$variables) , labels)
+
+    # compute variance. it is missing if the estimate cannot be computed
+    valid <- colSums(!is.finite(lin * w)) == 0 & !is.na(estimate)
+    variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
+    if (any(valid))
+      variance[valid , valid] <-
+        survey::svyrecvar(
+          lin[, valid , drop = FALSE] * w ,
+          design$cluster ,
+          design$strata ,
+          design$fpc ,
+          postStrata = design$postStrata
+        )
+    variance[is.nan(variance)] <- NA
 
     # compute deff
-    if (is.character(deff) || deff) {
-      nobs <- sum(weights(design , "sampling") > 0)
-      npop <- sum(weights(design , "sampling"))
-      if (deff == "replace")
-        vsrs <-
-        survey::svyvar(lin.matrix , design, na.rm = na.rm) * npop ^ 2 / nobs
-      else
-        vsrs <-
-        survey::svyvar(lin.matrix , design , na.rm = na.rm) * npop ^ 2 * (npop - nobs) /
-        (npop * nobs)
-      deff.estimate <- diag(variance) / vsrs
-    }
-
-    # keep necessary linearized functions
-    # lin.matrix <- lin.matrix[1 / design$prob > 0 , ]
-    rownames(lin.matrix) <- rownames(design$variables)
-    colnames(lin.matrix) <- paste0("L(" , quantiles , ")")
-
-    # compute CIs
-    CI.L <-
-      L.p - se * qnorm(alpha ,
-                       mean = 0,
-                       sd = 1,
-                       lower.tail = FALSE)
-    CI.U <-
-      L.p + se * qnorm(alpha ,
-                       mean = 0,
-                       sd = 1,
-                       lower.tail = FALSE)
-    cis <-
-      structure(
-        rbind(CI.L, CI.U),
-        .Dim = c(2L, length(quantiles), 1L),
-        .Dimnames = list(
-          c("(lower", "upper)"),
-          as.character(quantiles),
-          as.character(formula)[2]
-        )
-      )
+    if (is.character(deff) || deff)
+      deff.estimate <- variance / srs_variance(lin , w , replace = identical(deff , "replace"))
 
     # build result object
-    rval <- c(L.p)
-    names(rval) <- paste0("L(" , quantiles , ")")
+    rval <- as.vector(estimate)
+    names(rval) <- labels
     attr(rval , "var") <- variance
     attr(rval , "statistic") <- "lorenz"
     class(rval) <- c("cvystat" , "svystat")
-    if (is.character(deff) ||
-        deff)
-      attr(rval, "deff") <- deff.estimate
-    if (linearized)
-      attr(rval, "linearized") <- lin.matrix
-    if (influence)
-      attr(rval , "influence")  <-
-      sweep(lin.matrix , 1 , design$prob , "/")
-    if (linearized |
-        influence)
-      attr(rval , "index") <- as.numeric(rownames(lin.matrix))
+    if (linearized) attr(rval , "linearized") <- lin
+    if (influence) attr(rval , "influence") <- lin * w
+    if (linearized || influence)
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(seq_along(w))
+    if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
-    # calculate empirical curve
-    if (empirical)
-      empirical.lorenz <- emp.interp(incvar , w)
+    if (plot)
+      plot_lorenz(
+        incvar , w , quantiles , L.p , sqrt(diag(attr(rval , "var"))) ,
+        empirical , add , curve.col , ci , alpha , ...
+      )
 
-    if (plot) {
-      plot_dots <- list(...)
-
-      # remove `deff` argument sent by svyby
-      if ('deff' %in% names(plot_dots))
-        plot_dots$deff <- NULL
-
-      # overplot plot
-      if (!add)
-        do.call(svylorenzplot_wrap , plot_dots)
-
-      # add error for special options
-      if (any(c('xlim' , 'ylim' , 'col') %in% names(list(...))))
-        stop(
-          "xlim=, ylim=, and col= parameters are fixed within `svylorenz`.  use curve.col= to change the line color"
-        )
-
-      # add reference line
-      abline(0 , 1 , ylim = c(0 , 1) , plot_dots)
-
-      # add empirical curve
-      if (empirical) {
-        lines_dots <- plot_dots
-        lines_dots$x <- empirical.lorenz$lorenz_x
-        lines_dots$y <- empirical.lorenz$lorenz_y
-        lines_dots$col = curve.col
-        do.call(svylorenzlines_wrap , lines_dots)
-      }
-
-      # add main points
-      points_dots <- plot_dots
-      points_dots$x <- quantiles
-      points_dots$y <- L.p
-      points_dots$col <- curve.col
-
-      do.call(svylorenzpoints_wrap , points_dots)
-
-      # add confidence intervals
-      if (ci) {
-        X.Vec <-
-          as.numeric(c(
-            quantiles,
-            tail(quantiles, 1),
-            rev(quantiles),
-            quantiles[1]
-          ))
-        Y.Vec <-
-          as.numeric(c(CI.L, tail(CI.U, 1), rev(CI.U), CI.L[1]))
-
-        polygon_dots <- plot_dots
-        polygon_dots$x <- X.Vec
-        polygon_dots$y <- Y.Vec
-        polygon_dots$col <- adjustcolor(curve.col, alpha.f = .2)
-        polygon_dots$border <- NA
-
-        do.call(svylorenzpolygon_wrap , polygon_dots)
-
-      }
-
-    }
-
-    # return final object
-    return(rval)
-
+    rval
   }
 
 #' @rdname svylorenz
@@ -427,232 +301,191 @@ svylorenz.svyrep.design <-
            linearized = FALSE ,
            return.replicates = FALSE ,
            ...) {
+    # check the design
+    check_design(design , prepared = FALSE)
+
     # collect income data
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[[1]]
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
 
-    # treat missing values
-    if (na.rm) {
-      nas <- is.na(incvar)
-      design <- design[!nas,]
-      incvar <-
-        model.frame(formula, design$variables, na.action = na.pass)[[1]]
-    }
+    # collect weights of the domain
+    w <- as.vector(weights(design , "sampling"))
 
-    # collect sampling weights
-    ws <- weights(design, "sampling")
+    # treat missing values: rows with a weight of zero do not count
+    missings <- na.rm & is.na(incvar)
+    w[missings] <- 0
+
+    # rows used by the replicates. without convey_prep, a row can have replicate
+    # weights and a sampling weight of zero
+    rows <- if (is.null(design$full_weights)) which(!missings) else which(w != 0)
+    y <- incvar[rows]
+    incvar[w == 0] <- 0
 
     # treat remaining missing
-    if (any(is.na(incvar [ws > 0]))) {
-      variance <-
-        matrix(NA ,
-               ncol = length(quantiles) ,
-               nrow = length(quantiles))
-      rval <- rep(NA , length(quantiles))
-      names(rval) <- paste0("L(" , quantiles , ")")
-      attr(rval , "var") <- variance
-      attr(rval , "statistic") <- "lorenz"
-      class(rval) <- c("cvystat" , "svrepstat")
-      return(rval)
+    if (anyNA(incvar[w > 0])) return(missing_lorenz(quantiles))
+
+    # compute point estimates and replicates
+    ComputeLorenz <- function(w)
+      vapply(quantiles , function(z) CalcLorenz(y , w , z) , numeric(1))
+    L.p <- ComputeLorenz(w[rows])
+    qq <- replicate_estimates(design , w , rows , ComputeLorenz)
+
+    # point estimates and replicates
+    estimate <- L.p
+
+    # name of each estimate
+    labels <- paste0("L(" , quantiles , ")")
+
+    # compute variance. it is missing if less than two replicates can be computed
+    variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
+    if (sum(stats::complete.cases(qq)) > 1)
+      variance[] <-
+        survey::svrVar(
+          qq ,
+          design$scale ,
+          design$rscales ,
+          mse = design$mse ,
+          coef = as.vector(estimate)
+        )
+
+    # linearized variables, one column per estimate
+    if (linearized || is.character(deff) || deff) {
+      lin <- matrix(0 , length(w) , length(quantiles))
+      for (p in seq_along(quantiles))
+        lin[w > 0 , p] <- CalcLorenz_IF(incvar , w , quantiles[p])
+      lin[w == 0 , ] <- 0
+      dimnames(lin) <- list(rownames(design$variables) , labels)
     }
-
-    # compute point estimates
-    L.p <-
-      as.numeric(lapply(quantiles, function(z)
-        CalcLorenz(incvar, ws , z)))
-    rval <-
-      t(matrix(data = L.p, dimnames = list(as.character(quantiles))))
-
-    # collect analysis weights
-    ww <- weights(design, "analysis")
-
-    # compute replicates
-    qq <-
-      t(apply(ww, 2, function(wi)
-        as.numeric(
-          lapply(quantiles, function(z)
-            CalcLorenz(incvar, wi , z))
-        )))
-
-    # compute variance
-    if ( dim( qq )[1] == 1 ) qq <- t( qq )
-    variance <-
-      survey::svrVar(qq,
-                     design$scale,
-                     design$rscales,
-                     mse = design$mse,
-                     coef = rval)
-    rownames(variance) <-
-      colnames(variance) <- paste0("L(" , quantiles , ")")
-
-    # set up additional estimates
-    se <- sqrt(diag(variance))
 
     # compute deff
-    if (is.character(deff) || deff) {
-      # compute linearized
-      lin.matrix <-
-        do.call(cbind , lapply(quantiles, function(z)
-          CalcLorenz_IF(incvar, ws , z)))
+    if (is.character(deff) || deff)
+      deff.estimate <- variance / srs_variance(lin , w , replace = identical(deff , "replace"))
 
-      # add names
-      rownames(lin.matrix) <- rownames(design$variables)
-      colnames(lin.matrix) <- paste0("L(" , quantiles , ")")
-
-      # compute deff
-      nobs <- length(design$pweights)
-      npop <- sum(design$pweights)
-      vsrs <-
-        unclass(
-          survey::svyvar(
-            lin.matrix ,
-            design,
-            na.rm = na.rm,
-            return.replicates = FALSE,
-            estimate.only = TRUE
-          )
-        ) * npop ^ 2 / nobs
-      if (deff != "replace")
-        vsrs <- vsrs * (npop - nobs) / npop
-      deff.estimate <- diag(variance) / vsrs
-
-    }
-
-    # compute CIs
-    CI.L <-
-      as.numeric(L.p - se * qnorm(
-        alpha,
-        mean = 0,
-        sd = 1,
-        lower.tail = FALSE
-      ))
-    CI.U <-
-      as.numeric(L.p + se * qnorm(
-        alpha,
-        mean = 0,
-        sd = 1,
-        lower.tail = FALSE
-      ))
-    cis <-
-      structure(
-        rbind(CI.L, CI.U),
-        .Dim = c(2L, length(quantiles), 1L),
-        .Dimnames = list(
-          c("(lower", "upper)"),
-          as.character(quantiles),
-          as.character(formula)[2]
-        )
-      )
-
-    # set up result object
-    rval <- c(L.p)
-    names(rval) <- paste0("L(" , quantiles , ")")
+    # build result object
+    rval <- as.vector(estimate)
+    names(rval) <- labels
     attr(rval , "var") <- variance
     attr(rval , "statistic") <- "lorenz"
+    class(rval) <- c("cvystat" , "svrepstat")
+    if (linearized) attr(rval , "linearized") <- lin
     if (linearized)
-      attr(rval, "linearized") <- lin.matrix
-    if (linearized)
-      attr(rval , "index") <- as.numeric(rownames(lin.matrix))
-
-    # empirical curve
-    if (empirical)
-      empirical.lorenz <- emp.interp(incvar , ws)
-
-    # plot curve
-    if (plot) {
-      # set up options
-      plot_dots <- list(...)
-
-      # remove `deff` argument sent by svyby
-      if ('deff' %in% names(plot_dots))
-        plot_dots$deff <- NULL
-
-      # star new plot
-      if (!add)
-        do.call(svylorenzplot_wrap , plot_dots)
-
-      # close unused option
-      if (any(c('xlim' , 'ylim' , 'col') %in% names(list(...))))
-        stop(
-          "xlim=, ylim=, and col= parameters are fixed within `svylorenz`.  use curve.col= to change the line color"
-        )
-
-      # add reference line
-      abline(0 , 1 , ylim = c(0 , 1) , plot_dots)
-
-      # plot empirical curve
-      if (empirical) {
-        lines_dots <- plot_dots
-        lines_dots$x <- empirical.lorenz$lorenz_x
-        lines_dots$y <- empirical.lorenz$lorenz_y
-        lines_dots$col = curve.col
-        do.call(svylorenzlines_wrap , lines_dots)
-      }
-
-      # add point estimates of ordinates
-      points_dots <- plot_dots
-      points_dots$x <- quantiles
-      points_dots$y <- L.p
-      points_dots$col <- curve.col
-      do.call(svylorenzpoints_wrap , points_dots)
-
-      # add confidence intervals
-      if (ci) {
-        X.Vec <-
-          as.numeric(c(
-            quantiles,
-            tail(quantiles, 1),
-            rev(quantiles),
-            quantiles[1]
-          ))
-        Y.Vec <-
-          as.numeric(c(CI.L, tail(CI.U, 1), rev(CI.U), CI.L[1]))
-
-        polygon_dots <- plot_dots
-        polygon_dots$x <- X.Vec
-        polygon_dots$y <- Y.Vec
-        polygon_dots$col <- adjustcolor(curve.col, alpha.f = .2)
-        polygon_dots$border <- NA
-        do.call(svylorenzpolygon_wrap , polygon_dots)
-
-      }
-
-    }
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(design$full_index)
 
     # keep replicates
     if (return.replicates) {
+      if (is.matrix(qq)) colnames(qq) <- labels
       attr(qq , "scale") <- design$scale
       attr(qq , "rscales") <- design$rscales
       attr(qq , "mse") <- design$mse
       rval <- list(mean = rval , replicates = qq)
+      class(rval) <- c("cvystat" , "svrepstat")
     }
 
     # add design effect estimate
-    if (is.character(deff) ||
-        deff)
-      attr(rval, "deff") <- deff.estimate
+    if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
-    # return final result object
-    class(rval) <- c("cvystat" , "svrepstat")
-    return(rval)
+    if (plot)
+      plot_lorenz(
+        incvar , w , quantiles , L.p , sqrt(diag(stats::vcov(rval))) ,
+        empirical , add , curve.col , ci , alpha , ...
+      )
 
+    rval
   }
 
 #' @rdname svylorenz
 #' @export
-svylorenz.DBIsvydesign <- function (formula, design, ...) {
-  design$variables <-
-    getvars(
-      formula,
-      design$db$connection,
-      design$db$tablename,
-      updates = design$updates,
-      subset = design$subset
-    )
-  NextMethod("svylorenz", design)
+svylorenz.DBIsvydesign <-
+  function (formula, design, ...) {
+    design <- load_variables(design , formula , ...)
+    NextMethod("svylorenz", design)
+  }
 
+# result when an income is missing in the domain
+missing_lorenz <- function(quantiles) {
+  variance <-
+    matrix(NA ,
+           ncol = length(quantiles) ,
+           nrow = length(quantiles))
+  rval <- rep(NA , length(quantiles))
+  names(rval) <- paste0("L(" , quantiles , ")")
+  attr(rval , "var") <- variance
+  attr(rval , "statistic") <- "lorenz"
+  class(rval) <- c("cvystat" , "svrepstat")
+  rval
 }
 
+# plot the curve, with its confidence intervals
+plot_lorenz <-
+  function(y ,
+           w ,
+           quantiles ,
+           L.p ,
+           se ,
+           empirical ,
+           add ,
+           curve.col ,
+           ci ,
+           alpha ,
+           ...) {
+    plot_dots <- list(...)
+
+    # remove `deff` argument sent by svyby
+    plot_dots$deff <- NULL
+
+    # star new plot
+    if (!add)
+      do.call(svylorenzplot_wrap , plot_dots)
+
+    # add error for special options
+    if (any(c('xlim' , 'ylim' , 'col') %in% names(list(...))))
+      stop(
+        "xlim=, ylim=, and col= parameters are fixed within `svylorenz`.  use curve.col= to change the line color"
+      )
+
+    # add reference line
+    abline(0 , 1 , ylim = c(0 , 1) , plot_dots)
+
+    # add empirical curve
+    if (empirical) {
+      empirical.lorenz <- emp.interp(y , w)
+      lines_dots <- plot_dots
+      lines_dots$x <- empirical.lorenz$lorenz_x
+      lines_dots$y <- empirical.lorenz$lorenz_y
+      lines_dots$col = curve.col
+      do.call(svylorenzlines_wrap , lines_dots)
+    }
+
+    # add point estimates of ordinates
+    points_dots <- plot_dots
+    points_dots$x <- quantiles
+    points_dots$y <- L.p
+    points_dots$col <- curve.col
+    do.call(svylorenzpoints_wrap , points_dots)
+
+    # add confidence intervals
+    if (ci) {
+      half.width <- se * qnorm(alpha , mean = 0 , sd = 1 , lower.tail = FALSE)
+      CI.L <- as.numeric(L.p - half.width)
+      CI.U <- as.numeric(L.p + half.width)
+      X.Vec <-
+        as.numeric(c(
+          quantiles,
+          tail(quantiles, 1),
+          rev(quantiles),
+          quantiles[1]
+        ))
+      Y.Vec <-
+        as.numeric(c(CI.L, tail(CI.U, 1), rev(CI.U), CI.L[1]))
+      polygon_dots <- plot_dots
+      polygon_dots$x <- X.Vec
+      polygon_dots$y <- Y.Vec
+      polygon_dots$col <- adjustcolor(curve.col, alpha.f = .2)
+      polygon_dots$border <- NA
+      do.call(svylorenzpolygon_wrap , polygon_dots)
+    }
+  }
 
 # function for point estimates
 CalcLorenz <- function(x , w = rep(1 , length(x)) , p) {
