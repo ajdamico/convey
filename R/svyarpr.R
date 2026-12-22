@@ -7,9 +7,12 @@
 #' @param quantiles income quantile, usually .50 (median)
 #' @param percent fraction of the quantile, usually .60
 #' @param na.rm Should cases with missing values be dropped?
+#' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation has no effect on the estimate.
+#' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
+#' @param return.replicates Return the replicate estimates?
 #' @param ... arguments passed on to `svyarpt`
 #'
-#' @details you must run the \code{convey_prep} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function.
+#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
 #' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
 #'
@@ -84,13 +87,8 @@
 #'
 #' @export
 svyarpr <- function(formula, design, ...) {
-  if (length(attr(terms.formula(formula) , "term.labels")) > 1)
-    stop(
-      "convey package functions currently only support one variable in the `formula=` argument"
-    )
-
+  check_one_variable(formula)
   UseMethod("svyarpr", design)
-
 }
 
 #' @rdname svyarpr
@@ -101,154 +99,70 @@ svyarpr.survey.design <-
            quantiles = 0.5,
            percent = 0.6,
            na.rm = FALSE,
+           linearized = FALSE,
+           influence = FALSE,
            ...) {
-    if (is.null(attr(design, "full_design")))
-      stop(
-        "you must run the ?convey_prep function on your linearized survey design object immediately after creating it with the svydesign() function."
-      )
+    # check the design
+    check_design(design , full = TRUE)
 
+    # collect income data
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
 
-    # if the class of the full_design attribute is just a TRUE, then the design is
-    # already the full design.  otherwise, pull the full_design from that attribute.
-    if ("logical" %in% class(attr(design, "full_design")))
-      full_design <-
-        design
-    else
-      full_design <- attr(design, "full_design")
+    # collect weights of the domain and of the full sample
+    w <- as.vector(weights(design , "sampling"))
+    wf <- design$full_weights
 
-    # domain
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[[1]]
-
+    # treat missing values: rows with a weight of zero do not count
     if (na.rm) {
-      nas <- is.na(incvar)
-      design <- design[!nas,]
-      if (length(nas) > length(design$prob))
-        incvar <- incvar[!nas]
-      else
-        incvar[nas] <- 0
+      w[is.na(incvar)] <- 0
+      wf[is.na(incvar)] <- 0
     }
+    incvar[wf == 0] <- 0
 
-    if (is.null(names(design$prob)))
-      ind <-
-      as.character(seq(length(design$prob)))
-    else
-      ind <- names(design$prob)
+    # threshold, from the full sample
+    arpt <-
+      relative_threshold(incvar , wf , "relq" , NULL , percent , quantiles , design , ...)
 
-    w <- 1 / design$prob
-    N <- sum(w)
+    # rate in the domain, and its linearized variable
+    arpr <- arpr_linearized(incvar , w , arpt)
 
-    # if the class of the full_design attribute is just a TRUE, then the design is
-    # already the full design.  otherwise, pull the full_design from that attribute.
-    if ("logical" %in% class(attr(design, "full_design")))
-      full_design <-
-      design
-    else
-      full_design <- attr(design, "full_design")
-    incvec <-
-      model.frame(formula, full_design$variables, na.action = na.pass)[[1]]
+    # point estimate
+    estimate <- arpr$value
 
-    if (na.rm) {
-      nas <- is.na(incvec)
-      full_design <- full_design[!nas,]
-      if (length(nas) > length(full_design$prob))
-        incvec <- incvec[!nas]
-      else
-        incvec[nas] <- 0
-    }
+    # name of the estimate
+    labels <- income_name(formula)
 
+    # linearized variable
+    lin <- as.matrix(arpr$lin)
+    lin[wf == 0 , ] <- 0
+    dimnames(lin) <- list(rownames(design$variables) , labels)
 
-    if (is.null(names(full_design$prob)))
-      ncom <-
-      as.character(seq(length(full_design$prob)))
-    else
-      ncom <- names(full_design$prob)
+    # compute variance. it is missing if the estimate cannot be computed
+    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
+    if (all(is.finite(lin * wf)) && !is.na(estimate))
+      variance[] <-
+        survey::svyrecvar(
+          lin * wf ,
+          design$cluster ,
+          design$strata ,
+          design$fpc ,
+          postStrata = design$postStrata
+        )
+    variance[is.nan(variance)] <- NA
 
-
-    wf <- 1 / full_design$prob
-
-    # VARDPOOR replication would not use this:
-    htot <- h_fun(incvar, w)
-
-    ARPT <-
-      svyarpt(
-        formula = formula,
-        design = full_design,
-        quantiles = quantiles,
-        percent = percent,
-        na.rm = na.rm,
-        ...
-      )
-    arptv <- coef(ARPT)
-    arptlin <- attr(ARPT, "lin")
-
-    # value of arpr and first term of lin
-    poor <- incvar <= arptv
-    rval <- sum(poor * w) / N
-    if (sum(1 / design$prob == 0) > 0)
-      ID <- 1 * (1 / design$prob != 0)
-    else
-      ID <- 1 * (ncom %in% ind)
-    arpr1lin <- (1 / N) * ID * ((incvec <= arptv) - rval)
-
-    # VARDPOOR replication instead uses h for the domain sample:
-    # htot <- h_fun( incvar , w )
-
-    Fprime <-
-      densfun(
-        formula = formula,
-        design = design ,
-
-
-        arptv,
-        # VARDPOOR replication divides by the percent here:
-        # arptv/percent , # on the quantile, not the threshold (differs from Osier 2009)
-
-        h = htot,
-        FUN = "F",
-        na.rm = na.rm
-      )
-
-    # combine linearization terms
-    arprlin <- arpr1lin + Fprime * arptlin
-
-    # To understand why, notice that arpr1lin is the *domain* poverty rate
-    # assuming we know the poverty threshold, defined over the entire population.
-    # Now, Fprime works like a derivative of the *domain* poverty rate wrt the
-    # *full sample* estimated threshold.
-    # It "propagates" the uncertainty expressed in arptlin over to the arprlin.
-    #
-    # This highlights three issues:
-    #   1. The domain indicator should be used only for the domain poverty rate term,
-    #      as observations outside the domain still influence the ARPT estimation.
-    #   2. Fprime should be computed on the domain sample, since we are
-    #      interested in the impact on the domain poverty rate;
-    #   3. Fprime is the derivative wrt to the estimated threshold, not the
-    #      estimated quantile.
-    #
-    # The issue on (3) is the reason why convey differs from vardpoor here.
-
-    variance <-
-      survey::svyrecvar(
-        arprlin / full_design$prob,
-        full_design$cluster,
-        full_design$strata,
-        full_design$fpc,
-        postStrata = full_design$postStrata
-      )
-
-    colnames(variance) <-
-      rownames(variance) <-
-      names(rval) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
+    # build result object
+    rval <- as.vector(estimate)
+    names(rval) <- labels
+    attr(rval , "var") <- variance
+    attr(rval , "statistic") <- "arpr"
     class(rval) <- c("cvystat" , "svystat")
-    attr(rval, "var") <- variance
-    attr(rval, "statistic") <- "arpr"
-    attr(rval, "lin") <- arprlin
+    attr(rval , "lin") <- drop(lin)
+    if (linearized) attr(rval , "linearized") <- lin
+    if (influence) attr(rval , "influence") <- lin * wf
+    if (linearized || influence) attr(rval , "index") <- as.numeric(seq_along(w))
+
     rval
   }
-
-
 
 #' @rdname svyarpr
 #' @export
@@ -258,93 +172,73 @@ svyarpr.svyrep.design <-
            quantiles = 0.5,
            percent = 0.6,
            na.rm = FALSE,
+           return.replicates = FALSE,
            ...) {
-    if (is.null(attr(design, "full_design")))
-      stop(
-        "you must run the ?convey_prep function on your replicate-weighted survey design object immediately after creating it with the svrepdesign() function."
-      )
+    # check the design
+    check_design(design , full = TRUE)
 
+    # collect income data
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
 
-    # if the class of the full_design attribute is just a TRUE, then the design is
-    # already the full design.  otherwise, pull the full_design from that attribute.
-    if ("logical" %in% class(attr(design, "full_design")))
-      full_design <-
-        design
-    else
-      full_design <- attr(design, "full_design")
+    # collect weights of the domain and of the full sample
+    w <- as.vector(weights(design , "sampling"))
+    wf <- design$full_weights[design$full_index]
 
-    df <- model.frame(design)
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[[1]]
-
+    # treat missing values: rows with a weight of zero do not count
     if (na.rm) {
-      nas <- is.na(incvar)
-      design <- design[!nas,]
-      df <- model.frame(design)
-      incvar <- incvar[!nas]
+      w[is.na(incvar)] <- 0
+      wf[is.na(incvar)] <- 0
+    }
+    incvar[wf == 0] <- 0
+
+    # rows used by the replicates, which estimate the threshold in the full sample
+    rows <- which(wf != 0)
+    y <- incvar[rows]
+    d <- w[rows] != 0
+
+    # rate in the domain, with the threshold of the full sample
+    qfun <- quantile_function(y)
+    ComputeArpr <- function(wf) {
+      thresh <- percent * qfun(wf , quantiles)
+      sum((y[d] <= thresh) * wf[d]) / sum(wf[d])
     }
 
-    ws <- weights(design, "sampling")
+    # compute point estimate and replicates
+    estimate <- ComputeArpr(wf[rows])
+    qq <- replicate_estimates(design , wf , rows , ComputeArpr)
 
-    df_full <- model.frame(full_design)
-    incvec <-
-      model.frame(formula, full_design$variables, na.action = na.pass)[[1]]
+    # name of the estimate
+    labels <- income_name(formula)
 
-    if (na.rm) {
-      nas <- is.na(incvec)
-      full_design <- full_design[!nas,]
-      df_full <- model.frame(full_design)
-      incvec <- incvec[!nas]
-    }
+    # compute variance. it is missing if a replicate cannot be computed
+    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
+    if (!anyNA(qq))
+      variance[] <-
+        survey::svrVar(
+          qq ,
+          design$scale ,
+          design$rscales ,
+          mse = design$mse ,
+          coef = as.vector(estimate)
+        )
 
-    wsf <- weights(full_design, "sampling")
-    names(incvec) <- names(wsf) <- row.names(df_full)
-    ind <- row.names(df)
-
-    ComputeArpr <-
-      function(xf, wf, ind, quantiles, percent) {
-        thresh <- percent * computeQuantiles(xf, wf, p = quantiles)
-        sum((xf[ind] <= thresh) * wf[ind]) / sum(wf[ind])
-      }
-
-    rval <-
-      ComputeArpr(
-        xf = incvec,
-        wf = wsf,
-        ind = ind,
-        quantiles = quantiles,
-        percent = percent
-      )
-    wwf <- weights(full_design, "analysis")
-
-    qq <-
-      apply(wwf, 2, function(wi) {
-        names(wi) <- row.names(df_full)
-        ComputeArpr(incvec,
-                    wi,
-                    ind = ind,
-                    quantiles = quantiles,
-                    percent = percent)
-      })
-    if (anyNA(qq))
-      variance <- NA
-    else
-      variance <-
-      survey::svrVar(qq,
-                     design$scale,
-                     design$rscales,
-                     mse = design$mse,
-                     coef = rval)
-
-    variance <- as.matrix(variance)
-
-    colnames(variance) <-
-      rownames(variance) <-
-      names(rval) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
+    # build result object
+    rval <- as.vector(estimate)
+    names(rval) <- labels
+    attr(rval , "var") <- variance
+    attr(rval , "statistic") <- "arpr"
     class(rval) <- c("cvystat" , "svrepstat")
-    attr(rval, "var") <- variance
-    attr(rval, "statistic") <- "arpr"
+
+    # keep replicates
+    if (return.replicates) {
+      if (is.matrix(qq)) colnames(qq) <- labels
+      attr(qq , "scale") <- design$scale
+      attr(qq , "rscales") <- design$rscales
+      attr(qq , "mse") <- design$mse
+      rval <- list(mean = rval , replicates = qq)
+      class(rval) <- c("cvystat" , "svrepstat")
+    }
+
     rval
   }
 
@@ -352,32 +246,39 @@ svyarpr.svyrep.design <-
 #' @export
 svyarpr.DBIsvydesign <-
   function (formula, design, ...) {
-    if (!("logical" %in% class(attr(design, "full_design")))) {
-      full_design <- attr(design , "full_design")
-
-      full_design$variables <-
-        getvars(
-          formula,
-          attr(design , "full_design")$db$connection,
-          attr(design , "full_design")$db$tablename,
-          updates = attr(design , "full_design")$updates,
-          subset = attr(design , "full_design")$subset
-        )
-
-      attr(design , "full_design") <- full_design
-
-      rm(full_design)
-
-    }
-
-    design$variables <-
-      getvars(
-        formula,
-        design$db$connection,
-        design$db$tablename,
-        updates = design$updates,
-        subset = design$subset
-      )
-
+    design <- load_variables(design , formula , ...)
     NextMethod("svyarpr", design)
   }
+
+# poverty rate of a domain and its linearized variable
+arpr_linearized <- function(y , w , arpt) {
+  d <- w != 0
+  value <- sum((y[d] <= arpt$value) * w[d]) / sum(w)
+
+  # The first term of the linearized variable is the one of the *domain* poverty
+  # rate, assuming we know the poverty threshold, defined over the entire
+  # population. The derivative of the *domain* poverty rate wrt the *full sample*
+  # estimated threshold then "propagates" the uncertainty of the threshold.
+  #
+  # This highlights three issues:
+  #   1. The domain indicator should be used only for the domain poverty rate term,
+  #      as observations outside the domain still influence the ARPT estimation.
+  #   2. The derivative should be computed on the domain sample, since we are
+  #      interested in the impact on the domain poverty rate;
+  #   3. It is the derivative wrt to the estimated threshold, not the
+  #      estimated quantile.
+  #
+  # The issue on (3) is the reason why convey differs from vardpoor here, which
+  # computes the density on the quantile (differs from Osier 2009).
+  lin <-
+    threshold_mean_linearized(
+      y ,
+      w ,
+      value ,
+      arpt ,
+      h = function(y , thresh) 1 * (y <= thresh) ,
+      dh = function(y , thresh) 0
+    )
+
+  list(value = value , lin = lin)
+}

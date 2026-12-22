@@ -13,7 +13,7 @@ check_design <- function(design , prepared = TRUE , full = FALSE) {
   is.rep <- inherits(design , "svyrep.design")
 
   if (is.null(design$full_weights)) {
-    if ((prepared && is.null(attr(design , "full_design"))) || is.data.frame(design$pweights))
+    if (prepared || is.data.frame(design$pweights))
       stop(
         "you must run the ?convey_prep function on your survey design object immediately after creating it with the ",
         if (is.rep) "svrepdesign()" else "svydesign()" ,
@@ -235,3 +235,56 @@ check_one_variable <- function(x , argument = "formula") {
       call. = FALSE
     )
 }
+
+
+### measures that depend on a threshold ---------------------------------------
+
+check_threshold_type <- function(type_thresh , abs_thresh) {
+  if (type_thresh == "abs" & is.null(abs_thresh))
+    stop("abs_thresh= must be specified when type_thresh='abs'")
+}
+
+
+# estimate, threshold and replicates of a measure of the domain, where the
+# threshold comes from the full sample. FUN( y , w , thresh ) computes the
+# measure with the incomes and the weights of the domain.
+replicate_threshold_measure <-
+  function(incvar ,
+           w ,
+           wf ,
+           design ,
+           type_thresh ,
+           abs_thresh ,
+           percent ,
+           quantiles ,
+           FUN) {
+
+    # absolute thresholds only need the rows of the domain
+    if (type_thresh == "abs") {
+      thresh <- check_abs_thresh(abs_thresh , length(incvar))
+      rows <- which(w != 0)
+      y <- incvar[rows]
+      th <- rows_of(thresh , rows)
+      return(list(
+        estimate = FUN(y , w[rows] , th) ,
+        replicates = replicate_estimates(design , w , rows , function(wi) FUN(y , wi , th)) ,
+        thresh = thresh
+      ))
+    }
+
+    rows <- which(wf != 0)
+    y <- incvar[rows]
+    d <- which(w[rows] != 0)
+    y.domain <- y[d]
+    if (type_thresh == "relq") qfun <- quantile_function(y)
+    thresh_function <- function(wi)
+      percent * (if (type_thresh == "relq") qfun(wi , quantiles) else sum(y * wi) / sum(wi))
+    thresh <- thresh_function(wf[rows])
+
+    list(
+      estimate = FUN(y.domain , w[rows][d] , thresh) ,
+      replicates = replicate_estimates(design , wf , rows , function(wi)
+        FUN(y.domain , wi[d] , thresh_function(wi))) ,
+      thresh = thresh
+    )
+  }

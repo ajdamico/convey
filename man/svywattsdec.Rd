@@ -18,6 +18,8 @@ svywattsdec(formula, design, ...)
   quantiles = 0.5,
   na.rm = FALSE,
   thresh = FALSE,
+  linearized = FALSE,
+  influence = FALSE,
   ...
 )
 
@@ -30,6 +32,7 @@ svywattsdec(formula, design, ...)
   quantiles = 0.5,
   na.rm = FALSE,
   thresh = FALSE,
+  linearized = FALSE,
   return.replicates = FALSE,
   ...
 )
@@ -56,6 +59,10 @@ of abs_thresh; if "relq" it is given by percent times the quantile; if "relm" it
 
 \item{thresh}{return the poverty threshold value}
 
+\item{linearized}{Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation has no effect on the estimate.}
+
+\item{influence}{Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.}
+
 \item{return.replicates}{Return the replicate estimates?}
 }
 \value{
@@ -66,7 +73,7 @@ A "\code{statistic}" attribute giving the name of the statistic.
 Estimate the Watts (1968) poverty measure and its components
 }
 \details{
-you must run the \code{convey_prep} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function.
+you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 
 For the \code{svywatts} and \code{svywattsdec} functions, zeroes and negative numbers in the analysis domain cause an error because of the logarithm function in the definition of this poverty measure.  However, zeroes and negative values in the full survey design that are outside of the domain of analysis are valid to calculate the poverty threshold because zeroes and negatives are not a problem for computing quantiles (used when \code{type_thresh = "relq"}) or means (used when \code{type_thresh = "relm"}) . Missing values are treated differently.  \code{NA} values anywhere in the full survey design (not only the subset, or the domain of analysis) will cause these quantiles and means to return \code{NA} results.  To ignore \code{NA} values throughout, set \code{na.rm = TRUE}.
 }

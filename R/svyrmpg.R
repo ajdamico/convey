@@ -12,9 +12,12 @@
 #' @param na.rm Should cases with missing values be dropped?
 #' @param thresh return the poverty poverty threshold
 #' @param poor_median return the median income of poor people
+#' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation has no effect on the estimate.
+#' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
+#' @param return.replicates Return the replicate estimates?
 #' @param ... future expansion
 #'
-#' @details you must run the \code{convey_prep} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function.
+#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
 #' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
 #'
@@ -90,15 +93,9 @@
 #' @export
 svyrmpg <-
   function(formula, design, ...) {
-    if (length(attr(terms.formula(formula) , "term.labels")) > 1)
-      stop(
-        "convey package functions currently only support one variable in the `formula=` argument"
-      )
-
+    check_one_variable(formula)
     UseMethod("svyrmpg", design)
-
   }
-
 
 #' @rdname svyrmpg
 #' @export
@@ -110,99 +107,76 @@ svyrmpg.survey.design <-
            na.rm = FALSE,
            thresh = FALSE,
            poor_median = FALSE,
+           linearized = FALSE,
+           influence = FALSE,
            ...) {
-    if (is.null(attr(design, "full_design")))
-      stop(
-        "you must run the ?convey_prep function on your linearized survey design object immediately after creating it with the svydesign() function."
-      )
+    # check the design
+    check_design(design , full = TRUE)
 
+    # collect income data
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
 
-    # if the class of the full_design attribute is just a TRUE, then the design is
-    # already the full design.  otherwise, pull the full_design from that attribute.
-    if ("logical" %in% class(attr(design, "full_design")))
-      full_design <-
-        design
-    else
-      full_design <- attr(design, "full_design")
+    # collect weights of the domain and of the full sample
+    w <- as.vector(weights(design , "sampling"))
+    wf <- design$full_weights
 
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[[1]]
-
+    # treat missing values: rows with a weight of zero do not count
     if (na.rm) {
-      nas <- is.na(incvar)
-      design$prob <- ifelse( nas , Inf , design$prob )
-      incvar[ nas ] <- 0
+      w[is.na(incvar)] <- 0
+      wf[is.na(incvar)] <- 0
     }
+    incvar[wf == 0] <- 0
 
-    incvec <-
-      model.frame(formula, full_design$variables, na.action = na.pass)[[1]]
+    # threshold, from the full sample
+    arpt <-
+      relative_threshold(incvar , wf , "relq" , NULL , percent , quantiles , design)
 
-    if (na.rm) {
-      nas <- is.na(incvec)
-      full_design$prob <- ifelse( nas , Inf , full_design$prob )
-      incvec[nas] <- 0
-    }
-
-    ARPT <-
-      svyarpt(
-        formula = formula,
-        full_design,
-        quantiles = quantiles,
-        percent = percent,
-        na.rm = na.rm
-      )
-    arpt <- coef(ARPT)
-    linarpt <- attr(ARPT, "lin")
-
-    POORMED <-
-      svypoormed(
-        formula = formula,
-        design = design,
-        quantiles = quantiles,
-        percent = percent,
-        na.rm = na.rm
-      )
-    medp <- coef(POORMED)
-    linmedp <- attr(POORMED, "lin")
-
-    MEDP <- list(value = medp, lin = linmedp)
-    ARPT <- list(value = arpt, lin = linarpt)
-    list_all <- list(ARPT = ARPT, MEDP = MEDP)
+    # median income of the poor of the domain
+    medp <- poormed_linearized(incvar , w , arpt , design , terms.formula(formula)[[2]])
 
     # linearize RMPG
-    RMPG <- contrastinf(quote((ARPT - MEDP) / ARPT) , list_all)
-    rval <- RMPG$value
-    infun <- unlist(RMPG$lin)
+    rmpg <-
+      contrastinf(quote((ARPT - MEDP) / ARPT) , list(ARPT = arpt , MEDP = medp))
 
-    # compute variance estimate
-    varest <-
-      survey::svyrecvar(
-        infun / full_design$prob,
-        full_design$cluster,
-        full_design$strata,
-        full_design$fpc,
-        postStrata = full_design$postStrata
-      )
+    # point estimate
+    estimate <- rmpg$value
 
-    # format result
-    varest <- as.matrix( varest )
-    varest[ is.nan( varest ) ] <- NA
-    colnames( varest ) <-
-      rownames( varest ) <-
-      names(rval) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
-    class(rval) <- c("cvystat" , "svystat")
-    attr(rval , "var") <- varest
-    attr(rval, "lin") <- infun
+    # name of the estimate
+    labels <- income_name(formula)
+
+    # linearized variable
+    lin <- as.matrix(rmpg$lin)
+    lin[wf == 0 , ] <- 0
+    dimnames(lin) <- list(rownames(design$variables) , labels)
+
+    # compute variance. it is missing if the estimate cannot be computed
+    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
+    if (all(is.finite(lin * wf)) && !is.na(estimate))
+      variance[] <-
+        survey::svyrecvar(
+          lin * wf ,
+          design$cluster ,
+          design$strata ,
+          design$fpc ,
+          postStrata = design$postStrata
+        )
+    variance[is.nan(variance)] <- NA
+
+    # build result object
+    rval <- as.vector(estimate)
+    names(rval) <- labels
+    attr(rval , "var") <- variance
     attr(rval , "statistic") <- "rmpg"
-    if (thresh)
-      attr(rval, "thresh") <- arpt
-    if (poor_median)
-      attr(rval, "poor_median") <- medp
+    if (thresh) attr(rval , "thresh") <- stats::setNames(arpt$value , income_name(formula))
+    if (poor_median) attr(rval , "poor_median") <- stats::setNames(medp$value , income_name(formula))
+    class(rval) <- c("cvystat" , "svystat")
+    attr(rval , "lin") <- drop(lin)
+    if (linearized) attr(rval , "linearized") <- lin
+    if (influence) attr(rval , "influence") <- lin * wf
+    if (linearized || influence) attr(rval , "index") <- as.numeric(seq_along(w))
 
     rval
   }
-
 
 #' @rdname svyrmpg
 #' @export
@@ -214,98 +188,76 @@ svyrmpg.svyrep.design <-
            na.rm = FALSE,
            thresh = FALSE,
            poor_median = FALSE,
+           return.replicates = FALSE,
            ...) {
-    if (is.null(attr(design, "full_design")))
-      stop(
-        "you must run the ?convey_prep function on your replicate-weighted survey design object immediately after creating it with the svrepdesign() function."
-      )
+    # check the design
+    check_design(design , full = TRUE)
 
-    # if the class of the full_design attribute is just a TRUE, then the design is
-    # already the full design.  otherwise, pull the full_design from that attribute.
-    if ("logical" %in% class(attr(design, "full_design"))) {
-      full_design <- design
-    } else full_design <- attr(design, "full_design")
+    # collect income data
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
 
-    # collect full sample income data
-    incvec <-
-      model.frame( formula, full_design$variables, na.action = na.pass)[[1]]
+    # collect weights of the domain and of the full sample
+    w <- as.vector(weights(design , "sampling"))
+    wf <- design$full_weights[design$full_index]
 
-    # treat missing
+    # treat missing values: rows with a weight of zero do not count
     if (na.rm) {
-      nas <- is.na(incvec)
-      full_design <- full_design[!nas, ]
-      incvec <- incvec[!nas]
+      w[is.na(incvar)] <- 0
+      wf[is.na(incvar)] <- 0
     }
+    incvar[wf == 0] <- 0
 
-    # collect domain income data
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[[1]]
+    # rows used by the replicates, which estimate the threshold in the full sample
+    rows <- which(wf != 0)
 
-    # treat missing
-    if (na.rm) {
-      nas <- is.na(incvar)
-      design <- design[!nas, ]
-      incvar <- incvar[!nas]
-    }
+    # compute point estimate and replicates
+    ComputePoormed <-
+      poormed_function(incvar[rows] , w[rows] != 0 , quantiles , percent)
+    est <- ComputePoormed(wf[rows])
+    if (is.na(est[2]) && !is.na(est[1])) warn_no_poor(terms.formula(formula)[[2]])
+    qq <- replicate_estimates(design , wf , rows , function(wi) {
+      this.est <- ComputePoormed(wi)
+      1 - this.est[2] / this.est[1]
+    })
 
-    # collect weights
-    wsf <- weights(full_design, "sampling")
-    names( incvec ) <- names( wsf ) <- rownames( full_design$variables )
-    names( incvar ) <- names( wsf ) <- rownames( design$variables )
-    ind <-  rownames( full_design$variables ) %in% rownames( design$variables )
+    # point estimate and replicates
+    estimate <- 1 - est[2] / est[1]
 
-    # compute estimate
-    ws <- weights(design, "sampling")
-    varname <- terms.formula( formula )[[2]]
-    Rmpg_val <-
-      ComputeRmpg(
-        xf = incvec ,
-        wf = wsf ,
-        ind = ind ,
-        quantiles = quantiles ,
-        percent = percent ,
-        varname = varname
-      )
-    rval <- Rmpg_val[3]
+    # name of the estimate
+    labels <- income_name(formula)
 
-    # collect replicate weights
-    wwf <- weights( full_design , "analysis" )
+    # compute variance. it is missing if a replicate cannot be computed
+    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
+    if (!anyNA(qq))
+      variance[] <-
+        survey::svrVar(
+          qq ,
+          design$scale ,
+          design$rscales ,
+          mse = design$mse ,
+          coef = as.vector(estimate)
+        )
 
-    # compute replicates
-    qq <-
-      apply( wwf , 2 , function( wi ) {
-        suppressWarnings(
-          ComputeRmpg( incvec ,
-                       wi ,
-                       ind = ind ,
-                       quantiles = quantiles ,
-                       percent = percent ,
-                       varname = NULL )[3] )
-      } )
-
-    # compute variance
-    if ( anyNA( qq ) ) {
-      varest <- as.numeric( NA )
-    } else varest <- survey::svrVar( qq ,
-                                     design$scale ,
-                                     design$rscales ,
-                                     mse = design$mse ,
-                                     coef = rval )
-
-    # format result object
-    varest <- as.matrix( varest )
-    colnames(varest) <-
-      rownames(varest) <-
-      names(rval) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
-    class(rval) <- c("cvystat" , "svrepstat")
-    attr(rval , "var") <- varest
-    attr(rval, "lin") <- NA
+    # build result object
+    rval <- as.vector(estimate)
+    names(rval) <- labels
+    attr(rval , "var") <- variance
     attr(rval , "statistic") <- "rmpg"
-    if (thresh)
-      attr(rval, "thresh") <- Rmpg_val[1]
-    if (poor_median)
-      attr(rval, "poor_median") <- Rmpg_val[2]
+    attr(rval , "lin") <- NA
+    if (thresh) attr(rval , "thresh") <- est[1]
+    if (poor_median) attr(rval , "poor_median") <- est[2]
+    class(rval) <- c("cvystat" , "svrepstat")
+
+    # keep replicates
+    if (return.replicates) {
+      if (is.matrix(qq)) colnames(qq) <- labels
+      attr(qq , "scale") <- design$scale
+      attr(qq , "rscales") <- design$rscales
+      attr(qq , "mse") <- design$mse
+      rval <- list(mean = rval , replicates = qq)
+      class(rval) <- c("cvystat" , "svrepstat")
+    }
+
     rval
   }
 
@@ -313,48 +265,6 @@ svyrmpg.svyrep.design <-
 #' @export
 svyrmpg.DBIsvydesign <-
   function (formula, design, ...) {
-    if (!("logical" %in% class(attr(design, "full_design")))) {
-      full_design <- attr(design , "full_design")
-
-      full_design$variables <-
-        getvars(
-          formula,
-          attr(design , "full_design")$db$connection,
-          attr(design , "full_design")$db$tablename,
-          updates = attr(design , "full_design")$updates,
-          subset = attr(design , "full_design")$subset
-        )
-
-      attr(design , "full_design") <- full_design
-
-      rm(full_design)
-
-    }
-
-    design$variables <-
-      getvars(
-        formula,
-        design$db$connection,
-        design$db$tablename,
-        updates = design$updates,
-        subset = design$subset
-      )
-
+    design <- load_variables(design , formula , ...)
     NextMethod("svyrmpg", design)
-
-  }
-
-ComputeRmpg <-
-  function(xf, wf, ind, quantiles, percent , varname = NULL ) {
-    thresh <- percent * computeQuantiles(xf, wf, p = quantiles)
-    x <- xf[ind]
-    w <- wf[ind]
-    if ( is.na( thresh ) ) return( NA )
-    indpoor <- ( x <= thresh )
-    if ( !any( indpoor ) ) {
-      if ( !is.null( varname ) ) warning( paste( "zero records in the set of poor people.  determine the poverty threshold by running svyarpt on ~", varname ) )
-      return( NA )
-    }
-    medp <- computeQuantiles(x[indpoor], w[indpoor], p = 0.5)
-    c( thresh , medp, 1 - ( medp / thresh ) )
   }

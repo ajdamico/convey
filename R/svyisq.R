@@ -157,10 +157,7 @@ svyisq.survey.design <-
     class(rval) <- c("cvystat" , "svystat")
     if (linearized) attr(rval , "linearized") <- lin
     if (influence) attr(rval , "influence") <- lin * w
-    if (linearized || influence)
-      attr(rval , "index") <-
-        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
-        else as.numeric(seq_along(w))
+    if (linearized || influence) attr(rval , "index") <- as.numeric(seq_along(w))
     if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
     rval
@@ -239,10 +236,7 @@ svyisq.svyrep.design <-
     if (quantile) attr(rval , "quantile") <- qfun(w[rows] , alpha)
     class(rval) <- c("cvystat" , "svrepstat")
     if (linearized) attr(rval , "linearized") <- lin
-    if (linearized)
-      attr(rval , "index") <-
-        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
-        else as.numeric(design$full_index)
+    if (linearized) attr(rval , "index") <- as.numeric(design$full_index)
 
     # keep replicates
     if (return.replicates) {

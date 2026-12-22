@@ -13,10 +13,12 @@
 #' @param thresh return the poverty threshold value
 #' @param na.rm Should cases with missing values be dropped?
 #' @param return.replicates Return the replicate estimates?
+#' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation has no effect on the estimate.
+#' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
 #' @param ... additional arguments. Currently not used.
 #'
 #'
-#' @details you must run the \code{convey_prep} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function.
+#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
 #' @return Object of class "\code{cvydstat}", with estimates for the FGT(g), FGT(0), FGT(1), income gap ratio and GEI(income gaps; epsilon = g) with a "\code{var}" attribute giving the variance-covariance matrix.
 #' A "\code{statistic}" attribute giving the name of the statistic.
@@ -112,21 +114,18 @@
 #' @export
 svyfgtdec <-
   function(formula, design, ...) {
-
     if ('type_thresh' %in% names(list(...)) &&
         !(list(...)[["type_thresh"]] %in% c('relq' , 'abs' , 'relm')))
       stop('type_thresh= must be "relq" "relm" or "abs".  see ?svyfgt for more detail.')
 
     if (!('g' %in% names(list(...))))
       stop("g= parameter must be specified")
+
     if (!is.na(list(...)[["g"]]) &&
         !(list(...)[["g"]] >= 2))
       stop("this decomposition is defined for g >= 2 only.")
 
-    if (length(attr(terms.formula(formula) , "term.labels")) > 1)
-      stop(
-        "convey package functions currently only support one variable in the `formula=` argument"
-      )
+    check_one_variable(formula)
 
     if ('deff' %in% names(list(...)) &&
         list(...)[["deff"]])
@@ -148,136 +147,74 @@ svyfgtdec.survey.design <-
            quantiles = .50,
            na.rm = FALSE,
            thresh = FALSE,
+           linearized = FALSE ,
+           influence = FALSE ,
            ...) {
-    if (is.null(attr(design, "full_design")))
-      stop(
-        "you must run the ?convey_prep function on your linearized survey design object immediately after creating it with the svydesign() function."
-      )
+    # check the design
+    check_design(design , full = type_thresh != "abs")
 
-    if (type_thresh == "abs" &
-        is.null(abs_thresh))
-      stop("abs_thresh= must be specified when type_thresh='abs'")
+    # collect income data
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
 
-    fgt0 <-
-      svyfgt(
-        formula = formula,
-        design = design,
-        g = 0,
-        type_thresh = type_thresh,
-        percent = percent,
-        quantiles = quantiles ,
-        abs_thresh = abs_thresh ,
-        na.rm = na.rm ,
-        thresh = thresh ,
-        linearized = TRUE
-      )
-    fgt1 <-
-      svyfgt(
-        formula = formula,
-        design = design,
-        g = 1,
-        type_thresh = type_thresh,
-        percent = percent,
-        quantiles = quantiles ,
-        abs_thresh = abs_thresh ,
-        na.rm = na.rm ,
-        thresh = thresh ,
-        linearized = TRUE
-      )
-    fgtg <-
-      svyfgt(
-        formula = formula,
-        design = design,
-        g = g,
-        type_thresh = type_thresh,
-        percent = percent,
-        quantiles = quantiles ,
-        abs_thresh = abs_thresh ,
-        na.rm = na.rm ,
-        thresh = thresh ,
-        linearized = TRUE
-      )
+    # check the threshold
+    check_threshold_type(type_thresh , abs_thresh)
 
-    if (thresh)
-      thresh.value <- attr(fgt0 , "thresh")
+    # collect weights of the domain and of the full sample
+    w <- as.vector(weights(design , "sampling"))
+    wf <- design$full_weights
 
-    # income gap ratio
-    fgt0 <- list(value = fgt0[[1]], lin = attr(fgt0 , "lin"))
-    fgt1 <- list(value = fgt1[[1]], lin = attr(fgt1 , "lin"))
+    # treat missing values: rows with a weight of zero do not count
+    if (na.rm) {
+      w[is.na(incvar)] <- 0
+      wf[is.na(incvar)] <- 0
+    }
+    incvar[wf == 0] <- 0
 
-    igr <-
-      contrastinf(quote(fgt1 / fgt0) , list(fgt0 = fgt0 , fgt1 = fgt1))
+    # threshold, from the full sample
+    th <-
+      relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design)
 
-    # generalized entropy index of poverty gaps
-    # by residual
-    fgtg <- list(value = fgtg[[1]], lin = attr(fgtg , "lin"))
-    gei_poor <-
-      contrastinf(quote((fgtg / (fgt0 * igr ^ g) - 1) / (g ^ 2 - g)) ,
-                  list(
-                    fgtg = fgtg ,
-                    fgt0 = fgt0 ,
-                    fgt1 = fgt1 ,
-                    igr = igr ,
-                    g = list(value = g , lin = rep(0 , length(igr$lin)))
-                  ))
+    # components in the domain, and their linearized variables
+    dec <- fgtdec_linearized(incvar , w , g , th)
 
+    # point estimates
+    estimate <- dec$value
 
-    lin.matrix <-
-      cbind(fgtg$lin, fgt0$lin, fgt1$lin , igr$lin , gei_poor$lin)
-    lin.matrix <- as.matrix(lin.matrix)
-    colnames(lin.matrix) <-
-      c(paste0("fgt", g),
-        "fgt0",
-        "fgt1" ,
-        "igr" ,
-        paste0("gei(poor;epsilon=", g, ")"))
+    # name of each estimate
+    labels <- fgtdec_labels(g)
 
-    # if the class of the full_design attribute is just a TRUE, then the design is
-    # already the full design.  otherwise, pull the full_design from that attribute.
-    if ("logical" %in% class(attr(design, "full_design"))) full_design <- design else full_design <- attr(design, "full_design")
+    # linearized variables, one column per estimate
+    lin <- as.matrix(dec$lin)
+    lin[wf == 0 , ] <- 0
+    dimnames(lin) <- list(rownames(design$variables) , labels)
 
-    estimates <-
-      matrix(c(
-        fgtg$value,
-        fgt0$value,
-        fgt1$value ,
-        igr$value ,
-        gei_poor$value
-      ),
-      dimnames = list(c(
-        paste0("fgt", g),
-        "fgt0",
-        "fgt1" ,
-        "igr" ,
-        paste0("gei(poor;epsilon=", g, ")")
-      )))[,]
-    varest <-
-      survey::svyrecvar(
-        lin.matrix / full_design$prob ,
-        full_design$cluster,
-        full_design$strata,
-        full_design$fpc,
-        postStrata = full_design$postStrata
-      )
+    # compute variance. it is missing if the estimate cannot be computed
+    valid <- colSums(!is.finite(lin * wf)) == 0 & !is.na(estimate)
+    variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
+    if (any(valid))
+      variance[valid , valid] <-
+        survey::svyrecvar(
+          lin[, valid , drop = FALSE] * wf ,
+          design$cluster ,
+          design$strata ,
+          design$fpc ,
+          postStrata = design$postStrata
+        )
+    variance[is.nan(variance)] <- NA
 
-    rval <- estimates
-    attr(rval, "var") <- varest[1:5, 1:5]
-    attr(rval, "statistic") <- paste0("fgt", g , " decomposition")
-    if (thresh)
-      attr(rval, "thresh") <- thresh.value
-    # if (influence)
-    #   attr(rval , "influence")  <-
-    #   sweep(fgtlin , 1 , full_design$prob , "/")
-    # if (linearized |
-    #     influence)
-    #   attr(rval , "index") <- as.numeric(rownames(fgtlin))
-    class(rval) <-
-      c( "cvystat" , "svystat" , "svrepstat")
+    # build result object
+    rval <- as.vector(estimate)
+    names(rval) <- labels
+    attr(rval , "var") <- variance
+    attr(rval , "statistic") <- paste0("fgt", g , " decomposition")
+    if (thresh) attr(rval , "thresh") <- th$value
+    class(rval) <- c("cvystat" , "svystat" , "svrepstat")
+    if (linearized) attr(rval , "linearized") <- lin
+    if (influence) attr(rval , "influence") <- lin * wf
+    if (linearized || influence) attr(rval , "index") <- as.numeric(seq_along(w))
+
     rval
-
-
   }
-
 
 #' @rdname svyfgtdec
 #' @export
@@ -291,235 +228,150 @@ svyfgtdec.svyrep.design <-
            quantiles = .50,
            na.rm = FALSE,
            thresh = FALSE,
+           linearized = FALSE ,
            return.replicates = FALSE ,
            ...) {
-    if (is.null(attr(design, "full_design")))
-      stop(
-        "you must run the ?convey_prep function on your replicate-weighted survey design object immediately after creating it with the svrepdesign() function."
-      )
+    # check the design
+    check_design(design , full = type_thresh != "abs")
 
-    if (type_thresh == "abs" &
-        is.null(abs_thresh))
-      stop("abs_thresh= must be specified when type_thresh='abs'")
+    # collect income data
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
 
-    # if the class of the full_design attribute is just a TRUE, then the design is
-    # already the full design.  otherwise, pull the full_design from that attribute.
-    if ("logical" %in% class(attr(design, "full_design")))
-      full_design <-
-        design
-    else
-      full_design <- attr(design, "full_design")
+    # check the threshold
+    check_threshold_type(type_thresh , abs_thresh)
 
-    # svyrep design ComputeIndex functions
-    ComputeFGT <-
-      function(y , w , g , thresh) {
-        y <- y[w > 0]
-        w <- w[w > 0]
-        N <- sum(w)
-        h <-
-          function(y, thresh, g)
-            (((thresh - y) / thresh) ^ g) * (y <= thresh)
-        sum(w * h(y , thresh , g)) / N
-      }
-    ComputeGEI <-
-      function(y , w , epsilon) {
-        y <- y[w > 0]
-        w <- w[w > 0]
+    # collect weights of the domain and of the full sample
+    w <- as.vector(weights(design , "sampling"))
+    wf <- design$full_weights[design$full_index]
 
-        if (epsilon == 0) {
-          result.est <-
-            -T_fn(y , w , 0) / U_fn(y , w , 0) + log(U_fn(y , w , 1) / U_fn(y , w , 0))
-        } else if (epsilon == 1) {
-          result.est <-
-            (T_fn(y , w , 1) / U_fn(y , w , 1)) - log(U_fn(y , w , 1) / U_fn(y , w , 0))
-        } else {
-          result.est <-
-            (epsilon * (epsilon - 1)) ^ (-1) * (U_fn(y , w , 0) ^ (epsilon - 1) * U_fn(y , w , 1) ^
-                                                  (-epsilon) * U_fn(y , w , epsilon) - 1)
-        }
-
-        result.est
-
-      }
-
-    df <- model.frame(design)
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[[1]]
-
+    # treat missing values: rows with a weight of zero do not count
     if (na.rm) {
-      nas <- is.na(incvar)
-      design <- design[!nas,]
-      df <- model.frame(design)
-      incvar <- incvar[!nas]
+      w[is.na(incvar)] <- 0
+      wf[is.na(incvar)] <- 0
+    }
+    incvar[wf == 0] <- 0
+
+    # threshold, from the full sample
+    th <-
+      relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design)$value
+    check_abs_thresh(th , length(incvar))
+
+    # rows of the domain
+    rows <- which(w != 0)
+    y <- incvar[rows]
+    th.rows <- rows_of(th , rows)
+
+    ComputeFgtdec <- function(w) {
+      fgt0 <- CalcFGT(y , w , 0 , th.rows)
+      fgt1 <- CalcFGT(y , w , 1 , th.rows)
+      fgtg <- CalcFGT(y , w , g , th.rows)
+      c(fgtg , fgt0 , fgt1 , fgt1 / fgt0 , CalcGEI_gaps(y , w , g , th.rows))
     }
 
-    ws <- weights(design, "sampling")
+    # compute point estimates and replicates
+    estimate <- ComputeFgtdec(w[rows])
+    qq <- replicate_estimates(design , w , rows , ComputeFgtdec)
 
-    df_full <- model.frame(full_design)
-    incvec <-
-      model.frame(formula, full_design$variables, na.action = na.pass)[[1]]
+    # name of each estimate
+    labels <- fgtdec_labels(g)
 
-    if (na.rm) {
-      nas <- is.na(incvec)
-      full_design <- full_design[!nas,]
-      df_full <- model.frame(full_design)
-      incvec <- incvec[!nas]
+    # compute variance. it is missing if a replicate cannot be computed
+    variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
+    if (!anyNA(qq))
+      variance[] <-
+        survey::svrVar(
+          qq ,
+          design$scale ,
+          design$rscales ,
+          mse = design$mse ,
+          coef = as.vector(estimate)
+        )
+
+    # linearized variables, one column per estimate
+    if (linearized) {
+      lin <- as.matrix(fgtdec_linearized(
+        incvar , w , g ,
+        relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design)
+      )$lin)
+      lin[wf == 0 , ] <- 0
+      dimnames(lin) <- list(rownames(design$variables) , labels)
     }
 
-    wsf <- weights(full_design, "sampling")
-    names(incvec) <- names(wsf) <- row.names(df_full)
-    ind <- row.names(df)
-
-    # poverty threshold
-    if (type_thresh == 'relq')
-      th <- percent * computeQuantiles(incvec, wsf, p = quantiles)
-    if (type_thresh == 'relm')
-      th <- percent * sum(incvec * wsf) / sum(wsf)
-    if (type_thresh == 'abs')
-      th <- abs_thresh
-
-
-    # estimates
-    fgt0 <- ComputeFGT(incvar, ws, g = 0 , thresh = th)
-    fgt1 <- ComputeFGT(incvar, ws, g = 1 , thresh = th)
-    fgtg <- ComputeFGT(incvar, ws, g = g , thresh = th)
-    igr <- fgt1 / fgt0
-    gei_poor <-
-      ComputeGEI(ifelse(incvar < th , 1 - incvar / th , 0) ,
-                 ifelse(incvar < th , ws , 0) ,
-                 epsilon = g)
-    rval <- c( fgtg, fgt0, fgt1 , igr , gei_poor )
-
-    ww <- weights(design, "analysis")
-
-    # get replicates
-    qq.fgt0 <-
-      apply(ww, 2, function(wi) {
-        ComputeFGT(incvar, wi, g = 0 , thresh = th)
-      })
-    qq.fgt1 <-
-      apply(ww, 2, function(wi) {
-        ComputeFGT(incvar, wi, g = 1 , thresh = th)
-      })
-    qq.fgtg <-
-      apply(ww, 2, function(wi) {
-        ComputeFGT(incvar, wi, g = g , thresh = th)
-      })
-    qq.igr  <-
-      apply(ww, 2, function(wi) {
-        ComputeFGT(incvar, wi, g = 1 , thresh = th) / ComputeFGT(incvar, wi, g = 0 , thresh = th)
-      })
-    qq.gei_poor <-
-      apply(ww, 2, function(wi) {
-        ComputeGEI(ifelse(incvar < th , 1 - incvar / th , 0) ,
-                   ifelse(incvar < th , wi , 0) ,
-                   epsilon = g)
-      })
-
-    qq <-
-      cbind(qq.fgtg , qq.fgt0 , qq.fgt1 , qq.igr , qq.gei_poor)
-    colnames(qq) <-
-      c(paste0("fgt", g),
-        "fgt0",
-        "fgt1" ,
-        "igr" ,
-        paste0("gei(poor;epsilon=", g, ")"))
-
-    # test.estimate <- fgt0 * ( log( th / mip ) + L_poor )
-    # qq.test.estimate <- qq.fgt0 * ( log( th / qq.mip ) + qq.L_poor )
-
-    if (anyNA(qq))
-      varest <-
-      matrix(NA ,
-             ncol = 5 ,
-             nrow = 5 ,
-             dimnames = list(
-               c(
-                 paste0("fgt", g),
-                 "fgt0",
-                 "fgt1" ,
-                 "igr" ,
-                 paste0("gei(poor;epsilon=", g, ")")
-               ) ,
-               c(
-                 paste0("fgt", g),
-                 "fgt0",
-                 "fgt1" ,
-                 "igr" ,
-                 paste0("gei(poor;epsilon=", g, ")")
-               )
-             ))
-    else
-      varest <-
-      survey::svrVar(qq,
-                     design$scale,
-                     design$rscales,
-                     mse = design$mse,
-                     coef = rval)
-
-    varest <- as.matrix(varest)
-
-    estimates <-
-      matrix(rval, dimnames = list(c(
-        paste0("fgt", g),
-        "fgt0",
-        "fgt1" ,
-        "igr" ,
-        paste0("gei(poor;epsilon=", g, ")")
-      )))[,]
-
-    rval <- estimates
-    attr(rval, "var") <- varest[1:5, 1:5]
-    attr(rval, "statistic") <- paste0("fgt", g , " decomposition")
-    if (thresh)
-      attr(rval, "thresh") <- th
+    # build result object
+    rval <- as.vector(estimate)
+    names(rval) <- labels
+    attr(rval , "var") <- variance
+    attr(rval , "statistic") <- paste0("fgt", g , " decomposition")
+    if (thresh) attr(rval , "thresh") <- th
+    class(rval) <- c("cvystat" , "svrepstat" , "svystat")
+    if (linearized) attr(rval , "linearized") <- lin
+    if (linearized) attr(rval , "index") <- as.numeric(design$full_index)
 
     # keep replicates
     if (return.replicates) {
-      attr(qq , "scale") <- full_design$scale
-      attr(qq , "rscales") <- full_design$rscales
-      attr(qq , "mse") <- full_design$mse
+      if (is.matrix(qq)) colnames(qq) <- labels
+      attr(qq , "scale") <- design$scale
+      attr(qq , "rscales") <- design$rscales
+      attr(qq , "mse") <- design$mse
       rval <- list(mean = rval , replicates = qq)
+      class(rval) <- c("cvystat" , "svrepstat" , "svystat")
     }
 
-    class(rval) <-
-      c( "svrepstat" , "svystat")
-
     rval
-
   }
-
 
 #' @rdname svyfgtdec
 #' @export
 svyfgtdec.DBIsvydesign <-
   function (formula, design, ...) {
-    if (!("logical" %in% class(attr(design, "full_design")))) {
-      full_design <- attr(design , "full_design")
-
-      full_design$variables <-
-        getvars(
-          formula,
-          attr(design , "full_design")$db$connection,
-          attr(design , "full_design")$db$tablename,
-          updates = attr(design , "full_design")$updates,
-          subset = attr(design , "full_design")$subset
-        )
-
-      attr(design , "full_design") <- full_design
-
-      rm(full_design)
-
-    }
-
-    design$variables <-
-      getvars(
-        formula,
-        design$db$connection,
-        design$db$tablename,
-        updates = design$updates,
-        subset = design$subset
-      )
-
+    design <- load_variables(design , formula , ...)
     NextMethod("svyfgtdec", design)
   }
+
+fgtdec_labels <- function(g)
+  c(paste0("fgt", g) ,
+    "fgt0" ,
+    "fgt1" ,
+    "igr" ,
+    paste0("gei(poor;epsilon=", g, ")"))
+
+# generalized entropy index of the poverty gaps of the poor, for epsilon >= 2
+CalcGEI_gaps <- function(y , w , epsilon , thresh) {
+  poor <- y < thresh
+  if (anyNA(poor)) return(NA_real_)
+  gap <- (1 - y / thresh)[poor]
+  w <- w[poor]
+  (U_fn(gap , w , 0) ^ (epsilon - 1) * U_fn(gap , w , 1) ^ (-epsilon) *
+      U_fn(gap , w , epsilon) - 1) / (epsilon * (epsilon - 1))
+}
+
+# components of the decomposition and their linearized variables
+fgtdec_linearized <- function(y , w , g , threshold) {
+  # poverty measures
+  fgt0 <-
+    list(value = CalcFGT(y , w , 0 , threshold$value) , lin = CalcFGT_IF(y , w , 0 , threshold))
+  fgt1 <-
+    list(value = CalcFGT(y , w , 1 , threshold$value) , lin = CalcFGT_IF(y , w , 1 , threshold))
+  fgtg <-
+    list(value = CalcFGT(y , w , g , threshold$value) , lin = CalcFGT_IF(y , w , g , threshold))
+
+  # income gap ratio
+  igr <-
+    contrastinf(quote(fgt1 / fgt0) , list(fgt0 = fgt0 , fgt1 = fgt1))
+
+  # generalized entropy index of poverty gaps
+  # by residual
+  gei_poor <-
+    contrastinf(quote((fgtg / (fgt0 * igr ^ g) - 1) / (g ^ 2 - g)) ,
+                list(
+                  fgtg = fgtg ,
+                  fgt0 = fgt0 ,
+                  igr = igr ,
+                  g = list(value = g , lin = rep(0 , length(y)))
+                ))
+
+  list(
+    value = c(fgtg$value , fgt0$value , fgt1$value , igr$value , gei_poor$value) ,
+    lin = cbind(fgtg$lin , fgt0$lin , fgt1$lin , igr$lin , gei_poor$lin)
+  )
+}

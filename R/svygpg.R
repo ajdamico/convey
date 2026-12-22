@@ -138,10 +138,7 @@ svygpg.survey.design <-
     attr(rval , "lin") <- drop(lin)
     if (linearized) attr(rval , "linearized") <- lin
     if (influence) attr(rval , "influence") <- lin * w
-    if (linearized || influence)
-      attr(rval , "index") <-
-        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
-        else as.numeric(seq_along(w))
+    if (linearized || influence) attr(rval , "index") <- as.numeric(seq_along(w))
 
     rval
   }
