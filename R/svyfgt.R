@@ -26,6 +26,8 @@
 #' When \code{g = 2}. it becomes the squared poverty gap ratio, a measure that also accounts for inequality of poverty intesity across the poor.
 #' The \code{g} is a poverty sensitivity parameter, adding more weight to people with greater income shortfalls as it increases.
 #'
+#' People with incomes equal to the poverty threshold count as poor. With \code{g = 0}, they enter the variance of a relative threshold only through the density of the incomes at the threshold.
+#'
 #' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
 #'
 #' @author Djalma Pessoa, Anthony Damico, and Guilherme Jacob
@@ -374,8 +376,13 @@ CalcFGT_IF <- function(y , w , g , threshold)
     CalcFGT(y , w , g , threshold$value) ,
     threshold ,
     h = function(y , thresh) fgt_gap(y , thresh , g) ,
+    # with g < 1, the power is infinite for incomes at the threshold, which get zero
     dh = function(y , thresh)
-      (g * (((thresh - y) / thresh) ^ (g - 1)) * (y / (thresh ^ 2))) * (y <= thresh) ,
+      if (isTRUE(g == 0)) 0 * y
+    else
+      ifelse(if (isTRUE(g < 1)) y < thresh else y <= thresh ,
+             g * (((thresh - y) / thresh) ^ (g - 1)) * (y / (thresh ^ 2)) ,
+             0) ,
     # only the poverty rate jumps at the threshold
     jump = if (isTRUE(g == 0)) 1 else 0
   )

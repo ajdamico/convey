@@ -87,6 +87,8 @@ When \code{g = 0}, the FGT measure is the headcount poverty rate, assigning the 
 When \code{g = 1}, it becomes the poverty gap ratio, a measure which accounts for the intensity of income shortfall among the poor.
 When \code{g = 2}. it becomes the squared poverty gap ratio, a measure that also accounts for inequality of poverty intesity across the poor.
 The \code{g} is a poverty sensitivity parameter, adding more weight to people with greater income shortfalls as it increases.
+
+People with incomes equal to the poverty threshold count as poor. With \code{g = 0}, they enter the variance of a relative threshold only through the density of the incomes at the threshold.
 }
 \examples{
 library(survey)
