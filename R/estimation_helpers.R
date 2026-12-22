@@ -162,10 +162,13 @@ relative_threshold <-
 
 
 # linearized variable of a mean of h( y , threshold ) in a domain, where dh is
-# the derivative of h with respect to the threshold, and jump is the effect of
-# the people who cross the threshold
+# the derivative of h with respect to the threshold.
+#
+# `jump` is the change in h of a person that a small increase in the threshold
+# brings across it: 1 if the person starts to count, such as in the poverty rate,
+# -1 if the person no longer counts, and 0 if h is continuous at the threshold.
 threshold_mean_linearized <-
-  function(y , w , estimate , threshold , h , dh , jump.sign = 1) {
+  function(y , w , estimate , threshold , h , dh , jump = 0) {
     d <- w != 0
     N <- sum(w)
     th <- threshold$value
@@ -176,7 +179,7 @@ threshold_mean_linearized <-
     if (any(threshold$lin != 0 , na.rm = TRUE) || anyNA(threshold$lin)) {
       slope <-
         sum(w[d] * dh(y[d] , th)) / N +
-        h(th , th) * jump.sign * kernel_density(y , w , th)
+        (if (jump == 0) 0 else jump * kernel_density(y , w , th))
       lin <- lin + slope * threshold$lin
     }
     lin

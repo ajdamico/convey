@@ -277,7 +277,8 @@ arpr_linearized <- function(y , w , arpt) {
       value ,
       arpt ,
       h = function(y , thresh) 1 * (y <= thresh) ,
-      dh = function(y , thresh) 0
+      dh = function(y , thresh) 0 ,
+      jump = 1
     )
 
   list(value = value , lin = lin)

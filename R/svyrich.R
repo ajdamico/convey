@@ -372,7 +372,8 @@ svyrich.DBIsvydesign <-
     NextMethod("svyrich", design)
   }
 
-# richness of each income (h) and its derivative with respect to the threshold (dh)
+# richness of each income (h), its derivative with respect to the threshold (dh),
+# and its change when a person goes from above to below the threshold (jump)
 rich_functions <- function(type_measure , g) {
   switch(
     type_measure ,
@@ -380,13 +381,16 @@ rich_functions <- function(type_measure , g) {
       h = function(y , thresh)
         ifelse(y > thresh ,  1 - (thresh / y) ^ g , 0) ,
       dh = function(y , thresh)
-        ifelse(y > thresh , -(g / thresh) * (thresh / y) ^ g , 0)
+        ifelse(y > thresh , -(g / thresh) * (thresh / y) ^ g , 0) ,
+      jump = 0
     ) ,
     FGTT1 = list(
       h = function(y , thresh)
         ifelse(y > thresh , (1 - thresh / y) ^ g , 0) ,
       dh = function(y , thresh)
-        ifelse(y > thresh , -g / y * (1 - thresh / y) ^ (g - 1) , 0)
+        ifelse(y > thresh , -g / y * (1 - thresh / y) ^ (g - 1) , 0) ,
+      # with g = 0, it is the proportion of people above the threshold
+      jump = if (g == 0) -1 else 0
     ) ,
     FGTT2 = list(
       h = function(y , thresh)
@@ -394,7 +398,8 @@ rich_functions <- function(type_measure , g) {
       dh = function(y , thresh)
         ifelse(y > thresh ,
                (-g * y / (thresh * y - thresh ^ 2)) * (y / thresh - 1) ^ g ,
-               0)
+               0) ,
+      jump = 0
     )
   )
 }
@@ -405,6 +410,6 @@ rich_linearized <- function(y , w , threshold , funs) {
   value <- sum(w[d] * funs$h(y[d] , rows_of(threshold$value , d))) / sum(w)
   lin <-
     threshold_mean_linearized(y , w , value , threshold ,
-                              h = funs$h , dh = funs$dh , jump.sign = -1)
+                              h = funs$h , dh = funs$dh , jump = funs$jump)
   list(value = value , lin = lin)
 }

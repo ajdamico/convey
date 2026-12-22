@@ -375,5 +375,7 @@ CalcFGT_IF <- function(y , w , g , threshold)
     threshold ,
     h = function(y , thresh) fgt_gap(y , thresh , g) ,
     dh = function(y , thresh)
-      (g * (((thresh - y) / thresh) ^ (g - 1)) * (y / (thresh ^ 2))) * (y <= thresh)
+      (g * (((thresh - y) / thresh) ^ (g - 1)) * (y / (thresh ^ 2))) * (y <= thresh) ,
+    # only the poverty rate jumps at the threshold
+    jump = if (isTRUE(g == 0)) 1 else 0
   )
