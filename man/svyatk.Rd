@@ -40,7 +40,7 @@ svyatk(formula, design, ...)
 
 \item{...}{future expansion}
 
-\item{epsilon}{a parameter that determines the sensivity towards inequality in the bottom of the distribution. Defaults to \code{epsilon = 1}.}
+\item{epsilon}{a parameter that determines the sensitivity towards inequality in the bottom of the distribution. Defaults to \code{epsilon = 1}.}
 
 \item{na.rm}{Should cases with missing values be dropped?}
 

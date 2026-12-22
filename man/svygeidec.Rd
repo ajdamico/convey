@@ -44,7 +44,7 @@ svygeidec(formula, subgroup, design, ...)
 
 \item{...}{future expansion}
 
-\item{epsilon}{a parameter that determines the sensivity towards inequality in the top of the distribution. Defaults to epsilon = 1.}
+\item{epsilon}{a parameter that determines the sensitivity towards inequality in the top of the distribution. Defaults to epsilon = 1.}
 
 \item{na.rm}{Should cases with missing values be dropped? Observations containing missing values in income or group variables will be dropped.}
 
