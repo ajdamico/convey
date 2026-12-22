@@ -319,15 +319,15 @@ svyatk.DBIsvydesign <-
 
 
 CalcAtkinson <-
-  function(yk , wk , epsilon , score = CalcAtkinson_Score(yk , epsilon)) {
+  function(y , w , epsilon , score = CalcAtkinson_Score(y , epsilon)) {
 
     # filter observations
-    wk[which(yk <= 0)] <- 0
+    w[which(y <= 0)] <- 0
 
     # compute intermediate statistics
-    U0 <- sum( wk )
-    U1 <- weighted_total(yk , wk)
-    U.score <- weighted_total(score , wk)
+    U0 <- sum( w )
+    U1 <- weighted_total(y , w)
+    U.score <- weighted_total(score , w)
 
     # compute values
     if (epsilon == 1) {
@@ -342,37 +342,37 @@ CalcAtkinson <-
 
 # part of the index that depends only on the incomes. it is the same in all the
 # replicates, which compute it once.
-CalcAtkinson_Score <- function(yk , epsilon) {
-  yk[which(yk <= 0)] <- 1
-  if (epsilon == 1) log( yk ) else yk^( 1 - epsilon )
+CalcAtkinson_Score <- function(y , epsilon) {
+  y[which(y <= 0)] <- 1
+  if (epsilon == 1) log( y ) else y^( 1 - epsilon )
 }
 
 CalcAtkinson_IF <-
-  function(yk , wk , epsilon) {
+  function(y , w , epsilon) {
 
     # filter observations
-    wk <- ifelse( yk > 0 & wk != 0 , wk , 0 )
-    yk <- ifelse( wk !=0 , yk , 1 )
+    w <- ifelse( y > 0 & w != 0 , w , 0 )
+    y <- ifelse( w !=0 , y , 1 )
 
-    U0 <- sum( wk )
-    U1 <- sum( wk * yk )
-    T0 <- sum( wk * log( yk ) )
-    T1 <- sum( wk * yk * log( yk ) )
+    U0 <- sum( w )
+    U1 <- sum( w * y )
+    T0 <- sum( w * log( y ) )
+    T1 <- sum( w * y * log( y ) )
     if (epsilon == 1) {
-      A1 <- CalcAtkinson( yk , wk , 1 )
+      A1 <- CalcAtkinson( y , w , 1 )
       L1 <- ( A1 - 1 ) * (1 - T0 / U0 ) / U0
-      L2 <- yk * ( 1 - A1 ) / U1
-      L3 <- log( yk ) * ( A1 - 1 ) / U0
+      L2 <- y * ( 1 - A1 ) / U1
+      L3 <- log( y ) * ( A1 - 1 ) / U0
       lin <- rowSums( cbind( L1 , L2 , L3 ) )
     } else {
-      U.neps <- sum( wk * yk^( 1 - epsilon ) )
+      U.neps <- sum( w * y^( 1 - epsilon ) )
       afac <- epsilon / ( 1 - epsilon )
       bfac <- 1 / ( 1 - epsilon )
       L1 <- afac * ( U.neps^bfac ) / ( U1 * U0^bfac )
-      L2 <- yk * ( U.neps^bfac ) / ( U0^afac * U1^2 )
-      L3 <- - bfac * ( yk^( 1 - epsilon ) ) * ( U.neps^afac ) / ( U0^afac * U1 )
+      L2 <- y * ( U.neps^bfac ) / ( U0^afac * U1^2 )
+      L3 <- - bfac * ( y^( 1 - epsilon ) ) * ( U.neps^afac ) / ( U0^afac * U1 )
       lin <- rowSums( cbind( L1 , L2 , L3 ) )
     }
-    lin <- ifelse( wk != 0 , lin , 0 )
+    lin <- ifelse( w != 0 , lin , 0 )
     lin
   }

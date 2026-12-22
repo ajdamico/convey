@@ -120,8 +120,7 @@ svygini.survey.design <-
     labels <- income_name(formula)
 
     # linearized variable
-    lin <- matrix(0 , length(w) , 1)
-    lin[w > 0 , ] <- CalcGini_IF(incvar , w)
+    lin <- as.matrix(CalcGini_IF(incvar , w))
     lin[w == 0 , ] <- 0
     dimnames(lin) <- list(rownames(design$variables) , labels)
 
@@ -210,8 +209,7 @@ svygini.svyrep.design <-
 
     # linearized variable
     if (linearized || is.character(deff) || deff) {
-      lin <- matrix(0 , length(w) , 1)
-      lin[w > 0 , ] <- CalcGini_IF(incvar , w)
+      lin <- as.matrix(CalcGini_IF(incvar , w))
       lin[w == 0 , ] <- 0
       dimnames(lin) <- list(rownames(design$variables) , labels)
     }
@@ -259,24 +257,24 @@ svygini.DBIsvydesign <-
 
 # gini estimate function
 CalcGini <-
-  function(x, pw) {
+  function(y, w) {
     # filter observations
-    x <- x[pw > 0]
-    pw <- pw[pw > 0]
+    y <- y[w > 0]
+    w <- w[w > 0]
 
     # reorder, unless the incomes are already sorted
-    if (!isFALSE(is.unsorted(x))) {
-      ordx <- order(x)
-      pw <- pw[ordx]
-      x <- x[ordx]
+    if (!isFALSE(is.unsorted(y))) {
+      ordx <- order(y)
+      w <- w[ordx]
+      y <- y[ordx]
     }
 
     # intermediate estimates
-    N <- sum(pw)
-    n <- length(x)
-    big_t <- sum(x * pw)
-    r <- cumsum(pw)
-    Num <- sum((2 * r - 1) * x * pw)
+    N <- sum(w)
+    n <- length(y)
+    big_t <- sum(y * w)
+    r <- cumsum(w)
+    Num <- sum((2 * r - 1) * y * w)
     Den <- N * big_t
 
     # gini estimate
@@ -285,34 +283,32 @@ CalcGini <-
   }
 
 # gini linearized function
-CalcGini_IF <- function(x , pw) {
+CalcGini_IF <- function(y , w) {
   # filter observations
-  x <- x[pw > 0]
-  pw <- pw[pw > 0]
-
-  # collect indices
-  ind <- names(pw)
+  w.all <- w
+  y <- y[w > 0]
+  w <- w[w > 0]
 
   # reorder observations
-  ordx <- order(x)
-  pw <- pw[ordx]
-  x <- x[ordx]
+  ordx <- order(y)
+  w <- w[ordx]
+  y <- y[ordx]
 
   # population size
-  N <- sum(pw)
+  N <- sum(w)
 
   # total income
-  Y <- sum(x * pw)
+  Y <- sum(y * w)
 
   # cumulative weight
-  r <- cumsum(pw)
+  r <- cumsum(w)
 
   # partial weighted function
-  G <- cumsum(x * pw)
+  G <- cumsum(y * w)
   T1 <-
-    list(value = sum(r * x * pw) , lin = (Y - G + x * pw + r * x))
-  T2 <- list(value = sum(x * pw), lin = x)
-  T3 <- list(value = sum(pw) , lin = rep(1 , length(x)))
+    list(value = sum(r * y * w) , lin = (Y - G + y * w + r * y))
+  T2 <- list(value = sum(y * w), lin = y)
+  T3 <- list(value = sum(w) , lin = rep(1 , length(y)))
 
   # get T1
   list_all <- list(T1 = T1, T2 = T2, T3 = T3)
@@ -323,10 +319,9 @@ CalcGini_IF <- function(x , pw) {
   # flip back to original order
   lingini[ordx] <- lingini
 
-  # add indices
-  names(lingini) <- ind
-
-  # return object
-  return(lingini)
+  # return object, with zeros in the rows with zero weight
+  lin <- rep(0 , length(w.all))
+  lin[w.all > 0] <- lingini
+  lin
 
 }

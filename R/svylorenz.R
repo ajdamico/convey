@@ -236,9 +236,8 @@ svylorenz.survey.design <-
     labels <- paste0("L(" , quantiles , ")")
 
     # linearized variables, one column per estimate
-    lin <- matrix(0 , length(w) , length(quantiles))
-    for (p in seq_along(quantiles))
-      lin[w > 0 , p] <- CalcLorenz_IF(incvar , w , quantiles[p])
+    lin <- sapply(quantiles , function(p) CalcLorenz_IF(incvar , w , p))
+    lin <- matrix(lin , ncol = length(quantiles))
     lin[w == 0 , ] <- 0
     dimnames(lin) <- list(rownames(design$variables) , labels)
 
@@ -348,9 +347,8 @@ svylorenz.svyrep.design <-
 
     # linearized variables, one column per estimate
     if (linearized || is.character(deff) || deff) {
-      lin <- matrix(0 , length(w) , length(quantiles))
-      for (p in seq_along(quantiles))
-        lin[w > 0 , p] <- CalcLorenz_IF(incvar , w , quantiles[p])
+      lin <- sapply(quantiles , function(p) CalcLorenz_IF(incvar , w , p))
+      lin <- matrix(lin , ncol = length(quantiles))
       lin[w == 0 , ] <- 0
       dimnames(lin) <- list(rownames(design$variables) , labels)
     }
@@ -487,17 +485,17 @@ plot_lorenz <-
   }
 
 # function for point estimates
-CalcLorenz <- function(x , w = rep(1 , length(x)) , p) {
+CalcLorenz <- function(y , w , p) {
   # filter observations
-  x <- x[w > 0]
+  y <- y[w > 0]
   w <- w[w > 0]
 
   # population totals
   # N <- sum( w )
-  Y <- sum(x * w)
+  Y <- sum(y * w)
 
   # weighted partial sum
-  Y.p <- wtd.psum(x, w , p)
+  Y.p <- wtd.psum(y, w , p)
 
   # lorenz ordinate estimate
   Y.p / Y
@@ -505,35 +503,35 @@ CalcLorenz <- function(x , w = rep(1 , length(x)) , p) {
 }
 
 # function for linearized functions
-CalcLorenz_IF <- function(x , w , pc) {
+CalcLorenz_IF <- function(y , w , p) {
   # filter observations
-  x <- x[w > 0]
+  w.all <- w
+  y <- y[w > 0]
   w <- w[w > 0]
 
   # population size
   N <- sum(w)
-  Y <- sum(x * w)
+  Y <- sum(y * w)
   mu <- Y / N
 
   # compute interpolated quantile
-  quant <- smooth.quantile(x, w , pc)
+  quant <- smooth.quantile(y, w , p)
 
   # compute lorenz curve ordinate
-  L.p <- CalcLorenz(x , w , pc)
+  L.p <- CalcLorenz(y , w , p)
 
   # compute linearized variable
   # branch on special cases
   lin <-
-    if (pc %in% c(0, 1))
+    if (p %in% c(0, 1))
       rep(0 , length(w))
   else
-    ((x - quant) * (x <= quant) + (pc * quant) - (x * L.p)) / Y
+    ((y - quant) * (y <= quant) + (p * quant) - (y * L.p)) / Y
 
-  # add indices
-  names(lin) <- names(w)
-
-  # retur linearized variable
-  lin
+  # return linearized variable, with zeros in the rows with zero weight
+  lin.all <- rep(0 , length(w.all))
+  lin.all[w.all > 0] <- lin
+  lin.all
 
 }
 

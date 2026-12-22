@@ -366,17 +366,17 @@ svyfgt.DBIsvydesign <-
     NextMethod("svyfgt", design)
   }
 
-# normalized poverty gap to the power g
-fgt_gap <- function(y , thresh , g) {
-  gap <- (thresh - y) / thresh
-  (if (g == 1) gap else gap ^ g) * (y <= thresh)
-}
-
 # estimation function. only the poor have a gap.
 CalcFGT <- function(y , w , g , thresh) {
   if ((anyNA(y) || anyNA(thresh)) && anyNA((y + thresh)[w != 0])) return(NA_real_)
-  poor <- which(y <= thresh & w != 0)
-  sum(w[poor] * fgt_gap(y[poor] , rows_of(thresh , poor) , g)) / sum(w)
+  poor <- which(y <= thresh)
+  weighted_total(CalcFGT_Score(y[poor] , g , rows_of(thresh , poor)) , w[poor]) / sum(w)
+}
+
+# normalized poverty gap to the power g
+CalcFGT_Score <- function(y , g , thresh) {
+  gap <- (thresh - y) / thresh
+  (if (g == 1) gap else gap ^ g) * (y <= thresh)
 }
 
 # linearized function. threshold is a list with the value and the linearized
@@ -387,7 +387,7 @@ CalcFGT_IF <- function(y , w , g , threshold)
     w ,
     CalcFGT(y , w , g , threshold$value) ,
     threshold ,
-    h = function(y , thresh) fgt_gap(y , thresh , g) ,
+    h = function(y , thresh) CalcFGT_Score(y , g , thresh) ,
     # with g < 1, the power is infinite for incomes at the threshold, which get zero
     dh = function(y , thresh)
       if (isTRUE(g == 0)) 0 * y

@@ -269,63 +269,63 @@ svyzenga.DBIsvydesign <-
 
 
 # BDP2016 estimator
-CalcZenga <- function(y.k , w.k) {
+CalcZenga <- function(y , w) {
   # filter observation
-  y.k <- y.k[w.k != 0]
-  w.k <- w.k[w.k != 0]
+  y <- y[w != 0]
+  w <- w[w != 0]
 
   # reorder, unless the incomes are already sorted
-  if (!isFALSE(is.unsorted(y.k))) {
-    ordy <- order(y.k)
-    y.k <- y.k[ordy]
-    w.k <- w.k[ordy]
+  if (!isFALSE(is.unsorted(y))) {
+    ordy <- order(y)
+    y <- y[ordy]
+    w <- w[ordy]
   }
 
   # compute intermediate statistical functionals
-  N <- sum(w.k)
-  Tot <- sum(w.k * y.k)
-  Hy <- cumsum(w.k)
-  Ky <- (Tot - cumsum(w.k * y.k)) + w.k * y.k
+  N <- sum(w)
+  Tot <- sum(w * y)
+  Hy <- cumsum(w)
+  Ky <- (Tot - cumsum(w * y)) + w * y
 
   # compute zenga
-  1 - sum(w.k * (N - Hy) * (Tot - Ky) / (N * Hy * Ky))
+  1 - sum(w * (N - Hy) * (Tot - Ky) / (N * Hy * Ky))
 
 }
 
 # BDP2016 estimator
-CalcZenga_IF <- function(y.k , w.k) {
+CalcZenga_IF <- function(y , w) {
   # treat null weights
-  y.k <- ifelse(w.k == 0 , 0 , y.k)
+  y <- ifelse(w == 0 , 0 , y)
 
   # reorder observations
-  ordy <- order(y.k)
-  y.k <- y.k[ordy]
-  w.k <- w.k[ordy]
+  ordy <- order(y)
+  y <- y[ordy]
+  w <- w[ordy]
 
   # filter observations
-  wf.k <- w.k
-  y.k <- y.k[wf.k != 0]
-  w.k <- wf.k[wf.k != 0]
+  w.all <- w
+  y <- y[w.all != 0]
+  w <- w.all[w.all != 0]
 
   # compute intermediate statistical functionals
-  N <- sum(w.k)
-  Tot <- sum(w.k * y.k)
-  Hy <- cumsum(w.k)
-  Ky <- (Tot - cumsum(w.k * y.k)) + w.k * y.k
+  N <- sum(w)
+  Tot <- sum(w * y)
+  Hy <- cumsum(w)
+  Ky <- (Tot - cumsum(w * y)) + w * y
 
   # compute linearized variable
   T1 <- -(N - Hy) * (Tot - Ky) / (N * Hy * Ky)
-  T2 <- -sum(w.k * (Tot - Ky) / Ky) / N ^ 2
-  T3 <- -(y.k / N) * sum(w.k * (N - Hy) / (Hy * Ky))
+  T2 <- -sum(w * (Tot - Ky) / Ky) / N ^ 2
+  T3 <- -(y / N) * sum(w * (N - Hy) / (Hy * Ky))
   T4 <-
-    sum(w.k * (Tot - Ky) / (Hy ^ 2 * Ky)) - cumsum(w.k * (Tot - Ky) / (Hy ^
-                                                                         2 * Ky)) + (w.k * (Tot - Ky) / (Hy ^ 2 * Ky))
-  T5 <- (Tot * y.k / N) * cumsum(w.k * (N - Hy) / (Hy * Ky ^ 2))
+    sum(w * (Tot - Ky) / (Hy ^ 2 * Ky)) - cumsum(w * (Tot - Ky) / (Hy ^
+                                                                         2 * Ky)) + (w * (Tot - Ky) / (Hy ^ 2 * Ky))
+  T5 <- (Tot * y / N) * cumsum(w * (N - Hy) / (Hy * Ky ^ 2))
   lin.domain <- rowSums(cbind(T1 , T2 , T3 , T4 , T5))
 
   # return linearized variable
-  lin <- rep(0 , length(wf.k))
-  lin[wf.k != 0] <- lin.domain
+  lin <- rep(0 , length(w.all))
+  lin[w.all != 0] <- lin.domain
   lin[ordy] <- lin
   lin
 

@@ -209,17 +209,14 @@ svyrich.survey.design <-
     th <-
       relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design , ...)
 
-    # measure in the domain, and its linearized variable
-    rich <- rich_linearized(incvar , w , th , rich_functions(type_measure , g))
-
     # point estimate
-    estimate <- rich$value
+    estimate <- CalcRich(incvar , w , g , th$value , type_measure)
 
     # name of the estimate
     labels <- income_name(formula)
 
     # linearized variable
-    lin <- as.matrix(rich$lin)
+    lin <- as.matrix(CalcRich_IF(incvar , w , g , th , type_measure))
     lin[wf == 0 , ] <- 0
     dimnames(lin) <- list(rownames(design$variables) , labels)
 
@@ -295,11 +292,10 @@ svyrich.svyrep.design <-
     incvar[wf == 0] <- 0
 
     # measure in the domain, with the threshold of the full sample
-    funs <- rich_functions(type_measure , g)
     rep.rich <-
       replicate_threshold_measure(
         incvar , w , wf , design , type_thresh , abs_thresh , percent , quantiles ,
-        function(y , w , thresh) CalcRich(y , w , thresh , funs$h)
+        function(y , w , thresh) CalcRich(y , w , g , thresh , type_measure)
       )
 
     # point estimate and replicates
@@ -323,11 +319,11 @@ svyrich.svyrep.design <-
 
     # linearized variable
     if (linearized || is.character(deff) || deff) {
-      lin <- as.matrix(rich_linearized(
-        incvar , w ,
+      lin <- as.matrix(CalcRich_IF(
+        incvar , w , g ,
         relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design) ,
-        funs
-      )$lin)
+        type_measure
+      ))
       lin[wf == 0 , ] <- 0
       dimnames(lin) <- list(rownames(design$variables) , labels)
     }
@@ -376,51 +372,41 @@ svyrich.DBIsvydesign <-
     NextMethod("svyrich", design)
   }
 
-# richness of each income (h), its derivative with respect to the threshold (dh),
-# and its change when a person goes from above to below the threshold (jump)
-rich_functions <- function(type_measure , g) {
+# estimation function. only the incomes above the threshold count.
+CalcRich <- function(y , w , g , thresh , type_measure) {
+  if ((anyNA(y) || anyNA(thresh)) && anyNA((y + thresh)[w != 0])) return(NA_real_)
+  rich <- which(y > thresh)
+  score <- CalcRich_Score(y[rich] , g , rows_of(thresh , rich) , type_measure)
+  weighted_total(score , w[rich]) / sum(w)
+}
+
+# richness of each income
+CalcRich_Score <- function(y , g , thresh , type_measure)
   switch(
     type_measure ,
-    Cha = list(
-      h = function(y , thresh)
-        ifelse(y > thresh ,  1 - (thresh / y) ^ g , 0) ,
-      dh = function(y , thresh)
-        ifelse(y > thresh , -(g / thresh) * (thresh / y) ^ g , 0) ,
-      jump = 0
-    ) ,
-    FGTT1 = list(
-      h = function(y , thresh)
-        ifelse(y > thresh , (1 - thresh / y) ^ g , 0) ,
-      dh = function(y , thresh)
-        ifelse(y > thresh , -g / y * (1 - thresh / y) ^ (g - 1) , 0) ,
-      # with g = 0, it is the proportion of people above the threshold
-      jump = if (g == 0) -1 else 0
-    ) ,
-    FGTT2 = list(
-      h = function(y , thresh)
-        ifelse(y > thresh , (y  / thresh - 1) ^ g , 0) ,
-      dh = function(y , thresh)
-        ifelse(y > thresh ,
-               (-g * y / (thresh * y - thresh ^ 2)) * (y / thresh - 1) ^ g ,
-               0) ,
-      jump = 0
-    )
+    Cha = ifelse(y > thresh ,  1 - (thresh / y) ^ g , 0) ,
+    FGTT1 = ifelse(y > thresh , (1 - thresh / y) ^ g , 0) ,
+    FGTT2 = ifelse(y > thresh , (y  / thresh - 1) ^ g , 0)
   )
-}
 
-# estimation function. only the incomes above the threshold count.
-CalcRich <- function(y , w , thresh , h) {
-  if (anyNA(y) || anyNA(thresh)) return(NA_real_)
-  rich <- which(y > thresh)
-  sum(w[rich] * h(y[rich] , rows_of(thresh , rich))) / sum(w)
-}
-
-# value and linearized variable in a domain
-rich_linearized <- function(y , w , threshold , funs) {
-  d <- w != 0
-  value <- CalcRich(y[d] , w[d] , rows_of(threshold$value , d) , funs$h)
-  lin <-
-    threshold_mean_linearized(y , w , value , threshold ,
-                              h = funs$h , dh = funs$dh , jump = funs$jump)
-  list(value = value , lin = lin)
-}
+# linearized function. threshold is a list with the value and the linearized
+# variable of the threshold.
+CalcRich_IF <- function(y , w , g , threshold , type_measure)
+  threshold_mean_linearized(
+    y ,
+    w ,
+    CalcRich(y , w , g , threshold$value , type_measure) ,
+    threshold ,
+    h = function(y , thresh) CalcRich_Score(y , g , thresh , type_measure) ,
+    dh = function(y , thresh)
+      switch(
+        type_measure ,
+        Cha = ifelse(y > thresh , -(g / thresh) * (thresh / y) ^ g , 0) ,
+        FGTT1 = ifelse(y > thresh , -g / y * (1 - thresh / y) ^ (g - 1) , 0) ,
+        FGTT2 = ifelse(y > thresh ,
+                       (-g * y / (thresh * y - thresh ^ 2)) * (y / thresh - 1) ^ g ,
+                       0)
+      ) ,
+    # with g = 0, FGTT1 is the proportion of people above the threshold
+    jump = if (type_measure == "FGTT1" && g == 0) -1 else 0
+  )

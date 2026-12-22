@@ -209,6 +209,19 @@ replicate_estimates <- function(design , w , rows , FUN) {
 }
 
 
+### functions of each measure ----------------------------------------------------
+
+# the functions that compute a measure have the same names and arguments:
+#   Calc<measure>(y , w , ...): the estimate
+#   Calc<measure>_IF(y , w , ...): the linearized variable, with one value for each
+#     row, in the order of the rows, and zero in the rows with zero weight
+#   Calc<measure>_Score(y , ...): the part of each income in the measure, which does
+#     not depend on the weights. the measures based on ranks do not have one.
+# y are the incomes, w the weights, and `...` the parameters of the measure, in the
+# order of the arguments of the svy function. rows with zero weight do not count,
+# even if the income is missing.
+
+
 ### variances -------------------------------------------------------------------
 
 # variance under simple random sampling of the total of the linearized variables
