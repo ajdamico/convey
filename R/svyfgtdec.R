@@ -251,26 +251,21 @@ svyfgtdec.svyrep.design <-
     }
     incvar[wf == 0] <- 0
 
-    # threshold, from the full sample
-    th <-
-      relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design)$value
-    check_abs_thresh(th , length(incvar))
-
-    # rows of the domain
-    rows <- which(w != 0)
-    y <- incvar[rows]
-    th.rows <- rows_of(th , rows)
-
-    ComputeFgtdec <- function(w) {
-      fgt0 <- CalcFGT(y , w , 0 , th.rows)
-      fgt1 <- CalcFGT(y , w , 1 , th.rows)
-      fgtg <- CalcFGT(y , w , g , th.rows)
-      c(fgtg , fgt0 , fgt1 , fgt1 / fgt0 , CalcGEI_gaps(y , w , g , th.rows))
+    # components in the domain, with the threshold of the full sample
+    ComputeFgtdec <- function(y , w , thresh) {
+      fgt0 <- CalcFGT(y , w , 0 , thresh)
+      fgt1 <- CalcFGT(y , w , 1 , thresh)
+      fgtg <- CalcFGT(y , w , g , thresh)
+      c(fgtg , fgt0 , fgt1 , fgt1 / fgt0 , CalcGEI_gaps(y , w , g , thresh))
     }
+    rep.dec <-
+      replicate_threshold_measure(
+        incvar , w , wf , design , type_thresh , abs_thresh , percent , quantiles , ComputeFgtdec
+      )
 
-    # compute point estimates and replicates
-    estimate <- ComputeFgtdec(w[rows])
-    qq <- replicate_estimates(design , w , rows , ComputeFgtdec)
+    # point estimates and replicates
+    estimate <- rep.dec$estimate
+    qq <- rep.dec$replicates
 
     # name of each estimate
     labels <- fgtdec_labels(g)
@@ -302,7 +297,7 @@ svyfgtdec.svyrep.design <-
     names(rval) <- labels
     attr(rval , "var") <- variance
     attr(rval , "statistic") <- paste0("fgt", g , " decomposition")
-    if (thresh) attr(rval , "thresh") <- th
+    if (thresh) attr(rval , "thresh") <- rep.dec$thresh
     class(rval) <- c("cvystat" , "svrepstat" , "svystat")
     if (linearized) attr(rval , "linearized") <- lin
     if (linearized) attr(rval , "index") <- as.numeric(design$full_index)
