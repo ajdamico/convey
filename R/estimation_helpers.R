@@ -62,6 +62,68 @@ group_indicators <- function(group , w) {
 }
 
 
+### quantiles, densities and relative thresholds ------------------------------
+
+# arguments in `...` are passed on to survey::oldsvyquantile
+domain_quantile <- function(y , w , design , p , ...) {
+  dots <- list(...)
+  dots <- dots[names(dots) %in% names(formals(utils::getS3method("oldsvyquantile" , "survey.design" , envir = asNamespace("survey"))))]
+  dots <- dots[!(names(dots) %in% c("x" , "design" , "quantiles" , "method" , "na.rm"))]
+  if (length(dots) == 0) return(as.vector(computeQuantiles(y , w , p)))
+
+  design$prob <- 1 / w
+  class(design) <- setdiff(class(design) , c("convey.design" , "DBIsvydesign"))
+  as.vector(do.call(
+    survey::oldsvyquantile ,
+    c(list(
+      x = data.frame(y = y) ,
+      design = design ,
+      quantiles = p ,
+      method = "constant"
+    ) , dots)
+  ))
+}
+
+
+# quantiles of one variable for many sets of weights: sorts the values only once,
+# and gives the same results as computeQuantiles
+quantile_function <- function(y) {
+  ord <- order(y)
+  y.sorted <- y[ord]
+  missings <- is.na(y)
+  any.missing <- any(missings)
+
+  function(w , p) {
+    if (any.missing && any(w[missings] != 0)) return(NA * p)
+    total <- sum(w)
+    if (total == 0) return(NA)
+    if (any(w < 0) || any(p <= 0)) return(computeQuantiles(y , w , p))
+    cdf <- cumsum(w[ord]) / total
+    k <- vapply(p , function(this.p) sum(cdf < this.p) + 1 , numeric(1))
+    # the last value of the cdf can be slightly smaller than one
+    k <- pmin(k , max(which(w[ord] != 0)))
+    y.sorted[k]
+  }
+}
+
+
+# kernel estimate of the density of y at x ("F"), or of its product by y ("big_s")
+kernel_density <- function(y , w , x , h = NULL , FUN = "F") {
+  y <- y[w != 0]
+  w <- w[w != 0]
+  N <- sum(w)
+  if (is.null(h)) h <- h_fun(y , w)
+  vectf <- exp(-(((x - y) / h) ^ 2) / 2) / sqrt(2 * pi)
+  if (FUN == "F") sum(vectf * w) / (N * h) else sum(vectf * w * y) / h
+}
+
+
+# linearized variable of a quantile
+quantile_linearized <- function(y , w , p , q , density = kernel_density(y , w , q)) {
+  ifelse(w != 0 , -(1 / (sum(w) * density)) * ((y <= q) - p) , 0)
+}
+
+
 ### replicates ----------------------------------------------------------------
 
 # apply FUN to each set of replicate weights of the selected rows. returns a
