@@ -6,12 +6,12 @@
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
 #' @param na.rm Should cases with missing values be dropped?
 #' @param deff Return the design effect (see \code{survey::svymean})
-#' @param linearized Should a matrix of linearized variables be returned
-#' @param influence Should a matrix of (weighted) influence functions be returned? (for compatibility with \code{\link[survey]{svyby}})
+#' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
+#' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
 #' @param return.replicates Return the replicate estimates?
 #' @param ... future expansion
 #'
-#' @details you must run the \code{convey_prep} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function.
+#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
 #' This measure only allows for strictly positive variables.
 #'
@@ -86,247 +86,166 @@
 #' }
 #'
 #' @export
-svyjdiv <- function(formula, design, ...) {
-  if (length(attr(terms.formula(formula) , "term.labels")) > 1)
-    stop(
-      "convey package functions currently only support one variable in the `formula=` argument"
-    )
-
-  UseMethod("svyjdiv", design)
-
-}
+svyjdiv <-
+  function(formula, design, ...) {
+    check_one_variable(formula)
+    UseMethod("svyjdiv", design)
+  }
 
 #' @rdname svyjdiv
 #' @export
 svyjdiv.survey.design <-
-  function (formula,
-            design,
-            na.rm = FALSE,
-            deff = FALSE ,
-            linearized = FALSE ,
-            influence = FALSE ,
-            ...) {
+  function(formula ,
+           design ,
+           na.rm = FALSE ,
+           deff = FALSE ,
+           linearized = FALSE ,
+           influence = FALSE ,
+           ...) {
+    # check the design
+    check_design(design , prepared = FALSE)
+
     # collect income data
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[[1]]
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
 
-    # treat missing values
-    if (na.rm) {
-      nas <- is.na(incvar)
-      design$prob <- ifelse(nas , Inf , design$prob)
-    }
+    # collect weights of the domain
+    w <- as.vector(weights(design , "sampling"))
 
-    # collect sampling weights
-    w <- 1 / design$prob
+    # treat missing values: rows with a weight of zero do not count
+    if (na.rm) w[is.na(incvar)] <- 0
+    incvar[w == 0] <- 0
 
-    # test for positive income
-    if (any(incvar[w > 0] <= 0 , na.rm = TRUE))
+    # treat non-positive incomes
+    if (any(incvar[w != 0] <= 0 , na.rm = TRUE))
       stop(
         "The J-divergence measure is defined for strictly positive variables only.  Negative and zero values not allowed."
       )
 
-    # # method 1: compute components
-    # U_0 <- list( value = sum( w ), lin = rep( 1, length( incvar ) ) )
-    # U_1 <- list( value = sum( w * incvar ), lin = incvar )
-    # T_0 <- list( value = sum( w * log( incvar ) ), lin = log( incvar ) )
-    # T_1 <- list( value = sum( w * incvar * log( incvar ) ), lin = incvar * log( incvar ) )
-    # list_all <- list(  U_0 = U_0, U_1 = U_1, T_0 = T_0, T_1 = T_1 )
-    # estimate <- contrastinf( quote( ( T_1 / U_1 ) - ( T_0 / U_0 ) ) , list_all )
-    # rval <- estimate$value
-    # lin <- estimate$lin
-
-    # method 2: compute point estimate
+    # point estimate
     estimate <- CalcJDiv(incvar , w)
-    lin <- CalcJDiv_IF(incvar , w)
-    lin <- ifelse(w > 0 , lin , 0)
 
-    # treat remaining missing
-    if (is.na(estimate)) {
-      rval <- NA
-      variance <- as.matrix(NA)
-      colnames(variance) <-
-        rownames(variance) <-
-        names(rval) <-
-        strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
-      class(rval) <- c("cvystat" , "svystat")
-      attr(rval, "statistic") <- "j-divergence"
-      attr(rval, "var") <- variance
-      return(rval)
-    }
+    # name of the estimate
+    labels <- income_name(formula)
 
-    # compute variance
-    variance <-
-      survey::svyrecvar(
-        lin / design$prob,
-        design$cluster,
-        design$strata,
-        design$fpc,
-        postStrata = design$postStrata
-      )
-    variance[which(is.nan(variance))] <- NA
-    colnames(variance) <-
-      rownames(variance) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
+    # linearized variable
+    lin <- as.matrix(CalcJDiv_IF(incvar , w))
+    lin[w == 0 , ] <- 0
+    dimnames(lin) <- list(rownames(design$variables) , labels)
+
+    # compute variance. it is missing if the estimate cannot be computed
+    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
+    if (all(is.finite(lin * w)) && !is.na(estimate))
+      variance[] <-
+        survey::svyrecvar(
+          lin * w ,
+          design$cluster ,
+          design$strata ,
+          design$fpc ,
+          postStrata = design$postStrata
+        )
+    variance[is.nan(variance)] <- NA
 
     # compute deff
-    if (is.character(deff) || deff) {
-      nobs <- sum(weights(design) != 0)
-      npop <- sum(weights(design))
-      if (deff == "replace")
-        vsrs <- survey::svyvar(lin , design, na.rm = na.rm) * npop ^ 2 / nobs
-      else
-        vsrs <-
-        survey::svyvar(lin , design , na.rm = na.rm) * npop ^ 2 * (npop - nobs) /
-        (npop * nobs)
-      deff.estimate <- variance / vsrs
-    }
-
-    # coerce to matrix
-    lin <-
-      matrix(lin ,
-             nrow = length(lin) ,
-             dimnames = list(names(w) , strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]))
+    if (is.character(deff) || deff)
+      deff.estimate <- variance / srs_variance(lin , w , replace = identical(deff , "replace"))
 
     # build result object
-    rval <- estimate
-    names(rval) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
+    rval <- as.vector(estimate)
+    names(rval) <- labels
+    attr(rval , "var") <- variance
+    attr(rval , "statistic") <- "j-divergence"
     class(rval) <- c("cvystat" , "svystat")
-    attr(rval, "var") <- variance
-    attr(rval, "statistic") <- "j-divergence"
-    if (linearized)
-      attr(rval, "linearized") <- lin
-    if (influence)
-      attr(rval , "influence")  <- sweep(lin , 1 , design$prob , "/")
-    if (linearized |
-        influence)
-      attr(rval , "index") <- as.numeric(rownames(lin))
-    if (is.character(deff) ||
-        deff)
-      attr(rval , "deff") <- deff.estimate
+    if (linearized) attr(rval , "linearized") <- lin
+    if (influence) attr(rval , "influence") <- lin * w
+    if (linearized || influence)
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(seq_along(w))
+    if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
+
     rval
-
   }
-
 
 #' @rdname svyjdiv
 #' @export
 svyjdiv.svyrep.design <-
-  function (formula,
-            design,
-            na.rm = FALSE,
-            deff = FALSE ,
-            linearized = FALSE ,
-            return.replicates = FALSE ,
-            ...) {
+  function(formula ,
+           design ,
+           na.rm = FALSE ,
+           deff = FALSE ,
+           linearized = FALSE ,
+           return.replicates = FALSE ,
+           ...) {
+    # check the design
+    check_design(design , prepared = FALSE)
+
     # collect income data
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[[1]]
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
 
-    if (na.rm) {
-      nas <- is.na(incvar)
-      design <- design[!nas, ]
-      incvar <-
-        model.frame(formula, design$variables, na.action = na.pass)[[1]]
-    }
+    # collect weights of the domain
+    w <- as.vector(weights(design , "sampling"))
 
-    # collect sampling weights
-    ws <- weights(design, "sampling")
+    # treat missing values: rows with a weight of zero do not count
+    missings <- na.rm & is.na(incvar)
+    w[missings] <- 0
 
-    # check for positive incomes
-    if (any(incvar[ws != 0] <= 0, na.rm = TRUE))
+    # rows used by the replicates. without convey_prep, a row can have replicate
+    # weights and a sampling weight of zero
+    rows <- if (is.null(design$full_weights)) which(!missings) else which(w != 0)
+    y <- incvar[rows]
+    incvar[w == 0] <- 0
+
+    # treat non-positive incomes
+    if (any(incvar[w != 0] <= 0 , na.rm = TRUE))
       stop(
         "The J-divergence measure is defined for strictly positive variables only.  Negative and zero values not allowed."
       )
 
-    # compute point estimate
-    estimate <- CalcJDiv(incvar, ws)
+    # compute point estimate and replicates
+    estimate <- CalcJDiv(y , w[rows])
+    qq <- replicate_estimates(design , w , rows , function(wi) CalcJDiv(y , wi))
 
-    # treat remaining missing
-    if (is.na(estimate)) {
-      rval <- estimate
-      variance <- as.matrix(NA)
-      colnames(variance) <-
-        rownames(variance) <-
-        names(rval) <-
-        strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
-      class(rval) <- c("cvystat" , "svystat")
-      attr(rval, "statistic") <- "j-divergence"
-      attr(rval, "var") <- variance
-      return(rval)
+    # name of the estimate
+    labels <- income_name(formula)
+
+    # compute variance. it is missing if a replicate cannot be computed
+    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
+    if (!anyNA(qq))
+      variance[] <-
+        survey::svrVar(
+          qq ,
+          design$scale ,
+          design$rscales ,
+          mse = design$mse ,
+          coef = as.vector(estimate)
+        )
+
+    # linearized variable
+    if (linearized || is.character(deff) || deff) {
+      lin <- as.matrix(CalcJDiv_IF(incvar , w))
+      lin[w == 0 , ] <- 0
+      dimnames(lin) <- list(rownames(design$variables) , labels)
     }
-
-    ### variance calculation
-
-    # collect analysis weights
-    wf <- weights(design, "analysis")
-
-    # compute replicates
-    qq <- apply(wf, 2 , function(wi)
-      CalcJDiv(incvar , wi))
-
-    # compute variance
-    if (any(is.na(qq)))
-      variance <- as.matrix(NA)
-    else {
-      variance <-
-        survey::svrVar(qq ,
-                       design$scale ,
-                       design$rscales ,
-                       mse = design$mse ,
-                       coef = estimate)
-      this.mean <- attr(variance , "means")
-      variance <- as.matrix(variance)
-      attr(variance , "means") <- this.mean
-    }
-    colnames(variance) <-
-      rownames(variance) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
 
     # compute deff
-    if (is.character(deff) || deff || linearized) {
-      # compute linearized function
-      lin <- CalcJDiv_IF(incvar , ws)
-
-      # compute deff
-      nobs <- length(design$pweights)
-      npop <- sum(design$pweights)
-      vsrs <-
-        unclass(
-          survey::svyvar(
-            lin ,
-            design,
-            na.rm = na.rm,
-            return.replicates = FALSE,
-            estimate.only = TRUE
-          )
-        ) * npop ^ 2 / nobs
-      if (deff != "replace")
-        vsrs <- vsrs * (npop - nobs) / npop
-      deff.estimate <- variance / vsrs
-
-      # coerce to matrix
-      lin <-
-        matrix(lin ,
-               nrow = length(ws) ,
-               dimnames = list(names(ws) , strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]))
-
-    }
+    if (is.character(deff) || deff)
+      deff.estimate <- variance / srs_variance(lin , w , replace = identical(deff , "replace"))
 
     # build result object
-    rval <- estimate
-    names(rval) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
+    rval <- as.vector(estimate)
+    names(rval) <- labels
+    attr(rval , "var") <- variance
+    attr(rval , "statistic") <- "j-divergence"
     class(rval) <- c("cvystat" , "svrepstat")
-    attr(rval, "var") <- variance
-    attr(rval, "statistic") <- "j-divergence"
+    if (linearized) attr(rval , "linearized") <- lin
     if (linearized)
-      attr(rval , "linearized") <- lin
-    if (linearized)
-      attr(rval , "index") <- as.numeric(rownames(lin))
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(design$full_index)
 
     # keep replicates
     if (return.replicates) {
+      if (is.matrix(qq)) colnames(qq) <- labels
       attr(qq , "scale") <- design$scale
       attr(qq , "rscales") <- design$rscales
       attr(qq , "mse") <- design$mse
@@ -335,28 +254,16 @@ svyjdiv.svyrep.design <-
     }
 
     # add design effect estimate
-    if (is.character(deff) ||
-        deff)
-      attr(rval , "deff") <- deff.estimate
+    if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
-    # return object
     rval
-
   }
 
 #' @rdname svyjdiv
 #' @export
 svyjdiv.DBIsvydesign <-
   function (formula, design, ...) {
-    design$variables <-
-      getvars(
-        formula,
-        design$db$connection,
-        design$db$tablename,
-        updates = design$updates,
-        subset = design$subset
-      )
-
+    design <- load_variables(design , formula , ...)
     NextMethod("svyjdiv", design)
   }
 
