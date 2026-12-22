@@ -11,9 +11,12 @@
 #' @param na.rm Should cases with missing values be dropped?
 #' @param med_old return the median income of people older than agelim
 #' @param med_young return the median income of people younger than agelim
+#' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
+#' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
+#' @param return.replicates Return the replicate estimates?
 #' @param ... arguments passed on to `survey::oldsvyquantile`
 #'
-#' @details you must run the \code{convey_prep} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function.
+#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
 #' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
 #'
@@ -92,18 +95,13 @@
 #' @export
 svyrmir <-
   function(formula, design, ...) {
-    if (length(attr(terms.formula(formula) , "term.labels")) > 1)
-      stop(
-        "convey package functions currently only support one variable in the `formula=` argument"
-      )
-
+    check_one_variable(formula)
     UseMethod("svyrmir", design)
-
   }
 
 #' @rdname svyrmir
 #' @export
-svyrmir.survey.design  <-
+svyrmir.survey.design <-
   function(formula,
            design,
            age,
@@ -112,153 +110,83 @@ svyrmir.survey.design  <-
            na.rm = FALSE,
            med_old = FALSE,
            med_young = FALSE,
+           linearized = FALSE,
+           influence = FALSE,
            ...) {
-    if (is.null(attr(design, "full_design")))
-      stop(
-        "you must run the ?convey_prep function on your linearized survey design object immediately after creating it with the svydesign() function."
-      )
+    # check the design
+    check_design(design)
 
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[[1]]
-    agevar <-
-      model.frame(age, design$variables, na.action = na.pass)[[1]]
-    x <- cbind(incvar, agevar)
+    # collect income data and ages
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    agevar <- model.frame(age , design$variables , na.action = na.pass)[[1]]
 
-    if (na.rm) {
-      nas <- rowSums(is.na(x))
-      design <- design[nas == 0, ]
+    # collect weights of the domain
+    w <- as.vector(weights(design , "sampling"))
 
-      if (length(nas) > length(design$prob)) {
-        incvar <- incvar[nas == 0]
-        agevar <- agevar[nas == 0]
-      } else{
-        incvar[nas > 0] <- 0
-        agevar[nas > 0] <- 0
-      }
+    # treat missing values: rows with a weight of zero do not count
+    if (na.rm) w[is.na(incvar) | is.na(agevar)] <- 0
+    incvar[w == 0] <- 0
+
+    # bandwidth of the whole domain
+    h <- h_fun(incvar , w)
+
+    # median of each age group, and its linearized variable
+    group_quantile <- function(group , label) {
+      wg <- ifelse(!is.na(group) & group , w , 0)
+      if (all(wg == 0))
+        stop(paste("zero records in the set of" , label , "people"))
+      q <- domain_quantile(incvar , wg , design , quantiles , ...)
+      list(value = q ,
+           lin = quantile_linearized(incvar , wg , quantiles , q , kernel_density(incvar , wg , q , h)))
     }
-    if (is.null(names(design$prob)))
-      names(design$prob) <- as.character(seq(length(design$prob)))
-    w <- 1 / design$prob
-    N <- sum(w)
-    h <- h_fun(incvar, w)
-    age.name <- terms.formula(age)[[2]]
+    MED1 <- group_quantile(agevar < agelim , "non-elderly")
+    MED2 <- group_quantile(agevar >= agelim , "elderly")
 
-    dsub1 <-
-      eval(substitute(
-        within_function_subset(design , subset = age < agelim) ,
-        list(age = age.name, agelim = agelim)
-      ))
-    if (nrow(dsub1) == 0)
-      stop("zero records in the set of non-elderly people")
-
-    if ("DBIsvydesign" %in% class(dsub1)) {
-      ind1 <- names(design$prob) %in% which(dsub1$prob != Inf)
-    } else{
-      ind1 <- names(design$prob) %in% names(dsub1$prob)
-    }
-
-
-    q_alpha1 <-
-      survey::oldsvyquantile(
-        x = formula,
-        design = dsub1,
-        quantiles = quantiles,
-        method = "constant",
-        na.rm = na.rm,
-        ...
-      )
-    q_alpha1 <- as.vector(q_alpha1)
-
-    Fprime1 <-
-      densfun(
-        formula = formula,
-        design = dsub1,
-        q_alpha1,
-        h = h,
-        FUN = "F",
-        na.rm = na.rm
-      )
-    N1 <- sum(w * ind1)
-    linquant1 <-
-      -(1 / (N1 * Fprime1)) * ind1 * ((incvar <= q_alpha1) - quantiles)
-
-
-    dsub2 <-
-      eval(substitute(
-        within_function_subset(design , subset = age >= agelim) ,
-        list(age = age.name, agelim = agelim)
-      ))
-
-    if (nrow(dsub2) == 0)
-      stop("zero records in the set of elderly people")
-
-    if ("DBIsvydesign" %in% class(dsub2)) {
-      ind2 <- names(design$prob) %in% which(dsub2$prob != Inf)
-    } else{
-      ind2 <- names(design$prob) %in% names(dsub2$prob)
-    }
-
-
-
-    q_alpha2 <-
-      survey::oldsvyquantile(
-        x = formula,
-        design = dsub2,
-        quantiles = quantiles,
-        method = "constant",
-        na.rm = na.rm,
-        ...
-      )
-    q_alpha2 <- as.vector(q_alpha2)
-
-    Fprime2 <-
-      densfun(
-        formula = formula,
-        design = dsub2,
-        q_alpha2,
-        h = h,
-        FUN = "F",
-        na.rm = na.rm
-      )
-    N2 <- sum(w * ind2)
-
-    linquant2 <-
-      -(1 / (N2 * Fprime2)) * ind2 * ((incvar <= q_alpha2) - quantiles)
     # linearize ratio of medians
+    RMED <- contrastinf(quote(MED2 / MED1) , list(MED1 = MED1 , MED2 = MED2))
 
-    MED1 <- list(value = q_alpha1 , lin = linquant1)
-    MED2 <- list(value = q_alpha2 , lin = linquant2)
-    list_all <- list(MED1 = MED1, MED2 = MED2)
+    # point estimate
+    estimate <- RMED$value
 
-    RMED <- contrastinf(quote(MED2 / MED1), list_all)
-    rval <- as.vector(RMED$value)
-    lin <- RMED$lin
+    # name of the estimate
+    labels <- income_name(formula)
 
-    variance <-
-      survey::svyrecvar(
-        lin / design$prob,
-        design$cluster,
-        design$strata,
-        design$fpc,
-        postStrata = design$postStrata
-      )
+    # linearized variable
+    lin <- as.matrix(RMED$lin)
+    lin[w == 0 , ] <- 0
+    dimnames(lin) <- list(rownames(design$variables) , labels)
 
-    colnames(variance) <-
-      rownames(variance) <-
-      names(rval) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
-    class(rval) <- c("cvystat" , "svystat")
+    # compute variance. it is missing if the estimate cannot be computed
+    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
+    if (all(is.finite(lin * w)) && !is.na(estimate))
+      variance[] <-
+        survey::svyrecvar(
+          lin * w ,
+          design$cluster ,
+          design$strata ,
+          design$fpc ,
+          postStrata = design$postStrata
+        )
+    variance[is.nan(variance)] <- NA
+
+    # build result object
+    rval <- as.vector(estimate)
+    names(rval) <- labels
     attr(rval , "var") <- variance
-    attr(rval, "lin") <- lin
     attr(rval , "statistic") <- "rmir"
-    if (med_old)
-      attr(rval, "med_old") <- q_alpha2
-    if (med_young)
-      attr(rval, "med_young") <- q_alpha1
+    if (med_old) attr(rval , "med_old") <- MED2$value
+    if (med_young) attr(rval , "med_young") <- MED1$value
+    class(rval) <- c("cvystat" , "svystat")
+    attr(rval , "lin") <- drop(lin)
+    if (linearized) attr(rval , "linearized") <- lin
+    if (influence) attr(rval , "influence") <- lin * w
+    if (linearized || influence)
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(seq_along(w))
 
     rval
   }
-
 
 #' @rdname svyrmir
 #' @export
@@ -271,84 +199,82 @@ svyrmir.svyrep.design <-
            na.rm = FALSE,
            med_old = FALSE,
            med_young = FALSE,
+           return.replicates = FALSE,
            ...) {
-    if (is.null(attr(design, "full_design")))
-      stop(
-        "you must run the ?convey_prep function on your replicate-weighted survey design object immediately after creating it with the svrepdesign() function."
-      )
+    # check the design
+    check_design(design)
 
-    df <- model.frame(design)
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[[1]]
-    agevar <-
-      model.frame(age, design$variables, na.action = na.pass)[[1]]
-    x <- cbind(incvar, agevar)
+    # collect income data and ages
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    agevar <- model.frame(age , design$variables , na.action = na.pass)[[1]]
 
-    if (na.rm) {
-      nas <- rowSums(is.na(x))
-      design <- design[nas == 0, ]
-      df <- model.frame(design)
-      incvar <- incvar[nas == 0]
-      agevar <- agevar[nas == 0]
+    # collect weights of the domain
+    w <- as.vector(weights(design , "sampling"))
+
+    # treat missing values: rows with a weight of zero do not count
+    if (na.rm) w[is.na(incvar) | is.na(agevar)] <- 0
+    incvar[w == 0] <- 0
+
+    # rows used by the replicates
+    rows <- which(w != 0)
+    y <- incvar[rows]
+    agevar <- agevar[rows]
+
+    # medians of the old and of the young, and their ratio
+    old <- which(agevar >= agelim)
+    young <- which(agevar < agelim)
+    qfun.old <- quantile_function(y[old])
+    qfun.young <- quantile_function(y[young])
+    ComputeRmir <- function(w) {
+      # the age groups are not known if an age is missing
+      if (anyNA(agevar)) return(rep(NA_real_ , 3))
+      above <- qfun.old(w[old] , quantiles)
+      below <- qfun.young(w[young] , quantiles)
+      c(above , below , above / below)
     }
 
-    ComputeRmir <-
-      function(x, w, quantiles, age, agelim) {
-        indb <- age < agelim
-        quant_below <- computeQuantiles(x[indb], w[indb], p = quantiles)
-        inda <-  age >= agelim
-        quant_above <- computeQuantiles(x[inda], w[inda], p = quantiles)
-        c(quant_above, quant_below, quant_above / quant_below)
-      }
-
-    ws <- weights(design, "sampling")
-
-    Rmir_val <-
-      ComputeRmir(
-        x = incvar,
-        w = ws,
-        quantiles = quantiles,
-        age = agevar,
-        agelim = agelim
-      )
-
-    rval <- Rmir_val[3]
-
-    ww <- weights(design, "analysis")
+    # compute point estimate and replicates
+    est <- ComputeRmir(w[rows])
     qq <-
-      apply(ww, 2, function(wi)
-        ComputeRmir(
-          incvar,
-          wi,
-          quantiles = quantiles,
-          age = agevar,
-          agelim = agelim
-        )[3])
-    if (anyNA(qq))
-      variance <- NA
-    else
-      variance <-
-      survey::svrVar(qq,
-                     design$scale,
-                     design$rscales,
-                     mse = design$mse,
-                     coef = rval)
+      replicate_estimates(design , w , rows , function(wi) ComputeRmir(wi)[3])
 
-    variance <- as.matrix(variance)
+    # point estimate and replicates
+    estimate <- est[3]
 
-    colnames(variance) <-
-      rownames(variance) <-
-      names(rval) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
+    # name of the estimate
+    labels <- income_name(formula)
 
-    class(rval) <- c("cvystat" , "svrepstat")
+    # compute variance. it is missing if a replicate cannot be computed
+    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
+    if (!anyNA(qq))
+      variance[] <-
+        survey::svrVar(
+          qq ,
+          design$scale ,
+          design$rscales ,
+          mse = design$mse ,
+          coef = as.vector(estimate)
+        )
+
+    # build result object
+    rval <- as.vector(estimate)
+    names(rval) <- labels
     attr(rval , "var") <- variance
-    attr(rval, "lin") <- NA
     attr(rval , "statistic") <- "rmir"
-    if (med_old)
-      attr(rval, "med_old") <- Rmir_val[1]
-    if (med_young)
-      attr(rval, "med_young") <- Rmir_val[2]
+    attr(rval , "lin") <- NA
+    if (med_old) attr(rval , "med_old") <- est[1]
+    if (med_young) attr(rval , "med_young") <- est[2]
+    class(rval) <- c("cvystat" , "svrepstat")
+
+    # keep replicates
+    if (return.replicates) {
+      if (is.matrix(qq)) colnames(qq) <- labels
+      attr(qq , "scale") <- design$scale
+      attr(qq , "rscales") <- design$rscales
+      attr(qq , "mse") <- design$mse
+      rval <- list(mean = rval , replicates = qq)
+      class(rval) <- c("cvystat" , "svrepstat")
+    }
 
     rval
   }
@@ -356,53 +282,7 @@ svyrmir.svyrep.design <-
 #' @rdname svyrmir
 #' @export
 svyrmir.DBIsvydesign <-
-  function (formula, design, age, ...) {
-    if (!("logical" %in% class(attr(design, "full_design")))) {
-      full_design <- attr(design , "full_design")
-
-      full_design$variables <-
-        cbind(
-          getvars(
-            formula,
-            attr(design , "full_design")$db$connection,
-            attr(design , "full_design")$db$tablename,
-            updates = attr(design , "full_design")$updates,
-            subset = attr(design , "full_design")$subset
-          ),
-
-          getvars(
-            age,
-            attr(design , "full_design")$db$connection,
-            attr(design , "full_design")$db$tablename,
-            updates = attr(design , "full_design")$updates,
-            subset = attr(design , "full_design")$subset
-          )
-        )
-
-      attr(design , "full_design") <- full_design
-
-      rm(full_design)
-
-    }
-
-    design$variables <-
-      cbind(
-        getvars(
-          formula,
-          design$db$connection,
-          design$db$tablename,
-          updates = design$updates,
-          subset = design$subset
-        ),
-
-        getvars(
-          age,
-          design$db$connection,
-          design$db$tablename,
-          updates = design$updates,
-          subset = design$subset
-        )
-      )
-
+  function (formula, design, ...) {
+    design <- load_variables(design , formula , ...)
     NextMethod("svyrmir", design)
   }
