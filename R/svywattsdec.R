@@ -261,7 +261,8 @@ svywattsdec.svyrep.design <-
       fgt0 <- CalcFGT(y , w , 0 , thresh)
       fgt1 <- CalcFGT(y , w , 1 , thresh)
       w_pgr <- log(fgt0 / (fgt0 - fgt1))
-      L_poor <- CalcGEI(y , ifelse(y <= thresh , w , 0) , epsilon = 0)
+      poor <- which(y <= thresh)
+      L_poor <- if (is.na(watts)) NA_real_ else CalcGEI(y[poor] , w[poor] , epsilon = 0)
       est <- c(watts , fgt0 , w_pgr , L_poor)
       est[is.nan(est)] <- NA
       est

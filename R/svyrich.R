@@ -299,7 +299,7 @@ svyrich.svyrep.design <-
     rep.rich <-
       replicate_threshold_measure(
         incvar , w , wf , design , type_thresh , abs_thresh , percent , quantiles ,
-        function(y , w , thresh) sum(w * funs$h(y , thresh)) / sum(w)
+        function(y , w , thresh) CalcRich(y , w , thresh , funs$h)
       )
 
     # point estimate and replicates
@@ -408,10 +408,17 @@ rich_functions <- function(type_measure , g) {
   )
 }
 
+# estimation function. only the incomes above the threshold count.
+CalcRich <- function(y , w , thresh , h) {
+  if (anyNA(y) || anyNA(thresh)) return(NA_real_)
+  rich <- which(y > thresh)
+  sum(w[rich] * h(y[rich] , rows_of(thresh , rich))) / sum(w)
+}
+
 # value and linearized variable in a domain
 rich_linearized <- function(y , w , threshold , funs) {
   d <- w != 0
-  value <- sum(w[d] * funs$h(y[d] , rows_of(threshold$value , d))) / sum(w)
+  value <- CalcRich(y[d] , w[d] , rows_of(threshold$value , d) , funs$h)
   lin <-
     threshold_mean_linearized(y , w , value , threshold ,
                               h = funs$h , dh = funs$dh , jump = funs$jump)

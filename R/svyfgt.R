@@ -367,13 +367,16 @@ svyfgt.DBIsvydesign <-
   }
 
 # normalized poverty gap to the power g
-fgt_gap <- function(y , thresh , g)
-  (((thresh - y) / thresh) ^ g) * (y <= thresh)
+fgt_gap <- function(y , thresh , g) {
+  gap <- (thresh - y) / thresh
+  (if (g == 1) gap else gap ^ g) * (y <= thresh)
+}
 
-# estimation function
+# estimation function. only the poor have a gap.
 CalcFGT <- function(y , w , g , thresh) {
-  d <- w != 0
-  sum(w[d] * fgt_gap(y[d] , rows_of(thresh , d) , g)) / sum(w)
+  if ((anyNA(y) || anyNA(thresh)) && anyNA((y + thresh)[w != 0])) return(NA_real_)
+  poor <- which(y <= thresh & w != 0)
+  sum(w[poor] * fgt_gap(y[poor] , rows_of(thresh , poor) , g)) / sum(w)
 }
 
 # linearized function. threshold is a list with the value and the linearized

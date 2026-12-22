@@ -128,16 +128,6 @@ icdf <- function(formula, design, x, na.rm = FALSE, ...) {
 }
 
 
-# Function U from Jenkins & Biewen:
-U_fn <-
-  function(x, weights, gamma) {
-    x <- x[weights != 0]
-
-    weights <- weights[weights != 0]
-
-    sum(weights * x ^ gamma)
-  }
-
 # cvystat print method
 #' @importFrom survey deff
 #' @method print cvystat

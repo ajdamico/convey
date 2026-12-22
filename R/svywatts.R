@@ -351,10 +351,11 @@ check_watts_incomes <- function(y , w) {
 # logarithm of the ratio of the threshold to the income of the poor
 watts_gap <- function(y , thresh) ifelse(y <= thresh , log(thresh / y) , 0)
 
-# estimation function
+# estimation function. only the poor have a gap.
 CalcWatts <- function(y , w , thresh) {
-  d <- w != 0
-  sum(w[d] * watts_gap(y[d] , rows_of(thresh , d))) / sum(w)
+  if ((anyNA(y) || anyNA(thresh)) && anyNA((y + thresh)[w != 0])) return(NA_real_)
+  poor <- which(y <= thresh & w != 0)
+  sum(w[poor] * log(rows_of(thresh , poor) / y[poor])) / sum(w)
 }
 
 # linearized function. threshold is a list with the value and the linearized

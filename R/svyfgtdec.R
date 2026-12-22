@@ -336,12 +336,12 @@ fgtdec_labels <- function(g)
 
 # generalized entropy index of the poverty gaps of the poor, for epsilon >= 2
 CalcGEI_gaps <- function(y , w , epsilon , thresh) {
-  poor <- y < thresh
-  if (anyNA(poor)) return(NA_real_)
-  gap <- (1 - y / thresh)[poor]
+  if (anyNA(y) || anyNA(thresh)) return(NA_real_)
+  poor <- which(y < thresh)
+  gap <- 1 - y[poor] / rows_of(thresh , poor)
   w <- w[poor]
-  (U_fn(gap , w , 0) ^ (epsilon - 1) * U_fn(gap , w , 1) ^ (-epsilon) *
-      U_fn(gap , w , epsilon) - 1) / (epsilon * (epsilon - 1))
+  (sum(w) ^ (epsilon - 1) * sum(w * gap) ^ (-epsilon) *
+      sum(w * gap ^ epsilon) - 1) / (epsilon * (epsilon - 1))
 }
 
 # components of the decomposition and their linearized variables
