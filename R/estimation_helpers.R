@@ -47,6 +47,14 @@ check_design <- function(design , prepared = TRUE , full = FALSE) {
 }
 
 
+# poverty or richness thresholds given by the user: one value, or one per row
+check_abs_thresh <- function(abs_thresh , n) {
+  if (!(length(abs_thresh) %in% c(1 , n)))
+    stop("abs_thresh= must have one value, or one value for each row of the design.")
+  abs_thresh
+}
+
+
 # groups of a decomposition, as a matrix with one indicator per group.
 # groups without observations in the domain are left out.
 group_indicators <- function(group , w) {
@@ -122,6 +130,63 @@ kernel_density <- function(y , w , x , h = NULL , FUN = "F") {
 quantile_linearized <- function(y , w , p , q , density = kernel_density(y , w , q)) {
   ifelse(w != 0 , -(1 / (sum(w) * density)) * ((y <= q) - p) , 0)
 }
+
+
+# threshold estimated from the full sample, and its linearized variable
+relative_threshold <-
+  function(y ,
+           wf ,
+           type_thresh ,
+           abs_thresh ,
+           percent ,
+           quantiles ,
+           design ,
+           density.at = c("quantile" , "threshold") ,
+           ...) {
+
+    if (type_thresh == "relq") {
+      q <- domain_quantile(y , wf , design , quantiles , ...)
+      value <- percent * q
+      x <- if (match.arg(density.at) == "quantile") q else value
+      lin <- percent * quantile_linearized(y , wf , quantiles , q , kernel_density(y , wf , x))
+    } else if (type_thresh == "relm") {
+      N <- sum(wf)
+      mu <- sum(wf * y) / N
+      value <- percent * mu
+      lin <- ifelse(wf != 0 , percent * (y - mu) / N , 0)
+    } else {
+      value <- check_abs_thresh(abs_thresh , length(y))
+      lin <- rep(0 , length(y))
+    }
+
+    list(value = value , lin = lin)
+  }
+
+
+# linearized variable of a mean of h( y , threshold ) in a domain, where dh is
+# the derivative of h with respect to the threshold, and jump is the effect of
+# the people who cross the threshold
+threshold_mean_linearized <-
+  function(y , w , estimate , threshold , h , dh , jump.sign = 1) {
+    d <- w != 0
+    N <- sum(w)
+    th <- threshold$value
+
+    lin <- rep(0 , length(y))
+    lin[d] <- (h(y[d] , rows_of(th , d)) - estimate) / N
+
+    if (any(threshold$lin != 0 , na.rm = TRUE) || anyNA(threshold$lin)) {
+      slope <-
+        sum(w[d] * dh(y[d] , th)) / N +
+        h(th , th) * jump.sign * kernel_density(y , w , th)
+      lin <- lin + slope * threshold$lin
+    }
+    lin
+  }
+
+
+# values of the selected rows, for objects that have one value or one per row
+rows_of <- function(x , rows) if (length(x) == 1) x else x[rows]
 
 
 ### replicates ----------------------------------------------------------------
