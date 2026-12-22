@@ -191,6 +191,7 @@ svyzenga.svyrep.design <-
     # rows used by the replicates. without convey_prep, a row can have replicate
     # weights and a sampling weight of zero
     rows <- if (is.null(design$full_weights)) which(!missings) else which(w != 0)
+    rows <- rows[order(incvar[rows])]
     y <- incvar[rows]
     incvar[w == 0] <- 0
 
@@ -273,10 +274,12 @@ CalcZenga <- function(y.k , w.k) {
   y.k <- y.k[w.k != 0]
   w.k <- w.k[w.k != 0]
 
-  # reorder observations
-  ordy <- order(y.k)
-  y.k <- y.k[ordy]
-  w.k <- w.k[ordy]
+  # reorder, unless the incomes are already sorted
+  if (!isFALSE(is.unsorted(y.k))) {
+    ordy <- order(y.k)
+    y.k <- y.k[ordy]
+    w.k <- w.k[ordy]
+  }
 
   # compute intermediate statistical functionals
   N <- sum(w.k)
@@ -323,7 +326,7 @@ CalcZenga_IF <- function(y.k , w.k) {
   # return linearized variable
   lin <- rep(0 , length(wf.k))
   lin[wf.k != 0] <- lin.domain
-  lin <- lin[order(ordy)]
+  lin[ordy] <- lin
   lin
 
 }

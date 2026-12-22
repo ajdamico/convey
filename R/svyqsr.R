@@ -214,8 +214,9 @@ svyqsr.svyrep.design <-
     # quantiles, totals and their ratio
     qfun <- quantile_function(y)
     ComputeQsr <- function(w) {
-      quant_inf <- qfun(w , alpha1)
-      quant_sup <- qfun(w , alpha2)
+      quants <- qfun(w , c(alpha1 , alpha2))
+      quant_inf <- quants[1]
+      quant_sup <- quants[2]
       S80 <- sum((y > quant_sup) * y * w)
       S20 <- sum((y <= quant_inf) * y * w)
       c(quant_sup , quant_inf , S80 , S20 , S80 / S20)

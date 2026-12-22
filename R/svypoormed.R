@@ -285,11 +285,12 @@ poormed_linearized <- function(y , w , arpt , design , varname , ...) {
 # domain d, for each set of weights of the full sample
 poormed_function <- function(y , d , quantiles , percent) {
   qfun <- quantile_function(y)
+  y.domain <- y[d]
+  qfun.domain <- quantile_function(y.domain)
   function(wf) {
     thresh <- percent * qfun(wf , quantiles)
     if (is.na(thresh)) return(c(NA_real_ , NA_real_))
-    poor <- d & y <= thresh
-    if (!any(poor)) return(c(thresh , NA_real_))
-    c(thresh , computeQuantiles(y[poor] , wf[poor] , p = 0.5))
+    poor <- !is.na(y.domain) & y.domain <= thresh
+    c(thresh , qfun.domain(wf[d] * poor , 0.5))
   }
 }

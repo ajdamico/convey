@@ -185,6 +185,7 @@ svygini.svyrep.design <-
     # rows used by the replicates. without convey_prep, a row can have replicate
     # weights and a sampling weight of zero
     rows <- if (is.null(design$full_weights)) which(!missings) else which(w != 0)
+    rows <- rows[order(incvar[rows])]
     y <- incvar[rows]
     incvar[w == 0] <- 0
 
@@ -263,9 +264,12 @@ CalcGini <-
     x <- x[pw > 0]
     pw <- pw[pw > 0]
 
-    # reorder
-    pw <- pw[order(x)]
-    x <- x[order(x)]
+    # reorder, unless the incomes are already sorted
+    if (!isFALSE(is.unsorted(x))) {
+      ordx <- order(x)
+      pw <- pw[ordx]
+      x <- x[ordx]
+    }
 
     # intermediate estimates
     N <- sum(pw)
@@ -317,7 +321,7 @@ CalcGini_IF <- function(x , pw) {
   lingini <- as.numeric(GINI$lin)
 
   # flip back to original order
-  lingini <- lingini[order(ordx)]
+  lingini[ordx] <- lingini
 
   # add indices
   names(lingini) <- ind

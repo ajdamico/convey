@@ -227,8 +227,7 @@ svylorenz.survey.design <-
     if (anyNA(incvar[w > 0])) return(missing_lorenz(quantiles))
 
     # calculate estimates
-    L.p <-
-      vapply(quantiles , function(z) CalcLorenz(incvar , w , z) , numeric(1))
+    L.p <- CalcLorenz(incvar , w , quantiles)
 
     # point estimates
     estimate <- L.p
@@ -317,6 +316,7 @@ svylorenz.svyrep.design <-
     # rows used by the replicates. without convey_prep, a row can have replicate
     # weights and a sampling weight of zero
     rows <- if (is.null(design$full_weights)) which(!missings) else which(w != 0)
+    rows <- rows[order(incvar[rows])]
     y <- incvar[rows]
     incvar[w == 0] <- 0
 
@@ -324,8 +324,7 @@ svylorenz.svyrep.design <-
     if (anyNA(incvar[w > 0])) return(missing_lorenz(quantiles))
 
     # compute point estimates and replicates
-    ComputeLorenz <- function(w)
-      vapply(quantiles , function(z) CalcLorenz(y , w , z) , numeric(1))
+    ComputeLorenz <- function(w) CalcLorenz(y , w , quantiles)
     L.p <- ComputeLorenz(w[rows])
     qq <- replicate_estimates(design , w , rows , ComputeLorenz)
 
@@ -550,7 +549,7 @@ CalcLorenz_IF <- function(x , w , pc) {
 #
 # }
 
-# partial sum (2nd definition)
+# partial sums (2nd definition), one for each value of q
 wtd.psum <-
   function (x,
             weights = rep(1 , length(x)) ,
@@ -559,28 +558,24 @@ wtd.psum <-
     x <- x[weights > 0]
     weights <- weights[weights > 0]
 
-    # reorder
-    ordx <- order(x)
-    x <- x[ordx]
-    weights <- weights[ordx]
+    # reorder, unless the incomes are already sorted
+    if (!isFALSE(is.unsorted(x))) {
+      ordx <- order(x)
+      x <- x[ordx]
+      weights <- weights[ordx]
+    }
 
     # population size
     N <- sum(weights)
 
-    # intermediate partial sums
+    # partial sums up to each observation
     wsum <- cumsum(weights)
-    wsum_1 <- wsum - weights
-    alpha_k <- wsum / N
-    t_k <- ((q * N) - wsum_1) / weights
+    xsum <- cumsum(weights * x)
 
-    # H function
-    H_fn <-
-      function(x)
-        ifelse(x < 0 , 0 , ifelse((0 <= x) &
-                                    (x < 1) , x , ifelse(x >= 1 , 1 , NA)))
-
-    # compute estimate
-    sum(weights * x * H_fn(t_k))
+    # observation where each partial sum ends, which enters with a part of its weight
+    target <- pmin(pmax(q , 0) , 1) * N
+    k <- pmin(findInterval(target , wsum , left.open = TRUE) + 1 , length(x))
+    xsum[k] - x[k] * pmax(wsum[k] - target , 0)
 
   }
 

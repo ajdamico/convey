@@ -184,14 +184,20 @@ rows_of <- function(x , rows) if (length(x) == 1) x else x[rows]
 
 ### replicates ----------------------------------------------------------------
 
-# apply FUN to each set of replicate weights of the selected rows. returns a
-# vector, or a matrix with one row per replicate.
+# apply FUN to each set of replicate weights of the selected rows, in the order of
+# `rows`. returns a vector, or a matrix with one row per replicate.
 replicate_estimates <- function(design , w , rows , FUN) {
   rw <- design$repweights
-  if (length(rows) < length(w)) rw <- rw[rows , , drop = FALSE]
-  rw <- as.matrix(rw)
+  # compressed weights keep each distinct row once
+  if (inherits(rw , "repweights_compressed")) {
+    index <- rw$index[rows]
+    rw <- rw$weights
+  } else {
+    index <- rows
+    rw <- as.matrix(rw)
+  }
   w <- if (design$combined.weights) rep(1 , length(rows)) else w[rows]
-  qq <- sapply(seq_len(ncol(rw)) , function(b) FUN(as.vector(rw[, b]) * w))
+  qq <- sapply(seq_len(ncol(rw)) , function(b) FUN(as.vector(rw[index , b]) * w))
   if (is.matrix(qq)) t(qq) else as.vector(qq)
 }
 
