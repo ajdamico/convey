@@ -321,8 +321,7 @@ svyrich.svyrep.design <-
     if (linearized || is.character(deff) || deff) {
       lin <- as.matrix(rich_linearized(
         incvar , w ,
-        relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles ,
-                           design , density.at = "threshold") ,
+        relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design) ,
         funs
       )$lin)
       lin[wf == 0 , ] <- 0

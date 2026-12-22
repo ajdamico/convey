@@ -141,14 +141,12 @@ relative_threshold <-
            percent ,
            quantiles ,
            design ,
-           density.at = c("quantile" , "threshold") ,
            ...) {
 
     if (type_thresh == "relq") {
       q <- domain_quantile(y , wf , design , quantiles , ...)
       value <- percent * q
-      x <- if (match.arg(density.at) == "quantile") q else value
-      lin <- percent * quantile_linearized(y , wf , quantiles , q , kernel_density(y , wf , x))
+      lin <- percent * quantile_linearized(y , wf , quantiles , q)
     } else if (type_thresh == "relm") {
       N <- sum(wf)
       mu <- sum(wf * y) / N

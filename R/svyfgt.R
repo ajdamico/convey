@@ -305,8 +305,7 @@ svyfgt.svyrep.design <-
     if (linearized || is.character(deff) || deff) {
       lin <- as.matrix(CalcFGT_IF(
         incvar , w , g ,
-        relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles ,
-                           design , density.at = "threshold")
+        relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design)
       ))
       lin[wf == 0 , ] <- 0
       dimnames(lin) <- list(rownames(design$variables) , labels)
