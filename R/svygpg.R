@@ -5,7 +5,7 @@
 #'
 #' @param formula a formula specifying the gross hourly earnings variable
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
-#' @param sex formula with a factor with labels 'male' and 'female'
+#' @param sex formula with a factor or character variable with the labels 'male' and 'female', in any order
 #' @param na.rm Should cases with missing values be dropped?
 #' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
 #' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
@@ -92,13 +92,13 @@ svygpg.survey.design <-
     incvar[w == 0] <- 0
 
     # one indicator for women and one for men
-    xx <- sex_indicators(sex , design , w)
+    xx <- sex_indicators(sexvar , w)
 
     # compute means
     popsize.est <- colSums(xx * w)
     means.est <- colSums(xx * w * incvar) / popsize.est
 
-    # create linearization objects of the means
+    # create linearization objects of the means of women and men
     linmat <- sweep(xx , 1 , incvar , "*") - sweep(xx , 2 , means.est , "*")
     linmat <- sweep(linmat , 2 , popsize.est , "/")
     R1 <- list(value = means.est[[1]] , lin = linmat[, 1])
@@ -166,7 +166,7 @@ svygpg.svyrep.design <-
     y <- incvar[rows]
 
     # one indicator for women and one for men
-    xx <- sex_indicators(sex , design , w)[rows , , drop = FALSE]
+    xx <- sex_indicators(sexvar , w)[rows , , drop = FALSE]
 
     # compute point estimate and replicates
     ComputeGpg <- function(w) {
@@ -219,11 +219,14 @@ svygpg.DBIsvydesign <-
     NextMethod("svygpg", design)
   }
 
-# one indicator for each of the first two levels of sex, zero outside the domain
-sex_indicators <- function(sex , design , w) {
-  xx <-
-    stats::model.matrix.lm(update(sex , ~ 0 + .) , design$variables , na.action = na.pass)
-  xx <- xx[, 1:2 , drop = FALSE]
+# one indicator for women and one for men, zero outside the domain
+sex_indicators <- function(sex , w) {
+  labels <- c("female" , "male")
+  used <- unique(as.character(sex[w != 0 & !is.na(sex)]))
+  if (!all(used %in% labels) || !all(labels %in% c(levels(sex) , as.character(sex))))
+    stop("sex= must be a variable with the labels 'male' and 'female'.")
+  xx <- sapply(labels , function(z) 1 * (as.character(sex) == z))
+  xx <- matrix(xx , ncol = 2 , dimnames = list(NULL , labels))
   xx[w == 0 , ] <- 0
   xx
 }

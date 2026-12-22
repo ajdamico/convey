@@ -30,7 +30,7 @@ svygpg(formula, design, ...)
 
 \item{...}{future expansion}
 
-\item{sex}{formula with a factor with labels 'male' and 'female'}
+\item{sex}{formula with a factor or character variable with the labels 'male' and 'female', in any order}
 
 \item{na.rm}{Should cases with missing values be dropped?}
 
