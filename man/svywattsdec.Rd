@@ -20,6 +20,9 @@ svywattsdec(formula, design, ...)
   thresh = FALSE,
   linearized = FALSE,
   influence = FALSE,
+  return.if = c("none", "linearized", "influence", "hampel", "rif"),
+  bandwidth = "N",
+  strict = FALSE,
   ...
 )
 
@@ -34,6 +37,9 @@ svywattsdec(formula, design, ...)
   thresh = FALSE,
   linearized = FALSE,
   return.replicates = FALSE,
+  return.if = c("none", "linearized", "influence", "hampel", "rif"),
+  bandwidth = "N",
+  strict = FALSE,
   ...
 )
 
@@ -63,6 +69,12 @@ of abs_thresh; if "relq" it is given by percent times the quantile; if "relm" it
 
 \item{influence}{Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.}
 
+\item{return.if}{Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.}
+
+\item{bandwidth}{bandwidth of the estimated densities: \code{"N"} (the default), \code{"n"} or \code{"robust"}, which are the rules of \code{\link{h_fun}}, or a positive number, in the unit of the incomes. The rule \code{"robust"} is meant for incomes with a heavy upper tail. Only the default was matched with published results; the other options are experimental, and give a warning. It changes the standard errors of linearized designs, not the estimates.}
+
+\item{strict}{if \code{FALSE} (the default), people with incomes equal to the poverty threshold are poor. If \code{TRUE}, only the ones with incomes below it are. \code{strict = TRUE} is experimental, and gives a warning: it was not matched with a published result that depends on it.}
+
 \item{return.replicates}{Return the replicate estimates?}
 }
 \value{
@@ -73,10 +85,49 @@ A "\code{statistic}" attribute giving the name of the statistic.
 Estimate the Watts (1968) poverty measure and its components
 }
 \details{
-you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+with a relative threshold (\code{type_thresh = "relq"} or \code{"relm"}), which is estimated from the full sample, you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration. With an absolute threshold, any design works.
 
 For the \code{svywatts} and \code{svywattsdec} functions, zeroes and negative numbers in the analysis domain cause an error because of the logarithm function in the definition of this poverty measure.  However, zeroes and negative values in the full survey design that are outside of the domain of analysis are valid to calculate the poverty threshold because zeroes and negatives are not a problem for computing quantiles (used when \code{type_thresh = "relq"}) or means (used when \code{type_thresh = "relm"}) . Missing values are treated differently.  \code{NA} values anywhere in the full survey design (not only the subset, or the domain of analysis) will cause these quantiles and means to return \code{NA} results.  To ignore \code{NA} values throughout, set \code{na.rm = TRUE}.
 }
+\section{Formulas}{
+
+Let \eqn{\hat{W}} be the Watts index, given with its linearized variable in \code{\link{svywatts}}, and \eqn{\hat{P}_0} and \eqn{\hat{P}_1} the FGT measures with parameters 0 and 1, given with theirs in \code{\link{svyfgt}}. The other two components are the Watts poverty gap ratio, \eqn{\hat{Q}}, and the Theil-L index of the incomes of the poor, \eqn{\hat{L}}:
+\deqn{\hat{Q} = \log \left( \frac{\hat{P}_0}{\hat{P}_0 - \hat{P}_1} \right)}
+\deqn{\hat{L} = \frac{\hat{W}}{\hat{P}_0} - \hat{Q}}
+so that \eqn{\hat{W} = \hat{P}_0 ( \hat{Q} + \hat{L} )}. Both are functions of the three measures, so their linearized variables are the sums of the ones of the measures times the partial derivatives.
+
+People with incomes equal to the threshold are poor in all the components, unless \code{strict = TRUE}.
+}
+
+\section{Comparison with published results}{
+
+The components follow the formula of Blackburn (1989). No published values of these components were found, with or without standard errors.
+
+The function was verified through measures that were compared with published results. The estimates and the standard errors of the four components are equal to the ones computed from \code{\link{svywatts}} and from \code{\link{svyfgt}}, with \code{g} equal to 0 and 1, and the delta method on their linearized variables. This was done with absolute lines and with lines relative to the median and to the mean, in the full sample and in a domain.
+}
+
+\section{Linearized variables and influence functions}{
+
+Let \eqn{w_k} be the sampling weight of person \eqn{k}, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size of the domain, and \eqn{\hat{\theta}} the estimate. The linearized variable \eqn{z_k} (Deville, 1999) is the derivative of the estimate with respect to the weight of person \eqn{k}. The variance of \eqn{\hat{\theta}} is approximated by the variance of the estimated total \eqn{\sum_k w_k z_k}.
+
+The argument \code{return.if} chooses what is returned, in an attribute with the name of the choice:
+\describe{
+\item{\code{"none"}}{nothing (the default).}
+\item{\code{"linearized"}}{\eqn{z_k}. The same as \code{linearized = TRUE}.}
+\item{\code{"influence"}}{\eqn{w_k z_k}, the part of each row in the estimated total. The same as \code{influence = TRUE}.}
+\item{\code{"hampel"}}{\eqn{\hat{N} z_k}, the influence function of Hampel (1974).}
+\item{\code{"rif"}}{\eqn{\hat{\theta} + \hat{N} z_k}, the recentered influence function of Firpo, Fortin and Lemieux (2009), the dependent variable of their regressions.}
+}
+
+The attribute is a matrix with one row for each row of the design and one column for each estimate. Rows outside the domain have zeros, except in measures with a relative threshold: the threshold is estimated from the full sample, so \eqn{z_k} is not zero for people outside the domain. For them, \eqn{w_k} in \code{"influence"} is the weight of the full sample, and \code{"rif"} does not add \eqn{\hat{\theta}}. With \code{na.rm = TRUE}, rows of the domain that are dropped have zeros in the first two scales, as they do not count in the variance, and \code{NA} in the last two, so that a regression drops them too.
+
+The weighted mean of the recentered influence function is the estimate. For the Gini coefficient, the difference is of the order of the ratio between a weight and \eqn{\hat{N}}. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
+
+\code{\link{svyisq}} estimates a total, which grows with the population. Its influence function takes \eqn{\hat{N}} as known: \eqn{\hat{N} z_k - \hat{\theta}} in \code{"hampel"}, and \eqn{\hat{N} z_k} in \code{"rif"}.
+
+\code{return.if} also works in replicate-weighted designs, where \code{influence = TRUE} is ignored. The variance of these designs comes from the replicates, not from the linearized variables.
+}
+
 \examples{
 library(survey)
 library(laeken)

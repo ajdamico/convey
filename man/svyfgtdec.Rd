@@ -21,6 +21,9 @@ svyfgtdec(formula, design, ...)
   thresh = FALSE,
   linearized = FALSE,
   influence = FALSE,
+  return.if = c("none", "linearized", "influence", "hampel", "rif"),
+  bandwidth = "N",
+  strict = FALSE,
   ...
 )
 
@@ -36,6 +39,9 @@ svyfgtdec(formula, design, ...)
   thresh = FALSE,
   linearized = FALSE,
   return.replicates = FALSE,
+  return.if = c("none", "linearized", "influence", "hampel", "rif"),
+  bandwidth = "N",
+  strict = FALSE,
   ...
 )
 
@@ -67,6 +73,12 @@ of abs_thresh; if "relq" it is given by percent times the quantile; if "relm" it
 
 \item{influence}{Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.}
 
+\item{return.if}{Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.}
+
+\item{bandwidth}{bandwidth of the estimated densities: \code{"N"} (the default), \code{"n"} or \code{"robust"}, which are the rules of \code{\link{h_fun}}, or a positive number, in the unit of the incomes. The rule \code{"robust"} is meant for incomes with a heavy upper tail. Only the default was matched with published results; the other options are experimental, and give a warning. It changes the standard errors of linearized designs, not the estimates.}
+
+\item{strict}{if \code{FALSE} (the default), people with incomes equal to the poverty threshold are poor. If \code{TRUE}, only the ones with incomes below it are. \code{strict = TRUE} is experimental, and gives a warning: it was not matched with a published result that depends on it.}
+
 \item{return.replicates}{Return the replicate estimates?}
 }
 \value{
@@ -77,8 +89,48 @@ A "\code{statistic}" attribute giving the name of the statistic.
 Estimate the Foster et al. (1984) poverty class and its components
 }
 \details{
-you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+with a relative threshold (\code{type_thresh = "relq"} or \code{"relm"}), which is estimated from the full sample, you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration. With an absolute threshold, any design works.
 }
+\section{Formulas}{
+
+Let \eqn{\hat{P}_g}, \eqn{\hat{P}_0} and \eqn{\hat{P}_1} be the FGT measures with parameters \eqn{g} (the argument \code{g}), 0 and 1, given with their linearized variables in \code{\link{svyfgt}}. The other two components are the income gap ratio, \eqn{\hat{I}}, and the generalized entropy index of the income gaps of the poor, \eqn{\hat{E}_g}:
+\deqn{\hat{I} = \frac{\hat{P}_1}{\hat{P}_0}}
+\deqn{\hat{E}_g = \frac{1}{g^2 - g} \left( \frac{\hat{P}_g}{\hat{P}_0 \hat{I}^g} - 1 \right)}
+so that \eqn{\hat{P}_g = \hat{P}_0 \hat{I}^g [ 1 + ( g^2 - g ) \hat{E}_g ]}. Both are functions of the three measures, so their linearized variables are the sums of the ones of the measures, \eqn{z_k^{(0)}}, \eqn{z_k^{(1)}} and \eqn{z_k^{(g)}}, times the partial derivatives. For the income gap ratio, it is
+\deqn{z_k = \frac{z_k^{(1)} - \hat{I} z_k^{(0)}}{\hat{P}_0}}
+
+People with incomes equal to the threshold are poor in all the components, unless \code{strict = TRUE}.
+}
+
+\section{Comparison with published results}{
+
+The poverty gap ratio (\code{igr}) and the inequality among the poor (\code{gei(poor;epsilon=2)}) were computed from the FGT indices in Table 1 of Aristondo, Lasso De La Vega and Urrutia (2010), with the formulas above. They are equal to the components in that table for the four years, within the rounding.
+
+That table has no standard errors. They were verified in two ways. First, the estimates and the standard errors of the five components are equal to the ones computed from \code{\link{svyfgt}}, with \code{g} equal to 0, 1 and 2, and the delta method on its linearized variables. This was done with absolute lines and with lines relative to the median and to the mean, in the full sample and in a domain. Second, in a simulation with 5,000 samples, the mean of the estimated variances was between 0.1\% below and 3.8\% above the variance of the estimates.
+}
+
+\section{Linearized variables and influence functions}{
+
+Let \eqn{w_k} be the sampling weight of person \eqn{k}, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size of the domain, and \eqn{\hat{\theta}} the estimate. The linearized variable \eqn{z_k} (Deville, 1999) is the derivative of the estimate with respect to the weight of person \eqn{k}. The variance of \eqn{\hat{\theta}} is approximated by the variance of the estimated total \eqn{\sum_k w_k z_k}.
+
+The argument \code{return.if} chooses what is returned, in an attribute with the name of the choice:
+\describe{
+\item{\code{"none"}}{nothing (the default).}
+\item{\code{"linearized"}}{\eqn{z_k}. The same as \code{linearized = TRUE}.}
+\item{\code{"influence"}}{\eqn{w_k z_k}, the part of each row in the estimated total. The same as \code{influence = TRUE}.}
+\item{\code{"hampel"}}{\eqn{\hat{N} z_k}, the influence function of Hampel (1974).}
+\item{\code{"rif"}}{\eqn{\hat{\theta} + \hat{N} z_k}, the recentered influence function of Firpo, Fortin and Lemieux (2009), the dependent variable of their regressions.}
+}
+
+The attribute is a matrix with one row for each row of the design and one column for each estimate. Rows outside the domain have zeros, except in measures with a relative threshold: the threshold is estimated from the full sample, so \eqn{z_k} is not zero for people outside the domain. For them, \eqn{w_k} in \code{"influence"} is the weight of the full sample, and \code{"rif"} does not add \eqn{\hat{\theta}}. With \code{na.rm = TRUE}, rows of the domain that are dropped have zeros in the first two scales, as they do not count in the variance, and \code{NA} in the last two, so that a regression drops them too.
+
+The weighted mean of the recentered influence function is the estimate. For the Gini coefficient, the difference is of the order of the ratio between a weight and \eqn{\hat{N}}. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
+
+\code{\link{svyisq}} estimates a total, which grows with the population. Its influence function takes \eqn{\hat{N}} as known: \eqn{\hat{N} z_k - \hat{\theta}} in \code{"hampel"}, and \eqn{\hat{N} z_k} in \code{"rif"}.
+
+\code{return.if} also works in replicate-weighted designs, where \code{influence = TRUE} is ignored. The variance of these designs comes from the replicates, not from the linearized variables.
+}
+
 \examples{
 library(survey)
 library(laeken)
@@ -146,10 +198,10 @@ dbDisconnect( conn , shutdown = TRUE )
 
 }
 \references{
-Oihana Aristondo, Cassilda Lasso De La vega and Ana Urrutia (2010).
+Oihana Aristondo, Casilda Lasso de la Vega and Ana Urrutia (2010).
 A new multiplicative decomposition for the Foster-Greer-Thorbecke poverty indices.
 \emph{Bulletin of Economic Research}, Vol.62, No.3, pp. 259-267.
-University of Wisconsin. <doi:10.1111/j.1467-8586.2009.00320.x>
+DOI \doi{10.1111/j.1467-8586.2009.00320.x}.
 
 James Foster, Joel Greer and Erik Thorbecke (1984). A class of decomposable poverty measures.
 \emph{Econometrica}, Vol.52, No.3, pp. 761-766.

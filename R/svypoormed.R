@@ -3,17 +3,27 @@
 #' Estimate the median of incomes less than the at-risk-of-poverty threshold (\code{arpt}).
 #'
 #'
-#' @param formula a formula specifying the income variable
+#' @param formula a formula specifying the income variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
 #' @param quantiles income quantile, usually .5 (median)
 #' @param percent fraction of the quantile, usually .60
 #' @param na.rm Should cases with missing values be dropped?
 #' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation has no effect on the estimate.
 #' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
+#' @param return.if Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.
+#' @param bandwidth bandwidth of the estimated densities: \code{"N"} (the default), \code{"n"} or \code{"robust"}, which are the rules of \code{\link{h_fun}}, or a positive number, in the unit of the incomes. The rule \code{"robust"} is meant for incomes with a heavy upper tail. Only the default was matched with published results; the other options are experimental, and give a warning. It changes the standard errors of linearized designs, not the estimates.
+#' @param strict if \code{FALSE} (the default), people with incomes equal to the poverty threshold are poor. If \code{TRUE}, only the ones with incomes below it are. \code{strict = TRUE} is experimental, and gives a warning: it was not matched with a published result that depends on it.
 #' @param return.replicates Return the replicate estimates?
 #' @param ... arguments passed on to `survey::oldsvyquantile`
 #'
-#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+#' @details the poverty threshold is estimated from the full sample, so you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+#'
+#' @section Formulas:
+#' Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, \eqn{D_k} an indicator that is 1 in the domain and 0 outside it, \eqn{t} the poverty threshold, and \eqn{P_k} an indicator that is 1 if the person is poor (\eqn{y_k \leq t} or, with \code{strict = TRUE}, \eqn{y_k < t}) and 0 otherwise. Let \eqn{\hat{P}} be the poverty rate of the domain and \eqn{z_k^{P}} its linearized variable, both given in \code{\link{svyarpr}}, and \eqn{\hat{f} ( x )} the estimated density of the incomes of the domain at \eqn{x} (see \code{\link{h_fun}}). The estimator \eqn{\hat{m}} is the median of the incomes of the poor of the domain. With \eqn{A_k} an indicator that is 1 if \eqn{y_k \leq \hat{m}} and 0 otherwise, its linearized variable is
+#' \deqn{z_k = \frac{1}{\hat{f} ( \hat{m} )} \left( \frac{z_k^{P}}{2} - \frac{D_k ( A_k - \hat{P} / 2 )}{\hat{N}} \right)}
+#'
+#' @inheritSection linearized_variables Linearized variables and influence functions
+#' @inheritSection linearized_variables Several variables
 #'
 #' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
 #'
@@ -89,30 +99,40 @@
 #' @export
 svypoormed <-
   function(formula, design, ...) {
-    check_one_variable(formula)
+    check_variables(formula)
     UseMethod("svypoormed", design)
   }
 
 #' @rdname svypoormed
 #' @export
 svypoormed.survey.design <-
-  function(formula,
-           design,
-           quantiles = 0.5,
-           percent = 0.6,
-           na.rm = FALSE,
-           linearized = FALSE,
-           influence = FALSE,
+  function(formula ,
+           design ,
+           quantiles = 0.5 ,
+           percent = 0.6 ,
+           na.rm = FALSE ,
+           linearized = FALSE ,
+           influence = FALSE ,
+           return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
+           bandwidth = "N" ,
+           strict = FALSE ,
            ...) {
-    # check the design
+    # check the arguments and the design
+    return.if <- match.arg(return.if)
+    check_bandwidth(bandwidth)
     check_design(design , full = TRUE)
+    warn_experimental(strict = strict , bandwidth = bandwidth)
 
-    # collect income data
-    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    # collect income data, with one column for each variable
+    incvar <-
+      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
 
-    # collect weights of the domain and of the full sample
-    w <- as.vector(weights(design , "sampling"))
-    wf <- design$full_weights
+    # name of each estimate
+    labels <- income_names(formula)
+
+    # collect weights of the domain and of the full sample, with one column for each variable
+    w <- matrix(weights(design , "sampling") , nrow(incvar) , length(labels))
+    wf <- matrix(full_sample_weights(design) , nrow(incvar) , length(labels))
 
     # treat missing values: rows with a weight of zero do not count
     if (na.rm) {
@@ -121,30 +141,29 @@ svypoormed.survey.design <-
     }
     incvar[wf == 0] <- 0
 
-    # threshold, from the full sample
-    arpt <-
-      relative_threshold(incvar , wf , "relq" , NULL , percent , quantiles , design)
+    # point estimates and linearized variables
+    estimate <- rep(NA_real_ , length(labels))
+    lin <- matrix(0 , nrow(incvar) , length(labels) , dimnames = list(rownames(design$variables) , labels))
+    for (v in seq_along(labels)) {
+      # threshold, from the full sample
+      arpt <-
+        relative_threshold(incvar[, v] , wf[, v] , "relq" , NULL , percent , quantiles , design , bandwidth)
 
-    # median income of the poor of the domain, and its linearized variable
-    medp <- poormed_linearized(incvar , w , arpt , design , terms.formula(formula)[[2]] , ...)
-
-    # point estimate
-    estimate <- medp$value
-
-    # name of the estimate
-    labels <- income_name(formula)
-
-    # linearized variable
-    lin <- as.matrix(medp$lin)
-    lin[wf == 0 , ] <- 0
-    dimnames(lin) <- list(rownames(design$variables) , labels)
+      # median income of the poor of the domain, and its linearized variable
+      medp <-
+        poormed_linearized(incvar[, v] , w[, v] , arpt , design , labels[v] , strict , bandwidth , ...)
+      estimate[v] <- medp$value
+      lin[, v] <- medp$lin
+    }
+    lin[wf == 0] <- 0
 
     # compute variance. it is missing if the estimate cannot be computed
-    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
-    if (all(is.finite(lin * wf)) && !is.na(estimate))
-      variance[] <-
+    valid <- colSums(!is.finite(lin * wf)) == 0 & !is.na(estimate)
+    variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
+    if (any(valid))
+      variance[valid , valid] <-
         survey::svyrecvar(
-          lin * wf ,
+          (lin * wf)[, valid , drop = FALSE] ,
           design$cluster ,
           design$strata ,
           design$fpc ,
@@ -153,7 +172,7 @@ svypoormed.survey.design <-
     variance[is.nan(variance)] <- NA
 
     # build result object
-    rval <- as.vector(estimate)
+    rval <- estimate
     names(rval) <- labels
     attr(rval , "var") <- variance
     attr(rval , "statistic") <- "poormed"
@@ -161,7 +180,9 @@ svypoormed.survey.design <-
     attr(rval , "lin") <- drop(lin)
     if (linearized) attr(rval , "linearized") <- lin
     if (influence) attr(rval , "influence") <- lin * wf
-    if (linearized || influence) attr(rval , "index") <- as.numeric(seq_along(w))
+    if (return.if != "none")
+      attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design , wf)
+    if (linearized || influence || return.if != "none") attr(rval , "index") <- as.numeric(seq_len(nrow(lin)))
 
     rval
   }
@@ -169,22 +190,33 @@ svypoormed.survey.design <-
 #' @rdname svypoormed
 #' @export
 svypoormed.svyrep.design <-
-  function(formula,
-           design,
-           quantiles = 0.5,
-           percent = 0.6,
-           na.rm = FALSE,
-           return.replicates = FALSE,
+  function(formula ,
+           design ,
+           quantiles = 0.5 ,
+           percent = 0.6 ,
+           na.rm = FALSE ,
+           linearized = FALSE ,
+           return.replicates = FALSE ,
+           return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
+           bandwidth = "N" ,
+           strict = FALSE ,
            ...) {
-    # check the design
+    # check the arguments and the design
+    return.if <- match.arg(return.if)
+    check_bandwidth(bandwidth)
     check_design(design , full = TRUE)
+    warn_experimental(strict = strict , bandwidth = bandwidth)
 
-    # collect income data
-    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    # collect income data, with one column for each variable
+    incvar <-
+      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
 
-    # collect weights of the domain and of the full sample
-    w <- as.vector(weights(design , "sampling"))
-    wf <- design$full_weights[design$full_index]
+    # name of each estimate
+    labels <- income_names(formula)
+
+    # collect weights of the domain and of the full sample, with one column for each variable
+    w <- matrix(weights(design , "sampling") , nrow(incvar) , length(labels))
+    wf <- matrix(full_sample_weights(design) , nrow(incvar) , length(labels))
 
     # treat missing values: rows with a weight of zero do not count
     if (na.rm) {
@@ -193,43 +225,67 @@ svypoormed.svyrep.design <-
     }
     incvar[wf == 0] <- 0
 
-    # rows used by the replicates, which estimate the threshold in the full sample
-    rows <- which(wf != 0)
+    # point estimates and replicates
+    estimate <- rep(NA_real_ , length(labels))
+    qq <- list()
+    for (v in seq_along(labels)) {
+      # rows used by the replicates, which estimate the threshold in the full sample
+      rows <- which(wf[, v] != 0)
+      y <- incvar[rows , v]
 
-    # compute point estimate and replicates
-    ComputePoormed <-
-      poormed_function(incvar[rows] , w[rows] != 0 , quantiles , percent)
-    estimate <- ComputePoormed(wf[rows])[2]
-    if (is.na(estimate) && !is.na(ComputePoormed(wf[rows])[1]))
-      warn_no_poor(terms.formula(formula)[[2]])
-    qq <-
-      replicate_estimates(design , wf , rows , function(wi) ComputePoormed(wi)[2])
-
-    # name of the estimate
-    labels <- income_name(formula)
+      # threshold and median income of the poor of the domain
+      ComputePoormed <-
+        poormed_function(y , w[rows , v] != 0 , quantiles , percent , strict)
+      est <- ComputePoormed(wf[rows , v])
+      if (is.na(est[2]) && !is.na(est[1])) warn_no_poor(labels[v])
+      estimate[v] <- est[2]
+      qq[[v]] <-
+        replicate_estimates(design , wf[, v] , rows , function(wi) ComputePoormed(wi)[2])
+    }
+    qq <- do.call(cbind , qq)
 
     # compute variance. it is missing if a replicate cannot be computed
-    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
-    if (!anyNA(qq))
-      variance[] <-
+    valid <- colSums(is.na(qq)) == 0
+    variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
+    if (any(valid))
+      variance[valid , valid] <-
         survey::svrVar(
-          qq ,
+          qq[, valid , drop = FALSE] ,
           design$scale ,
           design$rscales ,
           mse = design$mse ,
-          coef = as.vector(estimate)
+          coef = estimate[valid]
         )
 
+    # linearized variables
+    if (linearized || return.if != "none") {
+      lin <- matrix(0 , nrow(incvar) , length(labels) , dimnames = list(rownames(design$variables) , labels))
+      for (v in seq_along(labels)) {
+        arpt <-
+          relative_threshold(incvar[, v] , wf[, v] , "relq" , NULL , percent , quantiles , design , bandwidth)
+        if (!is.na(estimate[v]))
+          lin[, v] <-
+            poormed_linearized(incvar[, v] , w[, v] , arpt , design , labels[v] , strict , bandwidth)$lin
+        else
+          lin[, v] <- NA
+      }
+      lin[wf == 0] <- 0
+    }
+
     # build result object
-    rval <- as.vector(estimate)
+    rval <- estimate
     names(rval) <- labels
     attr(rval , "var") <- variance
     attr(rval , "statistic") <- "poormed"
     class(rval) <- c("cvystat" , "svrepstat")
+    if (linearized) attr(rval , "linearized") <- lin
+    if (return.if != "none")
+      attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design , wf)
+    if (linearized || return.if != "none") attr(rval , "index") <- as.numeric(design$full_index)
 
     # keep replicates
     if (return.replicates) {
-      if (is.matrix(qq)) colnames(qq) <- labels
+      if (length(labels) == 1) qq <- as.vector(qq) else colnames(qq) <- labels
       attr(qq , "scale") <- design$scale
       attr(qq , "rscales") <- design$rscales
       attr(qq , "mse") <- design$mse
@@ -257,14 +313,14 @@ warn_no_poor <- function(varname)
   )
 
 # median income of the poor of a domain and its linearized variable
-poormed_linearized <- function(y , w , arpt , design , varname , ...) {
+poormed_linearized <- function(y , w , arpt , design , varname , strict = FALSE , bandwidth = "N" , ...) {
   missing.result <- list(value = NA_real_ , lin = rep(NA_real_ , length(y)))
 
   # if arpt is NA
   if (is.na(arpt$value)) return(missing.result)
 
   # if there are no poor people or all of them have zero incomes, return a missing value
-  poor <- w != 0 & y <= arpt$value
+  poor <- w != 0 & is_poor(y , arpt$value , strict)
   if (!any(poor) || all(y[poor] == 0)) {
     warn_no_poor(varname)
     return(missing.result)
@@ -273,24 +329,24 @@ poormed_linearized <- function(y , w , arpt , design , varname , ...) {
   value <- domain_quantile(y , ifelse(poor , w , 0) , design , 0.5 , ...)
 
   # linearize cdf of medp
-  arpr <- arpr_linearized(y , w , arpt)
+  arpr <- arpr_linearized(y , w , arpt , strict , bandwidth)
   ifmedp <- (w != 0) * ((y <= value) - 0.5 * arpr$value) / sum(w)
 
   # linearize median of poor
   list(value = value ,
-       lin = (0.5 * arpr$lin - ifmedp) / kernel_density(y , w , value))
+       lin = (0.5 * arpr$lin - ifmedp) / kernel_density(y , w , value , bandwidth))
 }
 
 # function that computes the threshold and the median income of the poor of the
 # domain d, for each set of weights of the full sample
-poormed_function <- function(y , d , quantiles , percent) {
+poormed_function <- function(y , d , quantiles , percent , strict = FALSE) {
   qfun <- quantile_function(y)
   y.domain <- y[d]
   qfun.domain <- quantile_function(y.domain)
   function(wf) {
     thresh <- percent * qfun(wf , quantiles)
     if (is.na(thresh)) return(c(NA_real_ , NA_real_))
-    poor <- !is.na(y.domain) & y.domain <= thresh
+    poor <- !is.na(y.domain) & is_poor(y.domain , thresh , strict)
     c(thresh , qfun.domain(wf[d] * poor , 0.5))
   }
 }

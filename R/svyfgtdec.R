@@ -15,10 +15,29 @@
 #' @param return.replicates Return the replicate estimates?
 #' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation has no effect on the estimate.
 #' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
+#' @param return.if Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.
+#' @param bandwidth bandwidth of the estimated densities: \code{"N"} (the default), \code{"n"} or \code{"robust"}, which are the rules of \code{\link{h_fun}}, or a positive number, in the unit of the incomes. The rule \code{"robust"} is meant for incomes with a heavy upper tail. Only the default was matched with published results; the other options are experimental, and give a warning. It changes the standard errors of linearized designs, not the estimates.
+#' @param strict if \code{FALSE} (the default), people with incomes equal to the poverty threshold are poor. If \code{TRUE}, only the ones with incomes below it are. \code{strict = TRUE} is experimental, and gives a warning: it was not matched with a published result that depends on it.
 #' @param ... additional arguments. Currently not used.
 #'
 #'
-#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+#' @details with a relative threshold (\code{type_thresh = "relq"} or \code{"relm"}), which is estimated from the full sample, you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration. With an absolute threshold, any design works.
+#'
+#' @section Formulas:
+#' Let \eqn{\hat{P}_g}, \eqn{\hat{P}_0} and \eqn{\hat{P}_1} be the FGT measures with parameters \eqn{g} (the argument \code{g}), 0 and 1, given with their linearized variables in \code{\link{svyfgt}}. The other two components are the income gap ratio, \eqn{\hat{I}}, and the generalized entropy index of the income gaps of the poor, \eqn{\hat{E}_g}:
+#' \deqn{\hat{I} = \frac{\hat{P}_1}{\hat{P}_0}}
+#' \deqn{\hat{E}_g = \frac{1}{g^2 - g} \left( \frac{\hat{P}_g}{\hat{P}_0 \hat{I}^g} - 1 \right)}
+#' so that \eqn{\hat{P}_g = \hat{P}_0 \hat{I}^g [ 1 + ( g^2 - g ) \hat{E}_g ]}. Both are functions of the three measures, so their linearized variables are the sums of the ones of the measures, \eqn{z_k^{(0)}}, \eqn{z_k^{(1)}} and \eqn{z_k^{(g)}}, times the partial derivatives. For the income gap ratio, it is
+#' \deqn{z_k = \frac{z_k^{(1)} - \hat{I} z_k^{(0)}}{\hat{P}_0}}
+#'
+#' People with incomes equal to the threshold are poor in all the components, unless \code{strict = TRUE}.
+#'
+#' @inheritSection linearized_variables Linearized variables and influence functions
+#'
+#' @section Comparison with published results:
+#' The poverty gap ratio (\code{igr}) and the inequality among the poor (\code{gei(poor;epsilon=2)}) were computed from the FGT indices in Table 1 of Aristondo, Lasso De La Vega and Urrutia (2010), with the formulas above. They are equal to the components in that table for the four years, within the rounding.
+#'
+#' That table has no standard errors. They were verified in two ways. First, the estimates and the standard errors of the five components are equal to the ones computed from \code{\link{svyfgt}}, with \code{g} equal to 0, 1 and 2, and the delta method on its linearized variables. This was done with absolute lines and with lines relative to the median and to the mean, in the full sample and in a domain. Second, in a simulation with 5,000 samples, the mean of the estimated variances was between 0.1\% below and 3.8\% above the variance of the estimates.
 #'
 #' @return Object of class "\code{cvydstat}", with estimates for the FGT(g), FGT(0), FGT(1), income gap ratio and GEI(income gaps; epsilon = g) with a "\code{var}" attribute giving the variance-covariance matrix.
 #' A "\code{statistic}" attribute giving the name of the statistic.
@@ -27,10 +46,10 @@
 #'
 #' @seealso \code{\link{svyfgt},\link{svyfgt},\link{svyfgt}}
 #'
-#' @references Oihana Aristondo, Cassilda Lasso De La vega and Ana Urrutia (2010).
+#' @references Oihana Aristondo, Casilda Lasso de la Vega and Ana Urrutia (2010).
 #' A new multiplicative decomposition for the Foster-Greer-Thorbecke poverty indices.
 #' \emph{Bulletin of Economic Research}, Vol.62, No.3, pp. 259-267.
-#' University of Wisconsin. <doi:10.1111/j.1467-8586.2009.00320.x>
+#' DOI \doi{10.1111/j.1467-8586.2009.00320.x}.
 #'
 #' James Foster, Joel Greer and Erik Thorbecke (1984). A class of decomposable poverty measures.
 #' \emph{Econometrica}, Vol.52, No.3, pp. 761-766.
@@ -149,9 +168,15 @@ svyfgtdec.survey.design <-
            thresh = FALSE,
            linearized = FALSE ,
            influence = FALSE ,
+           return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
+           bandwidth = "N" ,
+           strict = FALSE ,
            ...) {
-    # check the design
+    # check the arguments and the design
+    return.if <- match.arg(return.if)
+    check_bandwidth(bandwidth)
     check_design(design , full = type_thresh != "abs")
+    warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
@@ -161,7 +186,7 @@ svyfgtdec.survey.design <-
 
     # collect weights of the domain and of the full sample
     w <- as.vector(weights(design , "sampling"))
-    wf <- design$full_weights
+    wf <- full_sample_weights(design)
 
     # treat missing values: rows with a weight of zero do not count
     if (na.rm) {
@@ -174,10 +199,10 @@ svyfgtdec.survey.design <-
 
     # threshold, from the full sample
     th <-
-      relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design)
+      relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design , bandwidth)
 
     # components in the domain, and their linearized variables
-    dec <- fgtdec_linearized(incvar , w , g , th)
+    dec <- fgtdec_linearized(incvar , w , g , th , strict , bandwidth)
 
     # point estimates
     estimate <- dec$value
@@ -213,7 +238,12 @@ svyfgtdec.survey.design <-
     class(rval) <- c("cvystat" , "svystat" , "svrepstat")
     if (linearized) attr(rval , "linearized") <- lin
     if (influence) attr(rval , "influence") <- lin * wf
-    if (linearized || influence) attr(rval , "index") <- as.numeric(seq_along(w))
+    if (return.if != "none")
+      attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design , wf)
+    if (linearized || influence || return.if != "none")
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(seq_along(w))
 
     rval
   }
@@ -232,9 +262,15 @@ svyfgtdec.svyrep.design <-
            thresh = FALSE,
            linearized = FALSE ,
            return.replicates = FALSE ,
+           return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
+           bandwidth = "N" ,
+           strict = FALSE ,
            ...) {
-    # check the design
+    # check the arguments and the design
+    return.if <- match.arg(return.if)
+    check_bandwidth(bandwidth)
     check_design(design , full = type_thresh != "abs")
+    warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
@@ -244,7 +280,7 @@ svyfgtdec.svyrep.design <-
 
     # collect weights of the domain and of the full sample
     w <- as.vector(weights(design , "sampling"))
-    wf <- design$full_weights[design$full_index]
+    wf <- full_sample_weights(design)
 
     # treat missing values: rows with a weight of zero do not count
     if (na.rm) {
@@ -257,10 +293,10 @@ svyfgtdec.svyrep.design <-
 
     # components in the domain, with the threshold of the full sample
     ComputeFgtdec <- function(y , w , thresh) {
-      fgt0 <- CalcFGT(y , w , 0 , thresh)
-      fgt1 <- CalcFGT(y , w , 1 , thresh)
-      fgtg <- CalcFGT(y , w , g , thresh)
-      c(fgtg , fgt0 , fgt1 , fgt1 / fgt0 , CalcGEI_gaps(y , w , g , thresh))
+      fgt0 <- CalcFGT(y , w , 0 , thresh , strict)
+      fgt1 <- CalcFGT(y , w , 1 , thresh , strict)
+      fgtg <- CalcFGT(y , w , g , thresh , strict)
+      c(fgtg , fgt0 , fgt1 , fgt1 / fgt0 , CalcGEI_gaps(y , w , g , thresh , strict))
     }
     rep.dec <-
       replicate_threshold_measure(
@@ -287,10 +323,11 @@ svyfgtdec.svyrep.design <-
         )
 
     # linearized variables, one column per estimate
-    if (linearized) {
+    if (linearized || return.if != "none") {
       lin <- as.matrix(fgtdec_linearized(
         incvar , w , g ,
-        relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design)
+        relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design , bandwidth) ,
+        strict , bandwidth
       )$lin)
       lin[wf == 0 , ] <- 0
       dimnames(lin) <- list(rownames(design$variables) , labels)
@@ -304,7 +341,12 @@ svyfgtdec.svyrep.design <-
     if (thresh) attr(rval , "thresh") <- rep.dec$thresh
     class(rval) <- c("cvystat" , "svrepstat" , "svystat")
     if (linearized) attr(rval , "linearized") <- lin
-    if (linearized) attr(rval , "index") <- as.numeric(design$full_index)
+    if (return.if != "none")
+      attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design , wf)
+    if (linearized || return.if != "none")
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(design$full_index)
 
     # keep replicates
     if (return.replicates) {
@@ -334,10 +376,11 @@ fgtdec_labels <- function(g)
     "igr" ,
     paste0("gei(poor;epsilon=", g, ")"))
 
-# generalized entropy index of the poverty gaps of the poor, for epsilon >= 2
-CalcGEI_gaps <- function(y , w , epsilon , thresh) {
+# generalized entropy index of the poverty gaps of the poor, for epsilon >= 2. the poor
+# are the same as in the other components, or the components would not add up.
+CalcGEI_gaps <- function(y , w , epsilon , thresh , strict = FALSE) {
   if (anyNA(y) || anyNA(thresh)) return(NA_real_)
-  poor <- which(y < thresh)
+  poor <- which(is_poor(y , thresh , strict))
   gap <- 1 - y[poor] / rows_of(thresh , poor)
   w <- w[poor]
   (sum(w) ^ (epsilon - 1) * sum(w * gap) ^ (-epsilon) *
@@ -345,14 +388,14 @@ CalcGEI_gaps <- function(y , w , epsilon , thresh) {
 }
 
 # components of the decomposition and their linearized variables
-fgtdec_linearized <- function(y , w , g , threshold) {
+fgtdec_linearized <- function(y , w , g , threshold , strict = FALSE , bandwidth = "N") {
   # poverty measures
   fgt0 <-
-    list(value = CalcFGT(y , w , 0 , threshold$value) , lin = CalcFGT_IF(y , w , 0 , threshold))
+    list(value = CalcFGT(y , w , 0 , threshold$value , strict) , lin = CalcFGT_IF(y , w , 0 , threshold , strict , bandwidth))
   fgt1 <-
-    list(value = CalcFGT(y , w , 1 , threshold$value) , lin = CalcFGT_IF(y , w , 1 , threshold))
+    list(value = CalcFGT(y , w , 1 , threshold$value , strict) , lin = CalcFGT_IF(y , w , 1 , threshold , strict , bandwidth))
   fgtg <-
-    list(value = CalcFGT(y , w , g , threshold$value) , lin = CalcFGT_IF(y , w , g , threshold))
+    list(value = CalcFGT(y , w , g , threshold$value , strict) , lin = CalcFGT_IF(y , w , g , threshold , strict , bandwidth))
 
   # income gap ratio
   igr <-

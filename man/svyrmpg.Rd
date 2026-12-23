@@ -19,6 +19,9 @@ svyrmpg(formula, design, ...)
   poor_median = FALSE,
   linearized = FALSE,
   influence = FALSE,
+  return.if = c("none", "linearized", "influence", "hampel", "rif"),
+  bandwidth = "N",
+  strict = FALSE,
   ...
 )
 
@@ -30,14 +33,18 @@ svyrmpg(formula, design, ...)
   na.rm = FALSE,
   thresh = FALSE,
   poor_median = FALSE,
+  linearized = FALSE,
   return.replicates = FALSE,
+  return.if = c("none", "linearized", "influence", "hampel", "rif"),
+  bandwidth = "N",
+  strict = FALSE,
   ...
 )
 
 \method{svyrmpg}{DBIsvydesign}(formula, design, ...)
 }
 \arguments{
-\item{formula}{a formula specifying the income variable}
+\item{formula}{a formula specifying the income variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})}
 
 \item{design}{a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.}
 
@@ -57,6 +64,12 @@ svyrmpg(formula, design, ...)
 
 \item{influence}{Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.}
 
+\item{return.if}{Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.}
+
+\item{bandwidth}{bandwidth of the estimated densities: \code{"N"} (the default), \code{"n"} or \code{"robust"}, which are the rules of \code{\link{h_fun}}, or a positive number, in the unit of the incomes. The rule \code{"robust"} is meant for incomes with a heavy upper tail. Only the default was matched with published results; the other options are experimental, and give a warning. It changes the standard errors of linearized designs, not the estimates.}
+
+\item{strict}{if \code{FALSE} (the default), people with incomes equal to the poverty threshold are poor. If \code{TRUE}, only the ones with incomes below it are. \code{strict = TRUE} is experimental, and gives a warning: it was not matched with a published result that depends on it.}
+
 \item{return.replicates}{Return the replicate estimates?}
 }
 \value{
@@ -66,8 +79,45 @@ Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribut
 Estimate the difference between the at-risk-of-poverty threshold (\code{arpt}) and the median of incomes less than the \code{arpt} relative to the \code{arpt}.
 }
 \details{
-you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+the poverty threshold is estimated from the full sample, so you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 }
+\section{Formulas}{
+
+Let \eqn{\hat{t}} be the poverty threshold, estimated from the full sample, and \eqn{z_k^{t}} its linearized variable, both given in \code{\link{svyarpt}}. Let \eqn{\hat{m}} be the median income of the poor of the domain and \eqn{z_k^{m}} its linearized variable, both given in \code{\link{svypoormed}}. The estimator is
+\deqn{\hat{\Gamma} = \frac{\hat{t} - \hat{m}}{\hat{t}}}
+and its linearized variable is
+\deqn{z_k = \frac{\hat{m}}{\hat{t}^2} z_k^{t} - \frac{1}{\hat{t}} z_k^{m}}
+
+People with incomes equal to the threshold are poor, unless \code{strict = TRUE}.
+}
+
+\section{Linearized variables and influence functions}{
+
+Let \eqn{w_k} be the sampling weight of person \eqn{k}, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size of the domain, and \eqn{\hat{\theta}} the estimate. The linearized variable \eqn{z_k} (Deville, 1999) is the derivative of the estimate with respect to the weight of person \eqn{k}. The variance of \eqn{\hat{\theta}} is approximated by the variance of the estimated total \eqn{\sum_k w_k z_k}.
+
+The argument \code{return.if} chooses what is returned, in an attribute with the name of the choice:
+\describe{
+\item{\code{"none"}}{nothing (the default).}
+\item{\code{"linearized"}}{\eqn{z_k}. The same as \code{linearized = TRUE}.}
+\item{\code{"influence"}}{\eqn{w_k z_k}, the part of each row in the estimated total. The same as \code{influence = TRUE}.}
+\item{\code{"hampel"}}{\eqn{\hat{N} z_k}, the influence function of Hampel (1974).}
+\item{\code{"rif"}}{\eqn{\hat{\theta} + \hat{N} z_k}, the recentered influence function of Firpo, Fortin and Lemieux (2009), the dependent variable of their regressions.}
+}
+
+The attribute is a matrix with one row for each row of the design and one column for each estimate. Rows outside the domain have zeros, except in measures with a relative threshold: the threshold is estimated from the full sample, so \eqn{z_k} is not zero for people outside the domain. For them, \eqn{w_k} in \code{"influence"} is the weight of the full sample, and \code{"rif"} does not add \eqn{\hat{\theta}}. With \code{na.rm = TRUE}, rows of the domain that are dropped have zeros in the first two scales, as they do not count in the variance, and \code{NA} in the last two, so that a regression drops them too.
+
+The weighted mean of the recentered influence function is the estimate. For the Gini coefficient, the difference is of the order of the ratio between a weight and \eqn{\hat{N}}. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
+
+\code{\link{svyisq}} estimates a total, which grows with the population. Its influence function takes \eqn{\hat{N}} as known: \eqn{\hat{N} z_k - \hat{\theta}} in \code{"hampel"}, and \eqn{\hat{N} z_k} in \code{"rif"}.
+
+\code{return.if} also works in replicate-weighted designs, where \code{influence = TRUE} is ignored. The variance of these designs comes from the replicates, not from the linearized variables.
+}
+
+\section{Several variables}{
+
+\code{formula} accepts several variables, such as \code{~ y1 + y2}. The result has one estimate for each variable, and the covariances between them, which \code{\link[survey]{svycontrast}} uses to compute the standard error of a difference. Each estimate and each standard error is the one of the call with that variable alone. With \code{na.rm = TRUE}, each variable drops only its own missing values. The design effects are the ones of each estimate: the elements outside the diagonal of the attribute \code{deff} are missing. The decompositions (\code{\link{svyfgtdec}}, \code{\link{svygeidec}}, \code{\link{svyjdivdec}} and \code{\link{svywattsdec}}) and \code{\link{svylorenz}} accept only one variable.
+}
+
 \examples{
 
 library(survey)

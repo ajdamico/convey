@@ -14,13 +14,31 @@
 #' @param return.replicates Return the replicate estimates?
 #' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation has no effect on the estimate.
 #' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
+#' @param return.if Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.
+#' @param bandwidth bandwidth of the estimated densities: \code{"N"} (the default), \code{"n"} or \code{"robust"}, which are the rules of \code{\link{h_fun}}, or a positive number, in the unit of the incomes. The rule \code{"robust"} is meant for incomes with a heavy upper tail. Only the default was matched with published results; the other options are experimental, and give a warning. It changes the standard errors of linearized designs, not the estimates.
+#' @param strict if \code{FALSE} (the default), people with incomes equal to the poverty threshold are poor. If \code{TRUE}, only the ones with incomes below it are. \code{strict = TRUE} is experimental, and gives a warning: it was not matched with a published result that depends on it.
 #' @param ... additional arguments. Currently not used.
 #'
 #'
-#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+#' @details with a relative threshold (\code{type_thresh = "relq"} or \code{"relm"}), which is estimated from the full sample, you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration. With an absolute threshold, any design works.
 #'
 #' For the \code{svywatts} and \code{svywattsdec} functions, zeroes and negative numbers in the analysis domain cause an error because of the logarithm function in the definition of this poverty measure.  However, zeroes and negative values in the full survey design that are outside of the domain of analysis are valid to calculate the poverty threshold because zeroes and negatives are not a problem for computing quantiles (used when \code{type_thresh = "relq"}) or means (used when \code{type_thresh = "relm"}) . Missing values are treated differently.  \code{NA} values anywhere in the full survey design (not only the subset, or the domain of analysis) will cause these quantiles and means to return \code{NA} results.  To ignore \code{NA} values throughout, set \code{na.rm = TRUE}.
 #' 
+#' @section Formulas:
+#' Let \eqn{\hat{W}} be the Watts index, given with its linearized variable in \code{\link{svywatts}}, and \eqn{\hat{P}_0} and \eqn{\hat{P}_1} the FGT measures with parameters 0 and 1, given with theirs in \code{\link{svyfgt}}. The other two components are the Watts poverty gap ratio, \eqn{\hat{Q}}, and the Theil-L index of the incomes of the poor, \eqn{\hat{L}}:
+#' \deqn{\hat{Q} = \log \left( \frac{\hat{P}_0}{\hat{P}_0 - \hat{P}_1} \right)}
+#' \deqn{\hat{L} = \frac{\hat{W}}{\hat{P}_0} - \hat{Q}}
+#' so that \eqn{\hat{W} = \hat{P}_0 ( \hat{Q} + \hat{L} )}. Both are functions of the three measures, so their linearized variables are the sums of the ones of the measures times the partial derivatives.
+#'
+#' People with incomes equal to the threshold are poor in all the components, unless \code{strict = TRUE}.
+#'
+#' @inheritSection linearized_variables Linearized variables and influence functions
+#'
+#' @section Comparison with published results:
+#' The components follow the formula of Blackburn (1989). No published values of these components were found, with or without standard errors.
+#'
+#' The function was verified through measures that were compared with published results. The estimates and the standard errors of the four components are equal to the ones computed from \code{\link{svywatts}} and from \code{\link{svyfgt}}, with \code{g} equal to 0 and 1, and the delta method on their linearized variables. This was done with absolute lines and with lines relative to the median and to the mean, in the full sample and in a domain.
+#'
 #' @return Object of class "\code{cvydstat}", with estimates for the Watts index, FGT(0), Watts Poverty Gap Ratio, and Theil(poor incomes) with a "\code{var}" attribute giving the variance-covariance matrix.
 #' A "\code{statistic}" attribute giving the name of the statistic.
 #'
@@ -144,9 +162,15 @@ svywattsdec.survey.design <-
            thresh = FALSE ,
            linearized = FALSE ,
            influence = FALSE ,
+           return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
+           bandwidth = "N" ,
+           strict = FALSE ,
            ...) {
-    # check the design
+    # check the arguments and the design
+    return.if <- match.arg(return.if)
+    check_bandwidth(bandwidth)
     check_design(design , full = type_thresh != "abs")
+    warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
@@ -156,7 +180,7 @@ svywattsdec.survey.design <-
 
     # collect weights of the domain and of the full sample
     w <- as.vector(weights(design , "sampling"))
-    wf <- design$full_weights
+    wf <- full_sample_weights(design)
 
     # treat missing values: rows with a weight of zero do not count
     if (na.rm) {
@@ -172,10 +196,10 @@ svywattsdec.survey.design <-
 
     # threshold, from the full sample
     th <-
-      relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design)
+      relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design , bandwidth)
 
     # components in the domain, and their linearized variables
-    dec <- wattsdec_linearized(incvar , w , th)
+    dec <- wattsdec_linearized(incvar , w , th , strict , bandwidth)
 
     # point estimates
     estimate <- dec$value
@@ -211,7 +235,12 @@ svywattsdec.survey.design <-
     class(rval) <- c("cvystat" , "svystat")
     if (linearized) attr(rval , "linearized") <- lin
     if (influence) attr(rval , "influence") <- lin * wf
-    if (linearized || influence) attr(rval , "index") <- as.numeric(seq_along(w))
+    if (return.if != "none")
+      attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design , wf)
+    if (linearized || influence || return.if != "none")
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(seq_along(w))
 
     rval
   }
@@ -229,9 +258,15 @@ svywattsdec.svyrep.design <-
            thresh = FALSE,
            linearized = FALSE ,
            return.replicates = FALSE ,
+           return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
+           bandwidth = "N" ,
+           strict = FALSE ,
            ...) {
-    # check the design
+    # check the arguments and the design
+    return.if <- match.arg(return.if)
+    check_bandwidth(bandwidth)
     check_design(design , full = type_thresh != "abs")
+    warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
@@ -241,7 +276,7 @@ svywattsdec.svyrep.design <-
 
     # collect weights of the domain and of the full sample
     w <- as.vector(weights(design , "sampling"))
-    wf <- design$full_weights[design$full_index]
+    wf <- full_sample_weights(design)
 
     # treat missing values: rows with a weight of zero do not count
     if (na.rm) {
@@ -257,11 +292,11 @@ svywattsdec.svyrep.design <-
 
     # measures in the domain, with the threshold of the full sample
     ComputeWattsdec <- function(y , w , thresh) {
-      watts <- CalcWatts(y , w , thresh)
-      fgt0 <- CalcFGT(y , w , 0 , thresh)
-      fgt1 <- CalcFGT(y , w , 1 , thresh)
+      watts <- CalcWatts(y , w , thresh , strict)
+      fgt0 <- CalcFGT(y , w , 0 , thresh , strict)
+      fgt1 <- CalcFGT(y , w , 1 , thresh , strict)
       w_pgr <- log(fgt0 / (fgt0 - fgt1))
-      poor <- which(y <= thresh)
+      poor <- which(is_poor(y , thresh , strict))
       L_poor <- if (is.na(watts)) NA_real_ else CalcGEI(y[poor] , w[poor] , epsilon = 0)
       est <- c(watts , fgt0 , w_pgr , L_poor)
       est[is.nan(est)] <- NA
@@ -292,10 +327,11 @@ svywattsdec.svyrep.design <-
         )
 
     # linearized variables, one column per estimate
-    if (linearized) {
+    if (linearized || return.if != "none") {
       lin <- as.matrix(wattsdec_linearized(
         incvar , w ,
-        relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design)
+        relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design , bandwidth) ,
+        strict , bandwidth
       )$lin)
       lin[wf == 0 , ] <- 0
       dimnames(lin) <- list(rownames(design$variables) , labels)
@@ -309,7 +345,12 @@ svywattsdec.svyrep.design <-
     if (thresh) attr(rval , "thresh") <- rep.dec$thresh
     class(rval) <- c("cvystat" , "svrepstat" , "svystat")
     if (linearized) attr(rval , "linearized") <- lin
-    if (linearized) attr(rval , "index") <- as.numeric(design$full_index)
+    if (return.if != "none")
+      attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design , wf)
+    if (linearized || return.if != "none")
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(design$full_index)
 
     # keep replicates
     if (return.replicates) {
@@ -333,14 +374,14 @@ svywattsdec.DBIsvydesign <-
   }
 
 # components of the decomposition and their linearized variables
-wattsdec_linearized <- function(y , w , threshold) {
+wattsdec_linearized <- function(y , w , threshold , strict = FALSE , bandwidth = "N") {
   # poverty measures
   watts <-
-    list(value = CalcWatts(y , w , threshold$value) , lin = CalcWatts_IF(y , w , threshold))
+    list(value = CalcWatts(y , w , threshold$value , strict) , lin = CalcWatts_IF(y , w , threshold , strict , bandwidth))
   fgt0 <-
-    list(value = CalcFGT(y , w , 0 , threshold$value) , lin = CalcFGT_IF(y , w , 0 , threshold))
+    list(value = CalcFGT(y , w , 0 , threshold$value , strict) , lin = CalcFGT_IF(y , w , 0 , threshold , strict , bandwidth))
   fgt1 <-
-    list(value = CalcFGT(y , w , 1 , threshold$value) , lin = CalcFGT_IF(y , w , 1 , threshold))
+    list(value = CalcFGT(y , w , 1 , threshold$value , strict) , lin = CalcFGT_IF(y , w , 1 , threshold , strict , bandwidth))
 
   # Watts Poverty Gap Ratio
   W_pgr <-
