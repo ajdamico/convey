@@ -35,7 +35,7 @@ svyarpr(~eqincome, rep)
 
 The choice often depends on what the statistical office publishes. If the file has the strata and the clusters, both ways are possible. If it has only replicate weights, use them: they include the sampling design and, in general, the calibration.
 
-Quantiles and relative thresholds need the density of the incomes at a point in linearized designs, and so a bandwidth. The argument `bandwidth` shows how much the standard error depends on it. The three rules are in the help page of `h_fun()`. The rule `"robust"` is meant for incomes with a heavy upper tail, such as wealth, where the other two can give standard errors that are much too large. In `svyarpr()`, only the default was matched with published results, so the other rules give a warning. The standard errors of replicate-weighted designs do not depend on a bandwidth.
+Quantiles and relative thresholds need the density of the incomes at a point in linearized designs, and so a bandwidth. The argument `bandwidth` shows how much the standard error depends on it. The three rules are in the help page of `h_fun()`. The rule `"robust"` is meant for incomes with a heavy upper tail, such as wealth, where the other two can give standard errors that are much too large. The default is `"N"`, except in `svyrich()`, where it is `"robust"`. In `svyarpr()`, only `"N"` was matched with published results, so the other rules give a warning. The standard errors of replicate-weighted designs do not depend on a bandwidth.
 
 ```{r bandwidth}
 sapply(c("N", "n", "robust"), function(b) SE(svyarpr(~eqincome, lin, bandwidth = b)))

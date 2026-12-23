@@ -42,12 +42,12 @@ It is still a good practice to run \code{convey_prep} in every design, right aft
 
 \section{Bandwidth}{
 
-Quantiles and relative thresholds need an estimate of the density of the incomes at a point, which depends on a bandwidth. See \code{\link{h_fun}} for the formula of the density and of the three rules, and for when to use the robust one.
+Quantiles and relative thresholds need an estimate of the density of the incomes at a point, which depends on a bandwidth. See \code{\link{h_fun}} for the formula of the density and of the three rules, and for when to use the robust one. The default is \code{"N"}, except in \code{\link{svyrich}}, where it is \code{"robust"}.
 }
 
 \section{Experimental features}{
 
-The functions of this package reproduce published values, or have estimators and variances that are equal to the formulas of a paper or to functions of measures that reproduce published values. What does not is experimental: \code{strict = TRUE}, and any \code{bandwidth} other than the default, except \code{"robust"} in \code{\link{svyrich}}. It does not mean that the results are wrong. Each call that uses one of these options gives a warning of class \code{convey_experimental}, and \code{\link{svyby.convey.design}} gives it once for all the domains. To hide these warnings, and no others, use \code{suppressWarnings(svyarpr(...), classes = "convey_experimental")}.
+The functions of this package reproduce published values, or have estimators and variances that are equal to the formulas of a paper or to functions of measures that reproduce published values. What does not is experimental: \code{strict = TRUE}, and any \code{bandwidth} other than \code{"N"}, except \code{"robust"} in \code{\link{svyrich}}. It does not mean that the results are wrong. Each call that uses one of these options gives a warning of class \code{convey_experimental}, and \code{\link{svyby.convey.design}} gives it once for all the domains. To hide these warnings, and no others, use \code{suppressWarnings(svyarpr(...), classes = "convey_experimental")}.
 }
 
 \examples{

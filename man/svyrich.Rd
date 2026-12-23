@@ -24,7 +24,7 @@ svyrich(formula, design, ...)
   linearized = FALSE,
   influence = FALSE,
   return.if = c("none", "linearized", "influence", "hampel", "rif"),
-  bandwidth = "N",
+  bandwidth = "robust",
   ...
 )
 
@@ -43,7 +43,7 @@ svyrich(formula, design, ...)
   linearized = FALSE,
   return.replicates = FALSE,
   return.if = c("none", "linearized", "influence", "hampel", "rif"),
-  bandwidth = "N",
+  bandwidth = "robust",
   ...
 )
 
@@ -80,7 +80,7 @@ svyrich(formula, design, ...)
 
 \item{return.if}{Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.}
 
-\item{bandwidth}{bandwidth of the estimated densities: \code{"N"} (the default), \code{"n"} or \code{"robust"}, which are the rules of \code{\link{h_fun}}, or a positive number, in the unit of the incomes. The rule \code{"robust"} is better for incomes with a heavy upper tail (see the section \emph{Bandwidth}). The rule \code{"n"} and numbers are experimental, and give a warning: they were not matched with published results. It changes the standard errors of linearized designs, not the estimates.}
+\item{bandwidth}{bandwidth of the estimated densities: \code{"robust"} (the default), \code{"N"} or \code{"n"}, which are the rules of \code{\link{h_fun}}, or a positive number, in the unit of the incomes. The default of the other functions is \code{"N"}. The rule \code{"n"} and numbers are experimental, and give a warning: they were not matched with published results. It changes the standard errors of linearized designs, not the estimates (see the section \emph{Bandwidth}).}
 
 \item{return.replicates}{Return the replicate estimates?}
 }
@@ -108,7 +108,15 @@ People with incomes equal to the threshold are not rich.
 
 \section{Bandwidth}{
 
-With \code{type_thresh = "relq"}, the standard errors of linearized designs depend on the density of the incomes at the quantile and, for the headcount, also at the threshold. The default bandwidth is proportional to the standard deviation, which can be very large in the distributions with a heavy upper tail that richness measures are used for, and then the standard errors are too large. With \code{bandwidth = "robust"}, the function reproduces the rejection rates in Table 2 of Brzezinski (2014), for Pareto incomes and samples of 500 people or more. With the default, it does not reproduce the ones of the distribution with the heaviest tail. See \code{\link{h_fun}}.
+The standard errors of linearized designs depend on an estimated density of the incomes in two cases: with \code{type_thresh = "relq"}, at the quantile and, for the headcount (\code{type_measure = "FGTT1"} with \code{g = 0}), also at the threshold; and with \code{type_thresh = "relm"}, at the threshold, only for the headcount. The other standard errors do not depend on the bandwidth, nor do the ones of replicate-weighted designs, where the bandwidth changes only the linearized variables and the design effects.
+
+The default is \code{"robust"}, the rule of Silverman (1986) with the interquartile range. Richness measures are often used for incomes with a heavy upper tail. The rule \code{"N"}, which is the default of the other functions, is proportional to the standard deviation. In these distributions the standard deviation can be very large, and then the standard errors are too large. With \code{"robust"}, the function reproduces the 24 rejection rates in Table 2 of Brzezinski (2014) for samples of 1,000 and 5,000 people, with Pareto incomes of shape parameters 1.5, 2 and 2.5. With \code{"N"}, it reproduces the 18 rates for the shapes 2 and 2.5, but none of the 6 for 1.5, which is the heaviest tail. The samples of 100 and 500 people of that table were not compared.
+
+That table has a line relative to the median. With a line of 1.5 means (\code{type_thresh = "relm"}), in a simulation with samples of 1,000 people, the mean of the estimated variances of the headcount with \code{"robust"} was within 4\% of the variance of the estimates in two lognormal distributions and in the Pareto distribution of shape 2.5. With shape 1.5, neither rule is good: it was 36\% smaller with \code{"robust"}, and more than twice as large with \code{"N"}.
+
+Before version 1.3.0, the rule was \code{"N"}. To have the same standard errors as in those versions, use \code{bandwidth = "N"}. The two rules are described in \code{\link{h_fun}}.
+
+With different rules, the headcount and one minus \code{\link{svyfgt}} with \code{g = 0}, at the same relative threshold, have slightly different standard errors. They are equal if both functions have the same \code{bandwidth}.
 }
 
 \section{Linearized variables and influence functions}{
@@ -165,6 +173,9 @@ svyrich(~eqincome, des_eusilc, type_measure = "Cha" , g=1, type_thresh= "relq" )
 svyrich(~eqincome, des_eusilc, type_measure = "Cha" , g=3, type_thresh= "relm" )
 # g=1 parameter computes the richness gap index, richness threshold equal to the mean
 svyrich(~eqincome, des_eusilc, type_measure = "Cha" , g=1, type_thresh= "relm" )
+
+# standard error with the bandwidth of the versions before 1.3.0
+svyrich(~eqincome, des_eusilc, type_measure = "Cha" , g=1, type_thresh= "relq" , bandwidth = "N" )
 
 #  using svrep.design:
 # higher g= parameters tend toward headcount ratio, richness threshold fixed
@@ -232,6 +243,9 @@ application to Europe and Germany. \emph{Review of Income and Wealth}, Vol. 56, 
 Guillaume Osier (2009). Variance estimation for complex indicators of poverty and inequality.
 \emph{Journal of the European Survey Research Association}, Vol.3, No.3, pp. 167-195,
 ISSN 1864-3361, URL \url{https://ojs.ub.uni-konstanz.de/srm/article/view/369}.
+
+Bernard W. Silverman (1986). \emph{Density Estimation for Statistics and Data Analysis}.
+London: Chapman and Hall.
 }
 \seealso{
 \code{\link{svyfgt}}

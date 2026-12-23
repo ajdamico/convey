@@ -45,7 +45,9 @@ test_that("a rule and its value give the same standard errors" , {
   d <- small_ready()$linearized
   for (name in uses.density) {
     f <- one_number()[[name]]
-    expect_equal(vcov(f(~ y1 , d)) , vcov(f(~ y1 , d , bandwidth = "N")) , tolerance = 1e-14 , info = name)
+    # item 28: the default of svyrich is the robust rule
+    default <- if (name == "rich.relq") "robust" else "N"
+    expect_equal(vcov(f(~ y1 , d)) , vcov(f(~ y1 , d , bandwidth = default)) , tolerance = 1e-14 , info = name)
     for (rule in c("N" , "robust" , "n")) {
       a <- f(~ y1 , d , bandwidth = rule)
       expect_equal(coef(a) , coef(f(~ y1 , d)) , info = name)
@@ -93,4 +95,28 @@ test_that("replicate-weighted designs use it only in the linearized variable" , 
 test_that("other values stop with an error" , {
   for (b in list("other" , 0 , -1 , NA , Inf , c(1 , 2)))
     expect_error(svyarpr(~ y1 , small_ready()$linearized , bandwidth = b) , "bandwidth= must be")
+})
+
+test_that("the bandwidth of svyrich changes only the standard errors that depend on a density" , {
+  d <- small_ready()$linearized
+  cases <- expand.grid(type = c("abs" , "relq" , "relm") , g = c(0 , 1) , stringsAsFactors = FALSE)
+  for (i in seq_len(nrow(cases))) {
+    f <- function(...) svyrich(~ y1 , d , type_measure = "FGTT1" , g = cases$g[i] , type_thresh = cases$type[i] , abs_thresh = if (cases$type[i] == "abs") 25000 , ...)
+    a <- f()
+    b <- f(bandwidth = "N")
+    expect_equal(coef(a) , coef(b))
+    expect_equal(vcov(a) , vcov(f(bandwidth = "robust")))
+    uses <- cases$type[i] == "relq" || (cases$type[i] == "relm" && cases$g[i] == 0)
+    expect_equal(isTRUE(all.equal(vcov(a) , vcov(b) , tolerance = 1e-10)) , !uses , info = paste(cases[i , ] , collapse = " "))
+  }
+})
+
+test_that("the headcount ratio of the rich is one minus the poverty rate at the same threshold, with the same bandwidth" , {
+  d <- small_ready()$linearized
+  for (type in c("relq" , "relm")) {
+    a <- svyrich(~ y1 , d , type_measure = "FGTT1" , g = 0 , type_thresh = type , percent = 1.5 , bandwidth = "N")
+    b <- svyfgt(~ y1 , d , g = 0 , type_thresh = type , percent = 1.5 , bandwidth = "N")
+    expect_equal(coef(a)[[1]] , 1 - coef(b)[[1]])
+    expect_equal(as.numeric(SE(a)) , as.numeric(SE(b)))
+  }
 })
