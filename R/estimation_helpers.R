@@ -255,7 +255,10 @@ check_one_variable <- function(x , argument = "formula") {
 # as a vector or as a formula with a variable of the design. NULL if the threshold
 # is relative.
 absolute_threshold <- function(type_thresh , abs_thresh , design) {
-  if (type_thresh != "abs") return(NULL)
+  if (type_thresh != "abs") {
+    check_srvyr(design)
+    return(NULL)
+  }
   if (is.null(abs_thresh))
     stop("abs_thresh= must be specified when type_thresh='abs'")
 

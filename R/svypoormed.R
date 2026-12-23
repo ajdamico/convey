@@ -106,6 +106,7 @@ svypoormed.survey.design <-
            ...) {
     # check the design
     check_design(design)
+    check_srvyr(design)
 
     # collect income data
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
@@ -178,6 +179,7 @@ svypoormed.svyrep.design <-
            ...) {
     # check the design
     check_design(design)
+    check_srvyr(design)
 
     # collect income data
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]

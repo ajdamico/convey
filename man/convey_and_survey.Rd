@@ -18,7 +18,14 @@ A variable that is not in the design must have one value for each row of the ful
 
 \section{Other functions}{
 
-Functions that take the design as the first argument, such as \code{\link[survey]{calibrate}} or \code{\link[survey]{withReplicates}}, functions of other packages, and functions written by the user receive the design with all the rows. The weights outside the domain are zero, so weighted sums are right, but \code{nrow} counts the full sample. If the function must have only the rows of the domain, use \code{design[, , drop = TRUE]}, which returns a design of the \code{survey} package. Weights must be calibrated before \code{\link{convey_prep}}.
+Functions that take the design as the first argument, such as \code{\link[survey]{calibrate}} or \code{\link[survey]{withReplicates}}, most functions of other packages, and functions written by the user receive the design with all the rows. The weights outside the domain are zero, so weighted sums are right, but \code{nrow} counts the full sample. If the function must have only the rows of the domain, use \code{design[, , drop = TRUE]}, which returns a design of the \code{survey} package. Weights must be calibrated before \code{\link{convey_prep}}.
+}
+
+\section{The srvyr package}{
+
+\code{filter} of the \code{srvyr} package does the same as \code{subset}. In \code{summarise}, \code{n()} and \code{unweighted(n())} count the rows of the domain, and groups without rows in it do not appear. In \code{mutate}, functions such as \code{mean} use all the rows of the full sample, as in \code{update}.
+
+A function of convey written for \code{summarise}, as in the vignette \code{"extending-srvyr"}, only receives the incomes of each group. This is enough for the inequality measures and for absolute thresholds. The measures with a threshold relative to the whole population stop with an error. Use \code{\link{svyby.convey.design}} for these.
 }
 
 \examples{

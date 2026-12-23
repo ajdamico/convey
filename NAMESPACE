@@ -3,6 +3,7 @@
 S3method("$",convey.design)
 S3method("[",convey.design)
 S3method("[",convey.domains)
+S3method("[[",convey.design)
 S3method(SE,cvydstat)
 S3method(coef,cvydstat)
 S3method(coef,cvystat)

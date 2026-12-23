@@ -4,6 +4,8 @@
 * The estimators of the `survey` package, such as `svymean()`, `svyvar()` and `svyglm()`, give on a domain the same results as without `convey_prep()`. In version 1.2.0, the domains made with `subset()` changed the AIC of `svyglm()` and, in replicate-weighted designs, the design effects and the results of `svyvar()`, because these functions count the rows with a weight of zero. The new help page `?convey_and_survey` explains how the two packages work together.
 * `[` has a new use for the argument `drop`. With `drop = TRUE`, it returns the domain as a design of the `survey` package, without `convey_prep()`, such as in `design[, , drop = TRUE]`. The default is now `FALSE`; before, the argument was not used.
 * `[` stops with an error if a row is selected more than once, because a domain cannot repeat rows.
+* `filter()` of the `srvyr` package works on designs prepared with `convey_prep()`, and gives the same results as `subset()`. In version 1.2.0, the functions of convey stopped with an error after it. In `summarise()`, `n()` and `unweighted(n())` count the rows of the domain; in version 1.2.0, `unweighted(n())` counted the full sample in every group of linearized designs, without a warning.
+* The measures with a relative poverty or richness threshold stop with an error when they are called inside `summarise()` of the `srvyr` package on a domain or group, because it only gives the incomes of the group. Version 1.2.0 returned a wrong result, without a warning, in linearized designs. Use `svyby()`.
 
 # convey 1.2.0
 
