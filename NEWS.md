@@ -1,3 +1,35 @@
+# convey 1.3.0
+
+The numbers in parentheses are the items of the revision plan of the package. The defaults of the new arguments keep the previous results, except for the bandwidth of `svyrich()` and where the section "Corrected results" says otherwise.
+
+## New
+
+* `convey_prep()` is required only by the measures with a threshold estimated from the full sample: `svyarpt()`, `svyarpr()`, `svypoormed()`, `svyrmpg()`, and the poverty and richness measures with `type_thresh = "relq"` or `"relm"`. All other measures, including the ones with an absolute threshold, work on any design. The error message says why the function is needed (item 10).
+* `formula` accepts several variables, such as `~ y1 + y2`. The result has the covariances between the estimates, so `svycontrast()` gives the standard error of a difference, such as the one between two Gini coefficients. The decompositions and `svylorenz()` still accept only one variable, and say so in the error (item 11).
+* `return.if`, in all measures, chooses the scale of the linearized variables that are returned: `"linearized"`, `"influence"`, `"hampel"` (the influence function) or `"rif"` (the recentered influence function, for regressions). The arguments `linearized` and `influence` still work, with the same meaning (item 12).
+* `strict = TRUE`, in the poverty measures, counts as poor only the people with incomes below the threshold. The default still includes the people with incomes equal to it (item 14).
+* `bandwidth`, in the measures that estimate a density, accepts the rules `"N"`, which uses the population size and is the default of all functions except `svyrich()`, `"n"`, which uses the sample size, and `"robust"`, which also uses the interquartile range, or a number. With a heavy upper tail, the first two can give standard errors that are much too large in linearized designs. `h_fun()` has the argument `rule` for the same choice (item 15).
+* `svyby()` with `thresh = TRUE` returns the threshold in the attribute `thresh` (item 16).
+* `svyzenga()` has the argument `estimator`. The default, `"barabesi"`, is the estimator of the previous versions, by Barabesi, Diana and Perri (2016). `"langel"` is the one of Langel and Tillé (2012), which does not depend on the order of people with the same income, and is zero if all incomes are equal (item 27).
+* In replicate-weighted designs, all measures return the linearized variables with `linearized = TRUE` or `return.if`. Some ignored the argument (item 12).
+
+## Corrected results
+
+* Standard errors of `svyrich()` in linearized designs, with `type_thresh = "relq"`, and with `type_thresh = "relm"` for the headcount (`type_measure = "FGTT1"`, `g = 0`). The default bandwidth is now `"robust"`, and it was `"N"`, which gives standard errors that are too large when the incomes have a very heavy upper tail. With the new default, the function reproduces the rejection rates of Brzezinski (2014, Table 2) in samples of 1,000 and 5,000 people, for the three distributions of the paper. The estimates do not change. `bandwidth = "N"` gives the previous standard errors (item 28).
+* The last component of `svyfgtdec()`, the inequality of the poverty gaps, in replicate-weighted designs with incomes equal to the threshold. It left these people out, while the other components counted them as poor. The estimate and its standard error were smaller than the right ones, and the components did not add up. Linearized designs were right (item 26).
+* The linearized variables of `svyrmir()` and `svyrmpg()` in replicate-weighted designs have one row for each row of the design.
+
+## Documentation
+
+* The help pages of the decompositions (`svyfgtdec()`, `svywattsdec()`, `svygeidec()`, `svyjdivdec()`), and of `svywatts()`, `svyjdiv()` and `svyisq()`, say how the estimates and the standard errors were verified, and which ones have no published value to compare with.
+* The options that were not matched with a published result are experimental: the argument `strict`, and the options of `bandwidth` other than `"N"` (except `"robust"` in `svyrich()`, which reproduces Table 2 of Brzezinski, 2014). Each call that uses one of them gives a warning of class `convey_experimental`; `suppressWarnings(..., classes = "convey_experimental")` hides it.
+* Three vignettes: one on domains, one on large surveys, and one that compares the two estimators of the Zenga index by simulation.
+* The help page of each measure has the formulas of the estimator and of its linearized variable, and says how people with incomes equal to the threshold are treated. The one of `svygini()` says how tied incomes enter the linearized variable (item 13). The new help page `linearized_variables` has what the measures have in common.
+
+## Tests
+
+* New test files for the new arguments. No existing test was changed.
+
 # convey 1.2.0
 
 The numbers in parentheses are the items of the revision plan of the package.
