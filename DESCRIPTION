@@ -23,6 +23,7 @@ Suggests:
     vardpoor,
 	laeken,
     DBI,
-    RSQLite
+    RSQLite,
+    srvyr
 RoxygenNote: 7.3.2
 
