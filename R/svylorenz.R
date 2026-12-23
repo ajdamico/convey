@@ -39,7 +39,7 @@
 #' Shlomo Yitzhaki and Robert Lerman (1989). Improving the accuracy of estimates of Gini coefficients.
 #' \emph{Journal of Econometrics}, Vol.42(1), pp. 43-47, September.
 #'
-#' Matti Langel (2012). \emph{Measuring inequality in finite population sampling}. PhD thesis. URL \url{http://doc.rero.ch/record/29204}.
+#' Matti Langel (2012). \emph{Measuring inequality in finite population sampling}. PhD thesis. DOI \doi{10.35662/unine-thesis-2252}.
 #'
 #' @keywords survey
 #'

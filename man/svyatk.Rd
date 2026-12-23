@@ -160,7 +160,7 @@ dbDisconnect( conn , shutdown = TRUE )
 \references{
 Matti Langel (2012). Measuring inequality in finite population sampling.
 PhD thesis: Universite de Neuchatel,
-URL \url{https://doc.rero.ch/record/29204/files/00002252.pdf}.
+DOI \doi{10.35662/unine-thesis-2252}.
 
 Martin Biewen and Stephen Jenkins (2002). Estimation of Generalized Entropy
 and Atkinson Inequality Indices from Complex Survey Data. \emph{DIW Discussion Papers},
