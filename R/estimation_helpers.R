@@ -436,6 +436,3 @@ replicate_threshold_measure <-
       thresh = thresh
     )
   }
-
-# name of the variable in the formula of the functions that accept only one
-income_name <- function(formula) strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]

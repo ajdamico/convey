@@ -23,6 +23,8 @@ svyrich(formula, design, ...)
   deff = FALSE,
   linearized = FALSE,
   influence = FALSE,
+  return.if = c("none", "linearized", "influence", "hampel", "rif"),
+  bandwidth = "N",
   ...
 )
 
@@ -40,13 +42,15 @@ svyrich(formula, design, ...)
   deff = FALSE,
   linearized = FALSE,
   return.replicates = FALSE,
+  return.if = c("none", "linearized", "influence", "hampel", "rif"),
+  bandwidth = "N",
   ...
 )
 
 \method{svyrich}{DBIsvydesign}(formula, design, ...)
 }
 \arguments{
-\item{formula}{a formula specifying the income variable}
+\item{formula}{a formula specifying the income variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})}
 
 \item{design}{a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.}
 
@@ -74,6 +78,10 @@ svyrich(formula, design, ...)
 
 \item{influence}{Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.}
 
+\item{return.if}{Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.}
+
+\item{bandwidth}{bandwidth of the estimated densities: \code{"N"} (the default), \code{"n"} or \code{"robust"}, which are the rules of \code{\link{h_fun}}, or a positive number, in the unit of the incomes. The rule \code{"robust"} is better for incomes with a heavy upper tail (see the section \emph{Bandwidth}). The rule \code{"n"} and numbers are experimental, and give a warning: they were not matched with published results. It changes the standard errors of linearized designs, not the estimates.}
+
 \item{return.replicates}{Return the replicate estimates?}
 }
 \value{
@@ -83,8 +91,53 @@ Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribut
 Estimate Peichl, Schaefer and Scheicher (2010) richness measures.
 }
 \details{
-you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+with a relative threshold (\code{type_thresh = "relq"} or \code{"relm"}), which is estimated from the full sample, you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration. With an absolute threshold, any design works.
 }
+\section{Formulas}{
+
+Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, \eqn{D_k} an indicator that is 1 in the domain and 0 outside it, \eqn{t} the richness threshold, and \eqn{h ( y_k , t )} the richness of each person, which is zero if \eqn{y_k \leq t}. If \eqn{y_k > t}, it is \eqn{1 - ( t / y_k )^g} with \code{type_measure = "Cha"}, \eqn{[ ( y_k - t ) / y_k ]^g} with \code{"FGTT1"}, and \eqn{[ ( y_k - t ) / t ]^g} with \code{"FGTT2"}. The estimator is
+\deqn{\hat{R} = \frac{1}{\hat{N}} \sum_k w_k h ( y_k , t )}
+and its linearized variable is
+\deqn{z_k = \frac{D_k}{\hat{N}} [ h ( y_k , t ) - \hat{R} ] + \hat{R}' z_k^{t}}
+where \eqn{\hat{R}' = \sum_k w_k h_t ( y_k , t ) / \hat{N}}, and \eqn{h_t} is the derivative of \eqn{h} with respect to \eqn{t}. With \code{type_measure = "FGTT1"} and \eqn{g = 0}, the measure is the proportion of people above the threshold, and \eqn{\hat{R}' = - \hat{f} ( t )}, where \eqn{\hat{f}} is the density of the incomes of the domain (see \code{\link{h_fun}}).
+
+If the threshold is relative, its own linearized variable is \eqn{z_k^{t}}, computed from the full sample. With \code{type_thresh = "relq"}, it is the one of \code{\link{svyarpt}}. With \code{type_thresh = "relm"}, \eqn{t} is the product of \code{percent} (\eqn{\pi}) and the mean income of the full sample, \eqn{\hat{\mu}_F}, and \eqn{z_k^{t} = \pi ( y_k - \hat{\mu}_F ) / \hat{N}_F}, where \eqn{\hat{N}_F} is the sum of the weights of the full sample. With \code{type_thresh = "abs"}, \eqn{z_k^{t} = 0}.
+
+People with incomes equal to the threshold are not rich.
+}
+
+\section{Bandwidth}{
+
+With \code{type_thresh = "relq"}, the standard errors of linearized designs depend on the density of the incomes at the quantile and, for the headcount, also at the threshold. The default bandwidth is proportional to the standard deviation, which can be very large in the distributions with a heavy upper tail that richness measures are used for, and then the standard errors are too large. With \code{bandwidth = "robust"}, the function reproduces the rejection rates in Table 2 of Brzezinski (2014), for Pareto incomes and samples of 500 people or more. With the default, it does not reproduce the ones of the distribution with the heaviest tail. See \code{\link{h_fun}}.
+}
+
+\section{Linearized variables and influence functions}{
+
+Let \eqn{w_k} be the sampling weight of person \eqn{k}, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size of the domain, and \eqn{\hat{\theta}} the estimate. The linearized variable \eqn{z_k} (Deville, 1999) is the derivative of the estimate with respect to the weight of person \eqn{k}. The variance of \eqn{\hat{\theta}} is approximated by the variance of the estimated total \eqn{\sum_k w_k z_k}.
+
+The argument \code{return.if} chooses what is returned, in an attribute with the name of the choice:
+\describe{
+\item{\code{"none"}}{nothing (the default).}
+\item{\code{"linearized"}}{\eqn{z_k}. The same as \code{linearized = TRUE}.}
+\item{\code{"influence"}}{\eqn{w_k z_k}, the part of each row in the estimated total. The same as \code{influence = TRUE}.}
+\item{\code{"hampel"}}{\eqn{\hat{N} z_k}, the influence function of Hampel (1974).}
+\item{\code{"rif"}}{\eqn{\hat{\theta} + \hat{N} z_k}, the recentered influence function of Firpo, Fortin and Lemieux (2009), the dependent variable of their regressions.}
+}
+
+The attribute is a matrix with one row for each row of the design and one column for each estimate. Rows outside the domain have zeros, except in measures with a relative threshold: the threshold is estimated from the full sample, so \eqn{z_k} is not zero for people outside the domain. For them, \eqn{w_k} in \code{"influence"} is the weight of the full sample, and \code{"rif"} does not add \eqn{\hat{\theta}}. With \code{na.rm = TRUE}, rows of the domain that are dropped have zeros in the first two scales, as they do not count in the variance, and \code{NA} in the last two, so that a regression drops them too.
+
+The weighted mean of the recentered influence function is the estimate. For the Gini coefficient, the difference is of the order of the ratio between a weight and \eqn{\hat{N}}. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
+
+\code{\link{svyisq}} estimates a total, which grows with the population. Its influence function takes \eqn{\hat{N}} as known: \eqn{\hat{N} z_k - \hat{\theta}} in \code{"hampel"}, and \eqn{\hat{N} z_k} in \code{"rif"}.
+
+\code{return.if} also works in replicate-weighted designs, where \code{influence = TRUE} is ignored. The variance of these designs comes from the replicates, not from the linearized variables.
+}
+
+\section{Several variables}{
+
+\code{formula} accepts several variables, such as \code{~ y1 + y2}. The result has one estimate for each variable, and the covariances between them, which \code{\link[survey]{svycontrast}} uses to compute the standard error of a difference. Each estimate and each standard error is the one of the call with that variable alone. With \code{na.rm = TRUE}, each variable drops only its own missing values. The design effects are the ones of each estimate: the elements outside the diagonal of the attribute \code{deff} are missing. The decompositions (\code{\link{svyfgtdec}}, \code{\link{svygeidec}}, \code{\link{svyjdivdec}} and \code{\link{svywattsdec}}) and \code{\link{svylorenz}} accept only one variable.
+}
+
 \examples{
 library(survey)
 library(laeken)
