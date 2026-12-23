@@ -121,6 +121,7 @@ svyarpr.survey.design <-
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
     check_design(design , prepared = TRUE)
+    check_srvyr(design)
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
@@ -204,6 +205,7 @@ svyarpr.svyrep.design <-
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
     check_design(design , prepared = TRUE)
+    check_srvyr(design)
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data, with one column for each variable

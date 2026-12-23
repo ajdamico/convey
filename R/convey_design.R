@@ -279,7 +279,7 @@ update_degf <- function(x) {
   # their replicate-weighted designs counts the rows of the variables
   no.variables <- is.null(x$variables)
   if (no.variables) x$variables <- data.frame(row.names = seq_along(outside))
-  x <- x[which(!outside) , ]
+  x <- x[!outside , ]
   if (no.variables) x$variables <- NULL
   if (!is.null(degf)) x$degf <- degf
   x

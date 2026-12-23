@@ -23,6 +23,7 @@ Suggests:
     vardpoor,
 	laeken,
     DBI,
-    RSQLite
+    RSQLite,
+    srvyr
 VignetteBuilder: knitr
 RoxygenNote: 7.3.2
