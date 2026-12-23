@@ -2,18 +2,49 @@
 #'
 #' Estimate the Zenga index, a measure of inequality
 #'
-#' @param formula a formula specifying the income variable
+#' @param formula a formula specifying the income variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
 #' @param na.rm Should cases with missing values be dropped?
 #' @param deff Return the design effect (see \code{survey::svymean})
 #' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
 #' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
+#' @param return.if Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.
+#' @param estimator which estimator should be used? \code{"barabesi"} (the default) is the one of Barabesi, Diana and Perri (2016), and \code{"langel"} the one of Langel and Tille (2012). See the section \emph{Formulas}.
 #' @param return.replicates Return the replicate estimates?
 #' @param ... future expansion
 #'
-#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+#' @details this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+#'
+#' @section Formulas:
+#' Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, and \eqn{\hat{Y} = \sum_k w_k y_k} the estimated total income. With the people of the domain sorted by income, let \eqn{H_k = \sum_{j \leq k} w_j} and \eqn{K_k = \sum_{j \geq k} w_j y_j}. With \code{estimator = "barabesi"}, the estimator is
+#' \deqn{\hat{Z} = 1 - \sum_k w_k \frac{( \hat{N} - H_k ) ( \hat{Y} - K_k )}{\hat{N} H_k K_k}}
+#' and its linearized variable, in the domain, is the sum of five terms:
+#' \deqn{z_k = z_{1 k} + z_{2 k} + z_{3 k} + z_{4 k} + z_{5 k}}
+#' \deqn{z_{1 k} = - \frac{( \hat{N} - H_k ) ( \hat{Y} - K_k )}{\hat{N} H_k K_k}}
+#' \deqn{z_{2 k} = - \frac{1}{\hat{N}^2} \sum_j w_j \frac{\hat{Y} - K_j}{K_j}}
+#' \deqn{z_{3 k} = - \frac{y_k}{\hat{N}} \sum_j w_j \frac{\hat{N} - H_j}{H_j K_j}}
+#' \deqn{z_{4 k} = \sum_{j \geq k} w_j \frac{\hat{Y} - K_j}{H_j^2 K_j}}
+#' \deqn{z_{5 k} = \frac{\hat{Y} y_k}{\hat{N}} \sum_{j \leq k} w_j \frac{\hat{N} - H_j}{H_j K_j^2}}
+#'
+#' With \code{estimator = "langel"}, the share of the total income that goes to the poorest is interpolated between one person and the next, and the index is the integral of the Zenga curve. For each person \eqn{j}, let \eqn{A_j = H_{j-1} y_j - ( \hat{Y} - K_j )}, with \eqn{H_0 = 0}, \eqn{B_j = \hat{Y} + A_j}, \eqn{C_j = \hat{Y} / ( \hat{N} y_j ) - \hat{Y} / B_j}, \eqn{a_j = \log ( H_j / H_{j-1} )} and \eqn{b_j = \log ( K_j / K_{j+1} )}. The estimator is
+#' \deqn{\hat{Z} = \sum_j \left( \frac{A_j}{B_j} a_j + C_j b_j \right)}
+#' With \eqn{I ( \cdot )} equal to 1 if the condition between the parentheses is true and to 0 otherwise, its linearized variable, in the domain, is also the sum of five terms:
+#' \deqn{z_k = z_{1 k} + z_{2 k} + z_{3 k} + z_{4 k} + z_{5 k}}
+#' \deqn{z_{1 k} = \hat{Y} \sum_{j > k} \frac{( y_j - y_k ) ( a_j + b_j )}{B_j^2}}
+#' \deqn{z_{2 k} = - y_k \sum_j \frac{A_j ( a_j + b_j )}{B_j^2}}
+#' \deqn{z_{3 k} = \sum_j \frac{A_j}{B_j} \left[ \frac{I ( j \geq k )}{H_j} - \frac{I ( j > k )}{H_{j-1}} \right]}
+#' \deqn{z_{4 k} = \frac{\hat{N} y_k - \hat{Y}}{\hat{N}^2} \sum_j \frac{b_j}{y_j}}
+#' \deqn{z_{5 k} = y_k \sum_j C_j \left[ \frac{I ( j \leq k )}{K_j} - \frac{I ( j < k )}{K_{j+1}} \right]}
+#' For the first person, \eqn{H_{j-1}} is zero, and for the last one, \eqn{K_{j+1}} is zero. The terms with \eqn{a_j} or \eqn{1 / H_{j-1}} of the first person, and with \eqn{b_j} or \eqn{1 / K_{j+1}} of the last one, have a factor of zero and are left out. A person with no income adds \eqn{w_j / \hat{N}} to the index.
+#'
+#' The two estimators are close in large samples, and differ in how they treat people with the same income. The one of Langel and Tille does not depend on the order of the rows, gives the same linearized variable to people with the same income, and is zero if all incomes are equal. Barabesi, Diana and Perri define \eqn{H_k} and \eqn{K_k} with all the people who have the income \eqn{y_k}, so that the index would be 1 if all incomes were equal. The function does not follow them in this case: tied people enter the sums one by one, in the order of the rows, and the index of equal incomes is close to 0. The estimate and the linearized variable with \code{estimator = "barabesi"} therefore change slightly if tied rows are sorted in another way.
+#'
+#' @inheritSection linearized_variables Linearized variables and influence functions
+#' @inheritSection linearized_variables Several variables
 #'
 #' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
+#'
+#' @note In a simulation with simple random samples of 1,000 and 3,000 people from three populations, \code{"barabesi"} overestimated the index, by up to 0.6\%, and \code{"langel"} underestimated it, by up to 0.15\%, and \code{"barabesi"} had the smaller variance. Neither had the smaller mean squared error in all cases: \code{"langel"} did in the two populations with moderate inequality, where its bias was much smaller, and \code{"barabesi"} in the one with high inequality. The differences were small, and smaller with 3,000 people. The simulation is in \code{vignette("zenga-estimators", package = "convey")}, with code that can be run on other populations. It also shows how to average the two estimates and to compute the standard error of the average.
 #'
 #' @author Djalma Pessoa, Guilherme Jacob, and Anthony Damico
 #'
@@ -41,6 +72,9 @@
 #' des_eusilc <- convey_prep(des_eusilc)
 #'
 #' svyzenga( ~eqincome , design = des_eusilc )
+#'
+#' # estimator of Langel and Tille (2012)
+#' svyzenga( ~eqincome , design = des_eusilc , estimator = "langel" )
 #'
 #' # replicate-weighted design
 #' des_eusilc_rep <- as.svrepdesign( des_eusilc , type = "bootstrap" )
@@ -87,7 +121,7 @@
 #' @export
 svyzenga <-
   function(formula, design, ...) {
-    check_one_variable(formula)
+    check_variables(formula)
     UseMethod("svyzenga", design)
   }
 
@@ -100,15 +134,23 @@ svyzenga.survey.design <-
            deff = FALSE ,
            linearized = FALSE ,
            influence = FALSE ,
+           return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
+           estimator = c("barabesi" , "langel") ,
            ...) {
-    # check the design
-    check_design(design , prepared = FALSE)
+    # check the arguments and the design
+    return.if <- match.arg(return.if)
+    estimator <- match.arg(estimator)
+    check_design(design)
 
-    # collect income data
-    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    # collect income data, with one column for each variable
+    incvar <-
+      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
 
-    # collect weights of the domain
-    w <- as.vector(weights(design , "sampling"))
+    # name of each estimate
+    labels <- income_names(formula)
+
+    # collect weights of the domain, with one column for each variable
+    w <- matrix(weights(design , "sampling") , nrow(incvar) , length(labels))
 
     # treat missing values: rows with a weight of zero do not count
     if (na.rm) w[is.na(incvar)] <- 0
@@ -120,23 +162,22 @@ svyzenga.survey.design <-
         "The Zenga index is defined for non-negative numeric variables only."
       )
 
-    # point estimate
-    estimate <- CalcZenga(incvar , w)
-
-    # name of the estimate
-    labels <- income_name(formula)
-
-    # linearized variable
-    lin <- as.matrix(CalcZenga_IF(incvar , w))
-    lin[w == 0 , ] <- 0
-    dimnames(lin) <- list(rownames(design$variables) , labels)
+    # point estimates and linearized variables
+    estimate <- rep(NA_real_ , length(labels))
+    lin <- matrix(0 , nrow(incvar) , length(labels) , dimnames = list(rownames(design$variables) , labels))
+    for (v in seq_along(labels)) {
+      estimate[v] <- CalcZenga(incvar[, v] , w[, v] , estimator)
+      lin[, v] <- CalcZenga_IF(incvar[, v] , w[, v] , estimator)
+    }
+    lin[w == 0] <- 0
 
     # compute variance. it is missing if the estimate cannot be computed
-    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
-    if (all(is.finite(lin * w)) && !is.na(estimate))
-      variance[] <-
+    valid <- colSums(!is.finite(lin * w)) == 0 & !is.na(estimate)
+    variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
+    if (any(valid))
+      variance[valid , valid] <-
         survey::svyrecvar(
-          lin * w ,
+          (lin * w)[, valid , drop = FALSE] ,
           design$cluster ,
           design$strata ,
           design$fpc ,
@@ -149,17 +190,19 @@ svyzenga.survey.design <-
       deff.estimate <- variance / srs_variance(lin , w , replace = identical(deff , "replace"))
 
     # build result object
-    rval <- as.vector(estimate)
+    rval <- estimate
     names(rval) <- labels
     attr(rval , "var") <- variance
     attr(rval , "statistic") <- "zenga"
     class(rval) <- c("cvystat" , "svystat")
     if (linearized) attr(rval , "linearized") <- lin
     if (influence) attr(rval , "influence") <- lin * w
-    if (linearized || influence)
+    if (return.if != "none")
+      attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design)
+    if (linearized || influence || return.if != "none")
       attr(rval , "index") <-
         if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
-        else as.numeric(seq_along(w))
+        else as.numeric(seq_len(nrow(lin)))
     if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
     rval
@@ -174,26 +217,27 @@ svyzenga.svyrep.design <-
            deff = FALSE ,
            linearized = FALSE ,
            return.replicates = FALSE ,
+           return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
+           estimator = c("barabesi" , "langel") ,
            ...) {
-    # check the design
-    check_design(design , prepared = FALSE)
+    # check the arguments and the design
+    return.if <- match.arg(return.if)
+    estimator <- match.arg(estimator)
+    check_design(design)
 
-    # collect income data
-    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    # collect income data, with one column for each variable
+    incvar <-
+      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
 
-    # collect weights of the domain
-    w <- as.vector(weights(design , "sampling"))
+    # name of each estimate
+    labels <- income_names(formula)
+
+    # collect weights of the domain, with one column for each variable
+    w <- matrix(weights(design , "sampling") , nrow(incvar) , length(labels))
 
     # treat missing values: rows with a weight of zero do not count
     missings <- na.rm & is.na(incvar)
     w[missings] <- 0
-
-    # rows used by the replicates. without convey_prep, a row can have replicate
-    # weights and a sampling weight of zero
-    rows <- if (is.null(design$full_weights)) which(!missings) else which(w != 0)
-    rows <- rows[order(incvar[rows])]
-    y <- incvar[rows]
-    incvar[w == 0] <- 0
 
     # check for negative incomes
     if (any(incvar[w != 0] < 0 , na.rm = TRUE))
@@ -201,30 +245,41 @@ svyzenga.svyrep.design <-
         "The Zenga index is defined for non-negative numeric variables only."
       )
 
-    # compute point estimate and replicates
-    estimate <- CalcZenga(y , w[rows])
-    qq <- replicate_estimates(design , w , rows , function(wi) CalcZenga(y , wi))
+    # point estimates and replicates
+    estimate <- rep(NA_real_ , length(labels))
+    qq <- list()
+    for (v in seq_along(labels)) {
+      # rows used by the replicates. without convey_prep, a row can have replicate
+      # weights and a sampling weight of zero
+      rows <- if (is.null(design$full_weights)) which(!missings[, v]) else which(w[, v] != 0)
+      rows <- rows[order(incvar[rows , v])]
+      y <- incvar[rows , v]
 
-    # name of the estimate
-    labels <- income_name(formula)
+      estimate[v] <- CalcZenga(y , w[rows , v] , estimator)
+      qq[[v]] <- replicate_estimates(design , w[, v] , rows , function(wi) CalcZenga(y , wi , estimator))
+    }
+    qq <- do.call(cbind , qq)
+    incvar[w == 0] <- 0
 
     # compute variance. it is missing if a replicate cannot be computed
-    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
-    if (!anyNA(qq))
-      variance[] <-
+    valid <- colSums(is.na(qq)) == 0
+    variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
+    if (any(valid))
+      variance[valid , valid] <-
         survey::svrVar(
-          qq ,
+          qq[, valid , drop = FALSE] ,
           design$scale ,
           design$rscales ,
           mse = design$mse ,
-          coef = as.vector(estimate)
+          coef = estimate[valid]
         )
 
-    # linearized variable
-    if (linearized || is.character(deff) || deff) {
-      lin <- as.matrix(CalcZenga_IF(incvar , w))
-      lin[w == 0 , ] <- 0
-      dimnames(lin) <- list(rownames(design$variables) , labels)
+    # linearized variables
+    if (linearized || return.if != "none" || is.character(deff) || deff) {
+      lin <- matrix(0 , nrow(incvar) , length(labels) , dimnames = list(rownames(design$variables) , labels))
+      for (v in seq_along(labels))
+        lin[, v] <- CalcZenga_IF(incvar[, v] , w[, v] , estimator)
+      lin[w == 0] <- 0
     }
 
     # compute deff
@@ -232,20 +287,22 @@ svyzenga.svyrep.design <-
       deff.estimate <- variance / srs_variance(lin , w , replace = identical(deff , "replace"))
 
     # build result object
-    rval <- as.vector(estimate)
+    rval <- estimate
     names(rval) <- labels
     attr(rval , "var") <- variance
     attr(rval , "statistic") <- "zenga"
     class(rval) <- c("cvystat" , "svrepstat")
     if (linearized) attr(rval , "linearized") <- lin
-    if (linearized)
+    if (return.if != "none")
+      attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design)
+    if (linearized || return.if != "none")
       attr(rval , "index") <-
         if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
         else as.numeric(design$full_index)
 
     # keep replicates
     if (return.replicates) {
-      if (is.matrix(qq)) colnames(qq) <- labels
+      if (length(labels) == 1) qq <- as.vector(qq) else colnames(qq) <- labels
       attr(qq , "scale") <- design$scale
       attr(qq , "rscales") <- design$rscales
       attr(qq , "mse") <- design$mse
@@ -268,8 +325,8 @@ svyzenga.DBIsvydesign <-
   }
 
 
-# BDP2016 estimator
-CalcZenga <- function(y , w) {
+# estimators of Barabesi, Diana and Perri (2016) and of Langel and Tille (2012)
+CalcZenga <- function(y , w , estimator = "barabesi") {
   # filter observation
   y <- y[w != 0]
   w <- w[w != 0]
@@ -285,15 +342,57 @@ CalcZenga <- function(y , w) {
   N <- sum(w)
   Tot <- sum(w * y)
   Hy <- cumsum(w)
-  Ky <- (Tot - cumsum(w * y)) + w * y
 
-  # compute zenga
-  1 - sum(w * (N - Hy) * (Tot - Ky) / (N * Hy * Ky))
+  if (estimator == "langel") {
+    # parts of the integral of the zenga curve
+    parts <- langel_parts(y , w)
+
+    # compute zenga
+    sum(parts$ratio * parts$logH + parts$C * parts$logK) + sum(w[y == 0]) / N
+  } else {
+    Ky <- (Tot - cumsum(w * y)) + w * y
+
+    # compute zenga
+    1 - sum(w * (N - Hy) * (Tot - Ky) / (N * Hy * Ky))
+  }
 
 }
 
-# BDP2016 estimator
-CalcZenga_IF <- function(y , w) {
+# parts of the estimator of Langel and Tille (2012, eq. 2.7) for each person, with the
+# incomes sorted. the terms that are multiplied by zero for the first and for the last
+# person, and the ones of people with no income, are set to zero.
+langel_parts <- function(y , w) {
+  n <- length(y)
+  N <- sum(w)
+  Tot <- sum(w * y)
+
+  # weight of the people up to each one, and up to the previous one
+  H <- cumsum(w)
+  H.before <- c(0 , H[-n])
+
+  # income of the people from each one on, and from the next one on
+  K <- rev(cumsum(rev(w * y)))
+  K.after <- c(K[-1] , 0)
+
+  A <- H.before * y - c(0 , cumsum(w * y)[-n])
+  B <- Tot + A
+  C <- Tot / (N * y) - Tot / B
+  logH <- log(H / H.before)
+  logK <- log(K / K.after)
+
+  # first and last person
+  logH[1] <- 0
+  C[n] <- logK[n] <- 0
+
+  # people with no income
+  C[y == 0] <- logK[y == 0] <- 0
+
+  list(A = A , B = B , C = C , ratio = A / B , logH = logH , logK = logK ,
+       H = H , H.before = H.before , K = K , K.after = K.after)
+}
+
+# linearized functions of the two estimators
+CalcZenga_IF <- function(y , w , estimator = "barabesi") {
   # treat null weights
   y <- ifelse(w == 0 , 0 , y)
 
@@ -311,17 +410,41 @@ CalcZenga_IF <- function(y , w) {
   N <- sum(w)
   Tot <- sum(w * y)
   Hy <- cumsum(w)
-  Ky <- (Tot - cumsum(w * y)) + w * y
 
-  # compute linearized variable
-  T1 <- -(N - Hy) * (Tot - Ky) / (N * Hy * Ky)
-  T2 <- -sum(w * (Tot - Ky) / Ky) / N ^ 2
-  T3 <- -(y / N) * sum(w * (N - Hy) / (Hy * Ky))
-  T4 <-
-    sum(w * (Tot - Ky) / (Hy ^ 2 * Ky)) - cumsum(w * (Tot - Ky) / (Hy ^
-                                                                         2 * Ky)) + (w * (Tot - Ky) / (Hy ^ 2 * Ky))
-  T5 <- (Tot * y / N) * cumsum(w * (N - Hy) / (Hy * Ky ^ 2))
-  lin.domain <- rowSums(cbind(T1 , T2 , T3 , T4 , T5))
+  if (estimator == "langel") {
+    parts <- langel_parts(y , w)
+
+    # sums over the people from each one on, and after each one
+    from <- function(x) rev(cumsum(rev(x)))
+    after <- function(x) from(x) - x
+
+    # derivatives with respect to the weight of each person
+    logs <- (parts$logH + parts$logK) / parts$B ^ 2
+    T1 <- Tot * (after(y * logs) - y * after(logs))
+    T2 <- -y * sum(parts$A * logs)
+    T3 <-
+      from(parts$ratio / parts$H) -
+      after(ifelse(parts$H.before == 0 , 0 , parts$ratio / parts$H.before))
+    T4 <- (N * y - Tot) / N ^ 2 * sum(ifelse(y == 0 , 0 , parts$logK / y))
+    after.K <- ifelse(parts$K.after == 0 , 0 , parts$C / parts$K.after)
+    T5 <- y * (cumsum(parts$C / parts$K) - (cumsum(after.K) - after.K))
+
+    # share of the people with no income
+    T6 <- (y == 0) / N - sum(w[y == 0]) / N ^ 2
+    lin.domain <- rowSums(cbind(T1 , T2 , T3 , T4 , T5 , T6))
+  } else {
+    Ky <- (Tot - cumsum(w * y)) + w * y
+
+    # compute linearized variable
+    T1 <- -(N - Hy) * (Tot - Ky) / (N * Hy * Ky)
+    T2 <- -sum(w * (Tot - Ky) / Ky) / N ^ 2
+    T3 <- -(y / N) * sum(w * (N - Hy) / (Hy * Ky))
+    T4 <-
+      sum(w * (Tot - Ky) / (Hy ^ 2 * Ky)) - cumsum(w * (Tot - Ky) / (Hy ^
+                                                                           2 * Ky)) + (w * (Tot - Ky) / (Hy ^ 2 * Ky))
+    T5 <- (Tot * y / N) * cumsum(w * (N - Hy) / (Hy * Ky ^ 2))
+    lin.domain <- rowSums(cbind(T1 , T2 , T3 , T4 , T5))
+  }
 
   # return linearized variable
   lin <- rep(0 , length(w.all))

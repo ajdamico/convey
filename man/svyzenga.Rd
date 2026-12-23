@@ -16,6 +16,8 @@ svyzenga(formula, design, ...)
   deff = FALSE,
   linearized = FALSE,
   influence = FALSE,
+  return.if = c("none", "linearized", "influence", "hampel", "rif"),
+  estimator = c("barabesi", "langel"),
   ...
 )
 
@@ -26,13 +28,15 @@ svyzenga(formula, design, ...)
   deff = FALSE,
   linearized = FALSE,
   return.replicates = FALSE,
+  return.if = c("none", "linearized", "influence", "hampel", "rif"),
+  estimator = c("barabesi", "langel"),
   ...
 )
 
 \method{svyzenga}{DBIsvydesign}(formula, design, ...)
 }
 \arguments{
-\item{formula}{a formula specifying the income variable}
+\item{formula}{a formula specifying the income variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})}
 
 \item{design}{a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.}
 
@@ -46,6 +50,10 @@ svyzenga(formula, design, ...)
 
 \item{influence}{Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.}
 
+\item{return.if}{Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.}
+
+\item{estimator}{which estimator should be used? \code{"barabesi"} (the default) is the one of Barabesi, Diana and Perri (2016), and \code{"langel"} the one of Langel and Tille (2012). See the section \emph{Formulas}.}
+
 \item{return.replicates}{Return the replicate estimates?}
 }
 \value{
@@ -55,8 +63,64 @@ Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribut
 Estimate the Zenga index, a measure of inequality
 }
 \details{
-you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 }
+\note{
+In a simulation with simple random samples of 1,000 and 3,000 people from three populations, \code{"barabesi"} overestimated the index, by up to 0.6\%, and \code{"langel"} underestimated it, by up to 0.15\%, and \code{"barabesi"} had the smaller variance. Neither had the smaller mean squared error in all cases: \code{"langel"} did in the two populations with moderate inequality, where its bias was much smaller, and \code{"barabesi"} in the one with high inequality. The differences were small, and smaller with 3,000 people. The simulation is in \code{vignette("zenga-estimators", package = "convey")}, with code that can be run on other populations. It also shows how to average the two estimates and to compute the standard error of the average.
+}
+\section{Formulas}{
+
+Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, and \eqn{\hat{Y} = \sum_k w_k y_k} the estimated total income. With the people of the domain sorted by income, let \eqn{H_k = \sum_{j \leq k} w_j} and \eqn{K_k = \sum_{j \geq k} w_j y_j}. With \code{estimator = "barabesi"}, the estimator is
+\deqn{\hat{Z} = 1 - \sum_k w_k \frac{( \hat{N} - H_k ) ( \hat{Y} - K_k )}{\hat{N} H_k K_k}}
+and its linearized variable, in the domain, is the sum of five terms:
+\deqn{z_k = z_{1 k} + z_{2 k} + z_{3 k} + z_{4 k} + z_{5 k}}
+\deqn{z_{1 k} = - \frac{( \hat{N} - H_k ) ( \hat{Y} - K_k )}{\hat{N} H_k K_k}}
+\deqn{z_{2 k} = - \frac{1}{\hat{N}^2} \sum_j w_j \frac{\hat{Y} - K_j}{K_j}}
+\deqn{z_{3 k} = - \frac{y_k}{\hat{N}} \sum_j w_j \frac{\hat{N} - H_j}{H_j K_j}}
+\deqn{z_{4 k} = \sum_{j \geq k} w_j \frac{\hat{Y} - K_j}{H_j^2 K_j}}
+\deqn{z_{5 k} = \frac{\hat{Y} y_k}{\hat{N}} \sum_{j \leq k} w_j \frac{\hat{N} - H_j}{H_j K_j^2}}
+
+With \code{estimator = "langel"}, the share of the total income that goes to the poorest is interpolated between one person and the next, and the index is the integral of the Zenga curve. For each person \eqn{j}, let \eqn{A_j = H_{j-1} y_j - ( \hat{Y} - K_j )}, with \eqn{H_0 = 0}, \eqn{B_j = \hat{Y} + A_j}, \eqn{C_j = \hat{Y} / ( \hat{N} y_j ) - \hat{Y} / B_j}, \eqn{a_j = \log ( H_j / H_{j-1} )} and \eqn{b_j = \log ( K_j / K_{j+1} )}. The estimator is
+\deqn{\hat{Z} = \sum_j \left( \frac{A_j}{B_j} a_j + C_j b_j \right)}
+With \eqn{I ( \cdot )} equal to 1 if the condition between the parentheses is true and to 0 otherwise, its linearized variable, in the domain, is also the sum of five terms:
+\deqn{z_k = z_{1 k} + z_{2 k} + z_{3 k} + z_{4 k} + z_{5 k}}
+\deqn{z_{1 k} = \hat{Y} \sum_{j > k} \frac{( y_j - y_k ) ( a_j + b_j )}{B_j^2}}
+\deqn{z_{2 k} = - y_k \sum_j \frac{A_j ( a_j + b_j )}{B_j^2}}
+\deqn{z_{3 k} = \sum_j \frac{A_j}{B_j} \left[ \frac{I ( j \geq k )}{H_j} - \frac{I ( j > k )}{H_{j-1}} \right]}
+\deqn{z_{4 k} = \frac{\hat{N} y_k - \hat{Y}}{\hat{N}^2} \sum_j \frac{b_j}{y_j}}
+\deqn{z_{5 k} = y_k \sum_j C_j \left[ \frac{I ( j \leq k )}{K_j} - \frac{I ( j < k )}{K_{j+1}} \right]}
+For the first person, \eqn{H_{j-1}} is zero, and for the last one, \eqn{K_{j+1}} is zero. The terms with \eqn{a_j} or \eqn{1 / H_{j-1}} of the first person, and with \eqn{b_j} or \eqn{1 / K_{j+1}} of the last one, have a factor of zero and are left out. A person with no income adds \eqn{w_j / \hat{N}} to the index.
+
+The two estimators are close in large samples, and differ in how they treat people with the same income. The one of Langel and Tille does not depend on the order of the rows, gives the same linearized variable to people with the same income, and is zero if all incomes are equal. Barabesi, Diana and Perri define \eqn{H_k} and \eqn{K_k} with all the people who have the income \eqn{y_k}, so that the index would be 1 if all incomes were equal. The function does not follow them in this case: tied people enter the sums one by one, in the order of the rows, and the index of equal incomes is close to 0. The estimate and the linearized variable with \code{estimator = "barabesi"} therefore change slightly if tied rows are sorted in another way.
+}
+
+\section{Linearized variables and influence functions}{
+
+Let \eqn{w_k} be the sampling weight of person \eqn{k}, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size of the domain, and \eqn{\hat{\theta}} the estimate. The linearized variable \eqn{z_k} (Deville, 1999) is the derivative of the estimate with respect to the weight of person \eqn{k}. The variance of \eqn{\hat{\theta}} is approximated by the variance of the estimated total \eqn{\sum_k w_k z_k}.
+
+The argument \code{return.if} chooses what is returned, in an attribute with the name of the choice:
+\describe{
+\item{\code{"none"}}{nothing (the default).}
+\item{\code{"linearized"}}{\eqn{z_k}. The same as \code{linearized = TRUE}.}
+\item{\code{"influence"}}{\eqn{w_k z_k}, the part of each row in the estimated total. The same as \code{influence = TRUE}.}
+\item{\code{"hampel"}}{\eqn{\hat{N} z_k}, the influence function of Hampel (1974).}
+\item{\code{"rif"}}{\eqn{\hat{\theta} + \hat{N} z_k}, the recentered influence function of Firpo, Fortin and Lemieux (2009), the dependent variable of their regressions.}
+}
+
+The attribute is a matrix with one row for each row of the design and one column for each estimate. Rows outside the domain have zeros, except in measures with a relative threshold: the threshold is estimated from the full sample, so \eqn{z_k} is not zero for people outside the domain. For them, \eqn{w_k} in \code{"influence"} is the weight of the full sample, and \code{"rif"} does not add \eqn{\hat{\theta}}. With \code{na.rm = TRUE}, rows of the domain that are dropped have zeros in the first two scales, as they do not count in the variance, and \code{NA} in the last two, so that a regression drops them too.
+
+The weighted mean of the recentered influence function is the estimate. For the Gini coefficient, the difference is of the order of the ratio between a weight and \eqn{\hat{N}}. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
+
+\code{\link{svyisq}} estimates a total, which grows with the population. Its influence function takes \eqn{\hat{N}} as known: \eqn{\hat{N} z_k - \hat{\theta}} in \code{"hampel"}, and \eqn{\hat{N} z_k} in \code{"rif"}.
+
+\code{return.if} also works in replicate-weighted designs, where \code{influence = TRUE} is ignored. The variance of these designs comes from the replicates, not from the linearized variables.
+}
+
+\section{Several variables}{
+
+\code{formula} accepts several variables, such as \code{~ y1 + y2}. The result has one estimate for each variable, and the covariances between them, which \code{\link[survey]{svycontrast}} uses to compute the standard error of a difference. Each estimate and each standard error is the one of the call with that variable alone. With \code{na.rm = TRUE}, each variable drops only its own missing values. The design effects are the ones of each estimate: the elements outside the diagonal of the attribute \code{deff} are missing. The decompositions (\code{\link{svyfgtdec}}, \code{\link{svygeidec}}, \code{\link{svyjdivdec}} and \code{\link{svywattsdec}}) and \code{\link{svylorenz}} accept only one variable.
+}
+
 \examples{
 library(survey)
 library(laeken)
@@ -67,6 +131,9 @@ des_eusilc <- svydesign( ids = ~rb030 , strata = ~db040 ,  weights = ~rb050 , da
 des_eusilc <- convey_prep(des_eusilc)
 
 svyzenga( ~eqincome , design = des_eusilc )
+
+# estimator of Langel and Tille (2012)
+svyzenga( ~eqincome , design = des_eusilc , estimator = "langel" )
 
 # replicate-weighted design
 des_eusilc_rep <- as.svrepdesign( des_eusilc , type = "bootstrap" )
