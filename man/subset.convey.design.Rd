@@ -7,7 +7,7 @@
 \usage{
 \method{subset}{convey.design}(x, subset, ...)
 
-\method{[}{convey.design}(x, i, j, ..., drop = TRUE)
+\method{[}{convey.design}(x, i, j, ..., drop = FALSE)
 }
 \arguments{
 \item{x}{a survey design object prepared with \code{\link{convey_prep}}}
@@ -20,10 +20,10 @@
 
 \item{j}{the columns to select}
 
-\item{drop}{not used}
+\item{drop}{if \code{FALSE}, the default, all rows are kept, and the rows outside the domain have a weight of zero. If \code{TRUE}, return the domain as a design of the \code{survey} package, without \code{convey_prep}}
 }
 \value{
-a survey design object prepared for the functions of the convey package.
+a survey design object prepared for the functions of the convey package or, with \code{drop = TRUE}, a survey design object of the \code{survey} package.
 }
 \description{
 selects a domain of a survey design object prepared with \code{\link{convey_prep}}.
@@ -31,9 +31,11 @@ selects a domain of a survey design object prepared with \code{\link{convey_prep
 \details{
 \code{subset} never drops rows. Rows outside the domain stay in the design with a weight of zero, so that the functions that need the whole sample still have it. The estimates, the standard errors and the degrees of freedom are the ones of the domain, also for functions of the \code{survey} package such as \code{\link[survey]{svymean}}. Rows where the expression is missing are outside the domain. The subset of a subset is the intersection of the two domains.
 
-For designs created with \code{svydesign}, \code{[} does the same as \code{subset}.
+\code{[} does the same as \code{subset}, also when \code{subset} is used on multiply imputed designs. It stops with an error if a row is selected more than once.
 
-For replicate-weighted designs, created with \code{svrepdesign} or \code{as.svrepdesign}, \code{[} drops the rows, because functions of the \code{survey} package need it to. The positions of the remaining rows in the full sample are stored in \code{full_index}. Functions that need only the domain, such as \code{\link{svygini}} or \code{\link{svyfgt}} with an absolute threshold, work on the result. Functions that need the whole sample, such as \code{\link{svyfgt}} with a relative threshold, stop with an error: use \code{subset} or \code{\link[survey]{svyby}} instead.
+The estimators of the \code{survey} package, such as \code{\link[survey]{svymean}} or \code{\link[survey]{svyglm}}, give the same results as on a design without \code{convey_prep}. See \code{\link{convey_and_survey}}, also for variables that are not in the design.
+
+With \code{drop = TRUE}, \code{[} returns the design that the \code{survey} package would have for the domain, for use outside the convey package. Its rows are the ones that the \code{[} of the \code{survey} package keeps: only the domain in most designs, and all the rows, with a weight of zero outside the domain, in calibrated and in some other linearized designs. \code{x[, , drop = TRUE]} does it for a domain that was already selected. To use the functions of the convey package on the result, run \code{\link{convey_prep}} again: the domain is then the whole population of the poverty and richness thresholds.
 }
 \examples{
 library(survey)
@@ -54,9 +56,12 @@ sum( weights( sub_eusilc ) > 0 )
 svyarpr( ~ eqincome , sub_eusilc )
 svymean( ~ eqincome , sub_eusilc )
 
+# the domain as a design of the survey package
+nrow( sub_eusilc[, , drop = TRUE ] )
+
 }
 \seealso{
-\code{\link{convey_prep}}, \code{\link{svyby.convey.design}}
+\code{\link{convey_prep}}, \code{\link{svyby.convey.design}}, \code{\link{convey_and_survey}}
 }
 \author{
 Djalma Pessoa, Anthony Damico, and Guilherme Jacob

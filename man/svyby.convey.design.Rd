@@ -46,7 +46,7 @@ Each domain keeps all the rows of the full sample, with weights of zero outside 
 
 With \code{covmat = TRUE}, the covariances of linearized designs are computed from the influence functions of the domains, which \code{FUN} must return when called with \code{influence = TRUE}. The covariances of replicate-weighted designs are computed from the replicates, which \code{FUN} must return when called with \code{return.replicates = TRUE}. All the functions of the convey package do it. The covariances include the part that comes from a threshold shared by the domains.
 
-If \code{FUN} is a function of the survey package, such as \code{\link[survey]{svymean}}, the result is the one of \code{\link[survey]{svyby}}.
+If \code{FUN} is a function of the survey package, such as \code{\link[survey]{svymean}}, the result is the one of \code{\link[survey]{svyby}} (see \code{\link{convey_and_survey}}).
 }
 \examples{
 library(survey)

@@ -1,3 +1,10 @@
+# convey 1.2.1
+
+* `[` never drops rows from a design prepared with `convey_prep()`. As `subset()`, it sets to zero the weights of the rows outside the domain, now also in replicate-weighted designs. Version 1.2.0 dropped the rows of these designs, so functions with a relative poverty or richness threshold stopped with an error. This also happened with `subset()` on multiply imputed designs, such as the ones of the Survey of Consumer Finances, because the `subset()` of the `survey` package uses `[` on each imputation.
+* The estimators of the `survey` package, such as `svymean()`, `svyvar()` and `svyglm()`, give on a domain the same results as without `convey_prep()`. In version 1.2.0, the domains made with `subset()` changed the AIC of `svyglm()` and, in replicate-weighted designs, the design effects and the results of `svyvar()`, because these functions count the rows with a weight of zero. The new help page `?convey_and_survey` explains how the two packages work together.
+* `[` has a new use for the argument `drop`. With `drop = TRUE`, it returns the domain as a design of the `survey` package, without `convey_prep()`, such as in `design[, , drop = TRUE]`. The default is now `FALSE`; before, the argument was not used.
+* `[` stops with an error if a row is selected more than once, because a domain cannot repeat rows.
+
 # convey 1.2.0
 
 The numbers in parentheses are the items of the revision plan of the package.

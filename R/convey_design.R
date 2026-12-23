@@ -18,7 +18,7 @@
 #'
 #' If the replicate weights of the design already include the sampling weights (\code{combined.weights = TRUE}), they are divided by the sampling weights, and the design is stored with \code{combined.weights = FALSE}. The estimates and the variances are the same. Rows with a sampling weight of zero get replicate weights of zero.
 #'
-#' @seealso \code{\link{subset.convey.design}}, \code{\link{svyby.convey.design}}
+#' @seealso \code{\link{subset.convey.design}}, \code{\link{svyby.convey.design}}, \code{\link{convey_and_survey}}
 #'
 #' @keywords survey
 #'
@@ -127,6 +127,10 @@ zero_weights <- function(design , rows) {
   outside <- rep(TRUE , length(weights(design , "sampling")))
   outside[rows] <- FALSE
 
+  # rows that the survey package would have dropped (see survey_methods.R). convey_prep
+  # on a domain changes the full weights, but not these rows
+  design$outside <- if (is.null(design$outside)) outside else design$outside | outside
+
   if (inherits(design , "svyrep.design")) {
     pw <- weights(design , "sampling")
     pw[outside] <- 0
@@ -149,21 +153,23 @@ zero_weights <- function(design , rows) {
 #' @param subset an expression that specifies the domain
 #' @param i the rows to select
 #' @param j the columns to select
-#' @param drop not used
+#' @param drop if \code{FALSE}, the default, all rows are kept, and the rows outside the domain have a weight of zero. If \code{TRUE}, return the domain as a design of the \code{survey} package, without \code{convey_prep}
 #' @param ... not used
 #'
 #' @details
 #' \code{subset} never drops rows. Rows outside the domain stay in the design with a weight of zero, so that the functions that need the whole sample still have it. The estimates, the standard errors and the degrees of freedom are the ones of the domain, also for functions of the \code{survey} package such as \code{\link[survey]{svymean}}. Rows where the expression is missing are outside the domain. The subset of a subset is the intersection of the two domains.
 #'
-#' For designs created with \code{svydesign}, \code{[} does the same as \code{subset}.
+#' \code{[} does the same as \code{subset}, also when \code{subset} is used on multiply imputed designs. It stops with an error if a row is selected more than once.
 #'
-#' For replicate-weighted designs, created with \code{svrepdesign} or \code{as.svrepdesign}, \code{[} drops the rows, because functions of the \code{survey} package need it to. The positions of the remaining rows in the full sample are stored in \code{full_index}. Functions that need only the domain, such as \code{\link{svygini}} or \code{\link{svyfgt}} with an absolute threshold, work on the result. Functions that need the whole sample, such as \code{\link{svyfgt}} with a relative threshold, stop with an error: use \code{subset} or \code{\link[survey]{svyby}} instead.
+#' The estimators of the \code{survey} package, such as \code{\link[survey]{svymean}} or \code{\link[survey]{svyglm}}, give the same results as on a design without \code{convey_prep}. See \code{\link{convey_and_survey}}, also for variables that are not in the design.
 #'
-#' @return a survey design object prepared for the functions of the convey package.
+#' With \code{drop = TRUE}, \code{[} returns the design that the \code{survey} package would have for the domain, for use outside the convey package. Its rows are the ones that the \code{[} of the \code{survey} package keeps: only the domain in most designs, and all the rows, with a weight of zero outside the domain, in calibrated and in some other linearized designs. \code{x[, , drop = TRUE]} does it for a domain that was already selected. To use the functions of the convey package on the result, run \code{\link{convey_prep}} again: the domain is then the whole population of the poverty and richness thresholds.
+#'
+#' @return a survey design object prepared for the functions of the convey package or, with \code{drop = TRUE}, a survey design object of the \code{survey} package.
 #'
 #' @author Djalma Pessoa, Anthony Damico, and Guilherme Jacob
 #'
-#' @seealso \code{\link{convey_prep}}, \code{\link{svyby.convey.design}}
+#' @seealso \code{\link{convey_prep}}, \code{\link{svyby.convey.design}}, \code{\link{convey_and_survey}}
 #'
 #' @keywords survey
 #'
@@ -185,6 +191,9 @@ zero_weights <- function(design , rows) {
 #'
 #' svyarpr( ~ eqincome , sub_eusilc )
 #' svymean( ~ eqincome , sub_eusilc )
+#'
+#' # the domain as a design of the survey package
+#' nrow( sub_eusilc[, , drop = TRUE ] )
 #'
 #' @export
 subset.convey.design <- function(x , subset , ...) {
@@ -237,32 +246,44 @@ update_degf <- function(x) {
 
 #' @rdname subset.convey.design
 #' @export
-`[.convey.design` <- function(x , i , j , ... , drop = TRUE) {
+`[.convey.design` <- function(x , i , j , ... , drop = FALSE) {
 
-  if (inherits(x , "svyrep.design")) {
-
-    # the method of the survey package drops the rows
-    y <- x
-    class(y) <- setdiff(class(x) , c("convey.design" , "convey.domains"))
-
-    if (missing(i)) {
-      y <- y[, j , drop = FALSE]
-    } else {
-      pos <- row_positions(x , i)
-      y$full_index <- x$full_index[pos]
-      # database-backed designs have no variables until a function reads them
-      if (is.null(y$variables))
-        y$variables <- data.frame(row.names = seq_along(x$full_index))
-      y <- if (missing(j)) y[pos , ] else y[pos , j]
-    }
-    class(y) <- setdiff(class(x) , "convey.domains")
-    return(y)
-
+  # see survey_methods.R
+  if (read_by_estimator(x)) {
+    x <- x[, , drop = TRUE]
+    return(if (missing(i)) x[, j] else if (missing(j)) x[i , ] else x[i , j])
   }
 
-  if (!missing(i)) x <- zero_weights(x , row_positions(x , i))
+  if (!missing(i)) {
+    rows <- row_positions(x , i)
+    if (anyDuplicated(rows))
+      stop("a domain cannot have the same row of the survey design object more than once.")
+    x <- zero_weights(x , rows)
+    if (inherits(x , "svyrep.design")) x <- update_degf(x)
+  }
   if (!missing(j) && !is.null(x$variables))
     x$variables <- x$variables[, j , drop = FALSE]
+  if (!drop) return(x)
+
+  # the design as the survey package has it, without what convey_prep added
+  outside <- x$outside
+  x$outside <- x$full_weights <- x$full_index <- NULL
+  attr(x , "full_design") <- NULL
+  class(x) <- setdiff(class(x) , c("convey.design" , "convey.domains"))
+
+  # rows that already had a weight of zero before convey_prep are part of the design
+  if (!any(outside)) return(x)
+
+  # the degrees of freedom of the domain are known, and take long to compute
+  degf <- x$degf
+  if (!is.null(degf)) attr(x$degf , "set-by-user") <- TRUE
+  # database-backed designs have no variables until a function reads them, but the `[` of
+  # their replicate-weighted designs counts the rows of the variables
+  no.variables <- is.null(x$variables)
+  if (no.variables) x$variables <- data.frame(row.names = seq_along(outside))
+  x <- x[which(!outside) , ]
+  if (no.variables) x$variables <- NULL
+  if (!is.null(degf)) x$degf <- degf
   x
 }
 
@@ -325,7 +346,7 @@ load_variables <- function(design , ...) {
 #'
 #' With \code{covmat = TRUE}, the covariances of linearized designs are computed from the influence functions of the domains, which \code{FUN} must return when called with \code{influence = TRUE}. The covariances of replicate-weighted designs are computed from the replicates, which \code{FUN} must return when called with \code{return.replicates = TRUE}. All the functions of the convey package do it. The covariances include the part that comes from a threshold shared by the domains.
 #'
-#' If \code{FUN} is a function of the survey package, such as \code{\link[survey]{svymean}}, the result is the one of \code{\link[survey]{svyby}}.
+#' If \code{FUN} is a function of the survey package, such as \code{\link[survey]{svymean}}, the result is the one of \code{\link[survey]{svyby}} (see \code{\link{convey_and_survey}}).
 #'
 #' @return an object of class \code{svyby}. See \code{\link[survey]{svyby}}.
 #'
@@ -372,8 +393,15 @@ svyby.convey.design <-
 
     # functions of the survey package
     if (is_survey_function(FUN)) {
-      class(design) <-
-        setdiff(class(design) , c("convey.design" , "DBIsvydesign" , "DBIrepdesign"))
+      n <- length(weights(design , "sampling"))
+      variables <- names(design$variables)
+      domain <- design[, , drop = TRUE]
+      # some designs keep all the rows also in the survey package
+      rows <- if (length(weights(domain , "sampling")) < n) which(!design$outside)
+      formula <- argument_rows(formula , rows , n , variables)
+      by <- argument_rows(by , rows , n , variables)
+      design <- domain
+      class(design) <- setdiff(class(design) , c("DBIsvydesign" , "DBIrepdesign"))
       return(
         survey::svyby(
           formula ,

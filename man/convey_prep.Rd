@@ -57,7 +57,7 @@ svyarpr( ~ eqincome , sub_eusilc )
 
 }
 \seealso{
-\code{\link{subset.convey.design}}, \code{\link{svyby.convey.design}}
+\code{\link{subset.convey.design}}, \code{\link{svyby.convey.design}}, \code{\link{convey_and_survey}}
 }
 \author{
 Djalma Pessoa, Anthony Damico, and Guilherme Jacob
