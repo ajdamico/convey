@@ -48,7 +48,7 @@ With \code{covmat = TRUE}, the covariances of linearized designs are computed fr
 
 With \code{thresh = TRUE}, which \code{\link{svyfgt}}, \code{\link{svyfgtdec}}, \code{\link{svywatts}}, \code{\link{svywattsdec}}, \code{\link{svyrich}} and \code{\link{svyrmpg}} accept, the threshold is in the attribute \code{thresh} of the result, because it is the same in all the domains.
 
-If \code{FUN} is a function of the survey package, such as \code{\link[survey]{svymean}}, the result is the one of \code{\link[survey]{svyby}}.
+If \code{FUN} is a function of the survey package, such as \code{\link[survey]{svymean}}, the result is the one of \code{\link[survey]{svyby}} (see \code{\link{convey_and_survey}}).
 }
 \examples{
 library(survey)

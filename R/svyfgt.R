@@ -201,7 +201,7 @@ svyfgt.survey.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
-    check_design(design , full = type_thresh != "abs")
+    check_design(design , prepared = type_thresh != "abs")
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
@@ -303,7 +303,7 @@ svyfgt.svyrep.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
-    check_design(design , full = type_thresh != "abs")
+    check_design(design , prepared = type_thresh != "abs")
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
@@ -372,13 +372,7 @@ svyfgt.svyrep.design <-
 
     # compute deff
     if (is.character(deff) || deff)
-      deff.estimate <-
-        variance / srs_variance(
-          lin ,
-          wf ,
-          dropped = design$full_weights[-design$full_index] ,
-          replace = identical(deff , "replace")
-        )
+      deff.estimate <- variance / srs_variance(lin , wf , replace = identical(deff , "replace"))
 
     # build result object
     rval <- estimate
@@ -393,7 +387,7 @@ svyfgt.svyrep.design <-
     if (linearized || return.if != "none")
       attr(rval , "index") <-
         if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
-        else as.numeric(design$full_index)
+        else as.numeric(seq_len(nrow(lin)))
 
     # keep replicates
     if (return.replicates) {

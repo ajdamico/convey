@@ -85,13 +85,19 @@ nrow(tyrol) == nrow(des)
 sum(weights(tyrol) > 0)
 ```
 
-In designs created with `svydesign()`, `[` does the same. In replicate-weighted designs, created with `svrepdesign()` or `as.svrepdesign()`, `[` drops the rows, because functions of the `survey` package need it to. The measures that use only the domain work on the result, and the ones with a relative threshold stop with an error. Use `subset()` or `svyby()` in these designs.
+`[` does the same, in designs created with `svydesign()` and in replicate-weighted designs, created with `svrepdesign()` or `as.svrepdesign()`:
 
-```{r brackets, error = TRUE}
+```{r brackets}
 set.seed(1)
 rep <- convey_prep(as.svrepdesign(des, type = "bootstrap", replicates = 50))
 svyarpr(~eqincome, subset(rep, db040 == "Tyrol"))
 svyarpr(~eqincome, rep[eusilc$db040 == "Tyrol", ])
+```
+
+The functions of the `survey` package, such as `svymean()` or `svyglm()`, give the same results as on a design without `convey_prep()`. The help page `?convey_and_survey` explains how, and what other functions receive. With `drop = TRUE`, `[` returns the domain as a design of the `survey` package, only with its rows:
+
+```{r drop}
+nrow(tyrol[, , drop = TRUE])
 ```
 
 ## Relative thresholds in domains

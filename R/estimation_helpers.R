@@ -9,7 +9,7 @@
 
 # stop if the design cannot be used. only the measures that estimate a threshold from
 # the full sample need convey_prep.
-check_design <- function(design , prepared = full , full = FALSE) {
+check_design <- function(design , prepared = FALSE) {
 
   is.rep <- inherits(design , "svyrep.design")
 
@@ -29,7 +29,6 @@ check_design <- function(design , prepared = full , full = FALSE) {
 
   w <- weights(design , "sampling")
   fw <- design$full_weights
-  if (is.rep) fw <- fw[design$full_index]
 
   if (length(w) != length(fw))
     stop(
@@ -43,11 +42,6 @@ check_design <- function(design , prepared = full , full = FALSE) {
       "the weights of the survey design object were changed after running the ?convey_prep function. if the weights are calibrated, run convey_prep() after the calibration."
     )
 
-  if (full && length(fw) != length(design$full_weights))
-    stop(
-      "this measure needs the full sample, but the domain was selected with `[`, which drops rows from replicate-weighted designs. use subset() or svyby() to select the domain."
-    )
-
   invisible(TRUE)
 }
 
@@ -56,8 +50,7 @@ check_design <- function(design , prepared = full , full = FALSE) {
 # only has its own weights, which is all that absolute thresholds need.
 full_sample_weights <- function(design) {
   if (is.null(design$full_weights)) return(as.vector(weights(design , "sampling")))
-  if (is.null(design$full_index)) design$full_weights
-  else design$full_weights[design$full_index]
+  design$full_weights
 }
 
 
@@ -247,21 +240,20 @@ replicate_estimates <- function(design , w , rows , FUN) {
 # variance under simple random sampling of the total of the linearized variables. if
 # w has one column for each variable, the variables can have missing values in
 # different rows, and only the variances are computed, not the covariances.
-srs_variance <- function(lin , w , dropped = NULL , replace = FALSE) {
+srs_variance <- function(lin , w , replace = FALSE) {
   lin <- as.matrix(lin)
   if (is.matrix(w) && ncol(w) > 1) {
     vsrs <- matrix(NA_real_ , ncol(w) , ncol(w))
     for (v in seq_len(ncol(w)))
-      vsrs[v , v] <- srs_variance(lin[, v] , w[, v] , dropped , replace)
+      vsrs[v , v] <- srs_variance(lin[, v] , w[, v] , replace)
     return(vsrs)
   }
   w <- as.vector(w)
-  n <- sum(w != 0) + sum(dropped != 0)
-  N <- sum(w) + sum(dropped)
+  n <- sum(w != 0)
+  N <- sum(w)
   center <- colSums(lin * w) / N
-  # the linearized variables of the dropped rows are zero
   dev <- sweep(lin , 2 , center)
-  s2 <- (crossprod(dev * w , dev) + sum(dropped) * tcrossprod(center)) / N * n / (n - 1)
+  s2 <- crossprod(dev * w , dev) / N * n / (n - 1)
   vsrs <- s2 * N ^ 2 / n
   if (n < 2) vsrs[] <- NA
   if (replace) vsrs else vsrs * (N - n) / N

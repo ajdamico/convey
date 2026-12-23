@@ -258,7 +258,7 @@ svyarpt.svyrep.design <-
     if (linearized) attr(rval , "linearized") <- lin
     if (return.if != "none")
       attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design)
-    if (linearized || return.if != "none") attr(rval , "index") <- as.numeric(design$full_index)
+    if (linearized || return.if != "none") attr(rval , "index") <- as.numeric(seq_len(nrow(lin)))
 
     # keep replicates
     if (return.replicates) {

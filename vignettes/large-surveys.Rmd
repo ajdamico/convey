@@ -72,7 +72,7 @@ design_size(eusilc)
 design_size(eusilc[c("rb030", "db040", "rb050", "eqincome", "rb090", "age")])
 ```
 
-`convey_prep()` adds one or two numbers for each row, and not another copy of the data. `subset()` keeps all the rows, so a domain is as large as the full design. Remove the domains that you no longer need, or select them inside the call: `svygini(~eqincome, subset(des, age > 60))`.
+`convey_prep()` adds one number for each row, and not another copy of the data. `subset()` keeps all the rows, so a domain is as large as the full design. Remove the domains that you no longer need, or select them inside the call: `svygini(~eqincome, subset(des, age > 60))`.
 
 Replicate weights can take more memory than the data: 200 sets of weights for 400 thousand people are 80 million numbers, or 610 MB. The `survey` package compresses them by default, keeping each distinct row once. This helps a lot when the people of a cluster have the same factors, as in the designs created with `as.svrepdesign()`, and does not help if the published weights were calibrated person by person.
 

@@ -304,7 +304,7 @@ svyjdivdec.svyrep.design <-
     if (linearized || return.if != "none")
       attr(rval , "index") <-
         if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
-        else as.numeric(design$full_index)
+        else as.numeric(seq_len(nrow(lin)))
 
     # keep replicates
     if (return.replicates) {

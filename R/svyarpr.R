@@ -120,7 +120,7 @@ svyarpr.survey.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
-    check_design(design , full = TRUE)
+    check_design(design , prepared = TRUE)
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
@@ -203,7 +203,7 @@ svyarpr.svyrep.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
-    check_design(design , full = TRUE)
+    check_design(design , prepared = TRUE)
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
@@ -277,7 +277,7 @@ svyarpr.svyrep.design <-
     if (linearized) attr(rval , "linearized") <- lin
     if (return.if != "none")
       attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design , wf)
-    if (linearized || return.if != "none") attr(rval , "index") <- as.numeric(design$full_index)
+    if (linearized || return.if != "none") attr(rval , "index") <- as.numeric(seq_len(nrow(lin)))
 
     # keep replicates
     if (return.replicates) {

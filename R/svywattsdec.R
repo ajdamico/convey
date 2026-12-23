@@ -169,7 +169,7 @@ svywattsdec.survey.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
-    check_design(design , full = type_thresh != "abs")
+    check_design(design , prepared = type_thresh != "abs")
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data
@@ -265,7 +265,7 @@ svywattsdec.svyrep.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
-    check_design(design , full = type_thresh != "abs")
+    check_design(design , prepared = type_thresh != "abs")
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data
@@ -350,7 +350,7 @@ svywattsdec.svyrep.design <-
     if (linearized || return.if != "none")
       attr(rval , "index") <-
         if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
-        else as.numeric(design$full_index)
+        else as.numeric(seq_len(nrow(lin)))
 
     # keep replicates
     if (return.replicates) {
