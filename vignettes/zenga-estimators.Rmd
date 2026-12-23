@@ -1,0 +1,243 @@
+---
+title: "Two estimators of the Zenga index"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Two estimators of the Zenga index}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+`svyzenga()` has two estimators of the Zenga index. The default, `estimator = "barabesi"`, is the one of Barabesi, Diana and Perri (2016). The other, `estimator = "langel"`, is the one of Langel and Tillé (2012). Each paper studies its own estimator, and neither compares the two. This vignette compares them, on the same samples, by their bias, variance and mean squared error, and shows a way to combine them. The formulas are in the help page of `svyzenga()`.
+
+```{r packages, message = FALSE}
+library(survey)
+library(convey)
+library(laeken)
+data(eusilc)
+names(eusilc) <- tolower(names(eusilc))
+```
+
+## Tied incomes
+
+The first estimator adds the people one by one, in the order of their incomes, and the second one interpolates between each person and the next. If many people have the same income, the second has two advantages: it does not depend on the order of the rows, and it is zero if all incomes are equal.
+
+```{r ties}
+equal <- svydesign(ids = ~1, weights = ~w, data = data.frame(y = rep(5, 1000), w = 1))
+coef(svyzenga(~y, equal))
+coef(svyzenga(~y, equal, estimator = "langel"))
+```
+
+## Combining the two estimates
+
+In the simulation below, one estimator is on average slightly too high and the other slightly too low. A weighted average of the two cancels part of the bias. Let $\hat{Z}_B$ be the estimate with `"barabesi"`, $\hat{Z}_L$ the one with `"langel"`, and $\lambda$ a weight between 0 and 1. The combined estimate is
+
+$$\hat{Z}_C = \lambda \hat{Z}_B + (1 - \lambda) \hat{Z}_L$$
+
+The two estimates come from the same sample and are strongly correlated, so their standard errors cannot be combined as if they were independent. Let $z_{B k}$ and $z_{L k}$ be the linearized variables of the two estimates for person $k$. The linearized variable of the combined estimate is the same average:
+
+$$z_{C k} = \lambda z_{B k} + (1 - \lambda) z_{L k}$$
+
+Its variance is the one of the estimated total of $z_{C k}$, which `svytotal()` computes with the sampling design:
+
+```{r combine}
+combine_zenga <- function(formula, design, lambda = 0.5, ...) {
+  warning("the average of the two estimators is experimental: it was not matched with a published result.")
+  B <- svyzenga(formula, design, estimator = "barabesi", linearized = TRUE, ...)
+  L <- svyzenga(formula, design, estimator = "langel", linearized = TRUE, ...)
+  z <- lambda * attr(B, "linearized") + (1 - lambda) * attr(L, "linearized")
+  data.frame(
+    estimate = lambda * as.numeric(coef(B)) + (1 - lambda) * as.numeric(coef(L)),
+    SE = as.numeric(SE(svytotal(z, design)))
+  )
+}
+
+des <- convey_prep(svydesign(ids = ~rb030, strata = ~db040, weights = ~rb050, data = eusilc))
+carinthia <- subset(des, db040 == "Carinthia")
+svyzenga(~eqincome, carinthia)
+svyzenga(~eqincome, carinthia, estimator = "langel")
+combine_zenga(~eqincome, carinthia)
+```
+
+In a replicate-weighted design, average the replicates of the two estimates:
+
+```{r combine-replicates}
+set.seed(1)
+des_rep <- convey_prep(as.svrepdesign(des, type = "bootstrap", replicates = 100))
+carinthia_rep <- subset(des_rep, db040 == "Carinthia")
+B <- svyzenga(~eqincome, carinthia_rep, return.replicates = TRUE)
+L <- svyzenga(~eqincome, carinthia_rep, estimator = "langel", return.replicates = TRUE)
+estimate <- (coef(B$mean)[[1]] + coef(L$mean)[[1]]) / 2
+replicates <- (as.numeric(B$replicates) + as.numeric(L$replicates)) / 2
+variance <- svrVar(replicates, carinthia_rep$scale, carinthia_rep$rscales, mse = carinthia_rep$mse, coef = estimate)
+c(estimate = estimate, SE = sqrt(as.numeric(variance)))
+```
+
+Choose $\lambda$ before looking at the estimates, and use the same one in all of them. If it is chosen because of the results, the standard error does not account for this choice. The average is experimental. It is not in either of the two papers: it is a suggestion of this vignette, supported only by the simulation below, which uses $\lambda = 1/2$.
+
+## The simulation
+
+There are three populations: the people of `eusilc` with positive incomes, and two with 20,000 incomes from lognormal distributions, one with moderate and one with high inequality.
+
+```{r populations}
+set.seed(2016)
+populations <- list(
+  "eusilc" = eusilc$eqincome[eusilc$eqincome > 0],
+  "lognormal, moderate" = rlnorm(20000, 7, 0.5),
+  "lognormal, high" = rlnorm(20000, 7, 1)
+)
+```
+
+From each population we draw simple random samples without replacement. Each sample is a column of the data, and since `svyzenga()` accepts several variables, one call estimates the index in many samples.
+
+```{r simulate}
+estimators <- c("barabesi", "langel", "average")
+
+# estimates and variances of each variable, with each estimator and with their average
+estimate_zenga <- function(formula, design) {
+  B <- svyzenga(formula, design)
+  L <- svyzenga(formula, design, estimator = "langel")
+  list(
+    barabesi = data.frame(estimate = as.numeric(coef(B)), SE = as.numeric(SE(B))),
+    langel = data.frame(estimate = as.numeric(coef(L)), SE = as.numeric(SE(L))),
+    average = combine_zenga(formula, design)
+  )
+}
+
+# the index in the population
+population_index <- function(y) {
+  everyone <- svydesign(ids = ~1, weights = ~w, data = data.frame(y = y, w = 1))
+  sapply(suppressWarnings(estimate_zenga(~y, everyone)), function(e) e$estimate)
+}
+
+# estimates in samples of n people, with one row for each sample
+simulate_zenga <- function(y, n, samples, block = 250) {
+  N <- length(y)
+  blocks <- lapply(seq_len(ceiling(samples / block)), function(b) {
+    drawn <- as.data.frame(replicate(block, y[sample(N, n)]))
+    variables <- reformulate(names(drawn))
+    drawn$N <- N
+    suppressWarnings(estimate_zenga(variables, svydesign(ids = ~1, fpc = ~N, data = drawn)))
+  })
+  sapply(estimators, function(e) do.call(rbind, lapply(blocks, `[[`, e)), simplify = FALSE)
+}
+```
+
+Let $Z$ be the index in the population, computed with the same estimator (or the average of the two), $S$ the number of samples, $\hat{Z}_s$ the estimate in sample $s$, and $\hat{V}_s$ its estimated variance. The mean of the estimates is
+
+$$\bar{Z} = \frac{1}{S} \sum_{s=1}^{S} \hat{Z}_s$$
+
+The relative bias, in percent, is
+
+$$100 \left( \frac{\bar{Z}}{Z} - 1 \right)$$
+
+The variance is
+
+$$V = \frac{1}{S - 1} \sum_{s=1}^{S} ( \hat{Z}_s - \bar{Z} )^2$$
+
+The mean squared error (MSE), which is close to the variance plus the square of the bias, is
+
+$$\frac{1}{S} \sum_{s=1}^{S} ( \hat{Z}_s - Z )^2$$
+
+The relative bias of the variance estimator, in percent, is
+
+$$100 \left( \frac{1}{S V} \sum_{s=1}^{S} \hat{V}_s - 1 \right)$$
+
+The coverage is the percentage of the samples in which $Z$ is inside the interval $\hat{Z}_s \pm 1.96 \sqrt{\hat{V}_s}$.
+
+```{r measures}
+performance <- function(results, Z) {
+  error <- results$estimate - Z
+  c(
+    bias = 100 * mean(error) / Z,
+    variance = var(results$estimate),
+    mse = mean(error^2),
+    variance_bias = 100 * (mean(results$SE^2) / var(results$estimate) - 1),
+    coverage = 100 * mean(abs(error) < 1.96 * results$SE)
+  )
+}
+```
+
+We use 1,000 samples of each size, so that the vignette does not take long. To reduce the error of the simulation, increase `samples`.
+
+```{r run}
+samples <- 1000
+sizes <- c(1000, 3000)
+
+set.seed(2012)
+index <- sapply(populations, population_index)
+cases <- expand.grid(n = sizes, population = names(populations), stringsAsFactors = FALSE)
+measures <- lapply(seq_len(nrow(cases)), function(i) {
+  p <- cases$population[i]
+  results <- simulate_zenga(populations[[p]], cases$n[i], samples)
+  sapply(estimators, function(e) performance(results[[e]], index[e, p]))
+})
+```
+
+## Results
+
+The index in each population is almost the same with the two estimators, and so with their average:
+
+```{r index}
+knitr::kable(t(index), digits = 4)
+```
+
+The relative bias, in percent:
+
+```{r bias}
+show_measure <- function(measure, scale = 1, digits = 2) {
+  values <- t(sapply(measures, function(m) m[measure, ])) * scale
+  knitr::kable(data.frame(population = cases$population, n = cases$n, values), digits = digits)
+}
+show_measure("bias")
+```
+
+The variance, multiplied by 100,000:
+
+```{r variance}
+show_measure("variance", scale = 1e5)
+```
+
+The mean squared error, multiplied by 100,000:
+
+```{r mse}
+show_measure("mse", scale = 1e5)
+```
+
+The relative bias of the variance estimator, in percent:
+
+```{r variance-bias}
+show_measure("variance_bias", digits = 0)
+```
+
+The coverage of the 95% confidence intervals, in percent:
+
+```{r coverage}
+show_measure("coverage", digits = 1)
+```
+
+With 1,000 samples, the simulation error (one standard error) is about 5 points in the bias of the variance, about 1 point in the coverage, and about 0.05 points or less in the bias of the estimates. To compare the estimators we ran the same simulation with 10,000 samples of 1,000 people and 4,000 samples of 3,000 people. The conclusions below come from it:
+
+- With 1,000 people, `"barabesi"` overestimates the index, by 0.5% in `eusilc`, 0.6% in the lognormal distribution with moderate inequality and 0.1% in the one with high inequality. `"langel"` underestimates it, by 0.1% to 0.15%.
+- `"barabesi"` has the smaller variance in the three populations, by about 3% with 1,000 people and 1% with 3,000.
+- Neither has the smaller MSE in all cases. With 1,000 people, the MSE of `"barabesi"` is 4% larger in `eusilc` and 16% larger in the lognormal distribution with moderate inequality, because of its bias, and 3% smaller in the one with high inequality.
+- With 3,000 people, the MSEs differ by about 5% or less, and the bias of both is 0.2% or less.
+- The coverage of both is between 93% and 95%.
+- The average has a bias of about 0.2% or less in the three populations, and its MSE is close to the one of the better estimator, or below it. The two estimates have a correlation above 0.99, so the gain comes from the bias, and not from a smaller variance.
+
+A simulation of the average with the same sizes also tried $\lambda = 1/4$ and $\lambda = 3/4$. In the two populations with moderate inequality, $\lambda = 1/4$ had the smallest MSE. In the one with high inequality, $\lambda = 3/4$ was better than $1/4$ and $1/2$. The MSE with equal weights was at most 2% above the one of the best of these weights, so they are a reasonable choice when nothing suggests another.
+
+## Which one to use
+
+With a thousand people or more, the choice makes little difference to the estimate, and the default keeps the results of the previous versions of `convey`. The estimator of Langel and Tillé is a good choice if many people have the same income, as with rounded incomes. The average of the two avoided the largest biases in this simulation, at both levels of inequality. It is not a published estimator, so if you use it, say how it was computed. Use the same estimator, or the same average, for all the estimates that you compare.
+
+These results come from three populations, from samples of 1,000 people or more and from simple random sampling. They say nothing about smaller samples or domains, where the differences can be larger. In a clustered sample, or with very unequal weights, the bias can be larger than in a simple random sample of the same number of people. To check your own case, replace `populations` and `sizes` in the code above.
+
+## References
+
+Barabesi, L., Diana, G. and Perri, P. F. (2016). Linearization of inequality indices in the design-based framework. *Statistics*, 50(5), 1161-1172. <https://doi.org/10.1080/02331888.2015.1135924>
+
+Langel, M. and Tillé, Y. (2012). Inference by linearization for Zenga's new inequality index: a comparison with the Gini index. *Metrika*, 75, 1093-1110. <https://doi.org/10.1007/s00184-011-0369-1>

@@ -1,0 +1,144 @@
+---
+title: "Domains: poverty and inequality in parts of the population"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Domains: poverty and inequality in parts of the population}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+A domain is a part of the population, such as a region, the elderly or women. This vignette shows how to estimate the measures of `convey` in domains: when `convey_prep()` is needed and when to run it, how to select a domain, how relative poverty thresholds work in domains, and how to compare two domains.
+
+```{r data, message = FALSE}
+library(survey)
+library(convey)
+library(laeken)
+data(eusilc)
+names(eusilc) <- tolower(names(eusilc))
+
+des <- svydesign(ids = ~rb030, strata = ~db040, weights = ~rb050, data = eusilc)
+```
+
+## Why `convey_prep()` exists
+
+The at-risk-of-poverty threshold is 60% of the median income of the whole population. The poverty rate of a region uses this threshold, not 60% of the median of the region. To estimate it, a function needs the incomes and the weights of the full sample, also when it receives only the domain.
+
+A survey design object does not tell whether its rows are the full sample or what is left of it after a subset. `convey_prep()` settles it: it stores the weights of the full sample in the design, and from then on a domain is a set of rows whose weights are not zero.
+
+```{r prep}
+des <- convey_prep(des)
+svyarpr(~eqincome, subset(des, db040 == "Tyrol"))
+```
+
+Without `convey_prep()`, the functions that estimate a threshold from the full sample stop with an error:
+
+```{r noprep, error = TRUE}
+raw <- svydesign(ids = ~rb030, strata = ~db040, weights = ~rb050, data = eusilc)
+svyarpr(~eqincome, subset(raw, db040 == "Tyrol"))
+```
+
+They are `svyarpt()`, `svyarpr()`, `svypoormed()`, `svyrmpg()`, and the poverty and richness measures with `type_thresh = "relq"` or `"relm"`. All other measures use only the rows of the domain, and work on any design:
+
+```{r any}
+svygini(~eqincome, subset(raw, db040 == "Tyrol"))
+svyfgt(~eqincome, subset(raw, db040 == "Tyrol"), g = 0, abs_thresh = 10000)
+```
+
+## When to run it
+
+Run `convey_prep()` right after the design is created and before any subset. If the weights are calibrated, with `postStratify()`, `calibrate()` or `rake()`, run it right after the calibration, because the threshold must come from the calibrated weights.
+
+```{r calibration}
+population <- data.frame(rb090 = c("male", "female"), Freq = c(4000000, 4200000))
+cal <- postStratify(raw, ~rb090, population)
+cal <- convey_prep(cal)
+svyarpr(~eqincome, subset(cal, db040 == "Tyrol"))
+```
+
+In the wrong order, the functions stop with an error, as the stored weights are no longer the ones of the design:
+
+```{r wrong, error = TRUE}
+wrong <- postStratify(des, ~rb090, population)
+svyarpr(~eqincome, wrong)
+```
+
+If `convey_prep()` runs after a subset, no function can notice it. The threshold is then the one of the domain, which is another measure:
+
+```{r silent}
+sub <- convey_prep(subset(raw, db040 == "Tyrol"))
+c(domain = coef(svyarpt(~eqincome, sub)), population = coef(svyarpt(~eqincome, des)))
+```
+
+`update()` creates or changes variables, not weights, so it can be used before or after `convey_prep()`, and also in a domain.
+
+## Selecting a domain
+
+`subset()` keeps all the rows of a design prepared with `convey_prep()`, and sets to zero the weights of the ones outside the domain.
+
+```{r subset}
+tyrol <- subset(des, db040 == "Tyrol")
+nrow(tyrol) == nrow(des)
+sum(weights(tyrol) > 0)
+```
+
+In designs created with `svydesign()`, `[` does the same. In replicate-weighted designs, created with `svrepdesign()` or `as.svrepdesign()`, `[` drops the rows, because functions of the `survey` package need it to. The measures that use only the domain work on the result, and the ones with a relative threshold stop with an error. Use `subset()` or `svyby()` in these designs.
+
+```{r brackets, error = TRUE}
+set.seed(1)
+rep <- convey_prep(as.svrepdesign(des, type = "bootstrap", replicates = 50))
+svyarpr(~eqincome, subset(rep, db040 == "Tyrol"))
+svyarpr(~eqincome, rep[eusilc$db040 == "Tyrol", ])
+```
+
+## Relative thresholds in domains
+
+`svyarpt()` estimates the threshold of the design that it receives, so in a domain it returns the threshold of the domain. The measures that use a relative threshold always estimate it from the full sample. With `thresh = TRUE`, they return the one they used.
+
+```{r thresholds}
+gap <- svyfgt(~eqincome, tyrol, g = 1, type_thresh = "relq", thresh = TRUE)
+attr(gap, "thresh")
+coef(svyarpt(~eqincome, des))
+```
+
+Since the threshold is an estimate from the full sample, the people outside the domain also contribute to the standard error of the poverty rate of the domain. `convey` includes this part, in linearized and in replicate-weighted designs.
+
+If a poverty line varies from person to person, for example by region, it is a variable of the design:
+
+```{r lines}
+des <- update(des, line = ifelse(db040 %in% c("Vienna", "Tyrol"), 11000, 10000))
+svyfgt(~eqincome, subset(des, age > 60), g = 0, abs_thresh = ~line)
+```
+
+People with incomes equal to the threshold are poor. With `strict = TRUE`, only the ones with incomes below it are, which is the rule of some statistical offices. The difference matters when many incomes are equal to the threshold, such as a minimum wage.
+
+## Comparing domains
+
+`svyby()` estimates a measure in all the domains. With `thresh = TRUE`, the threshold, which is the same in all of them, is in the attribute `thresh`.
+
+```{r svyby}
+rates <- svyby(~eqincome, ~rb090, des, svyfgt, g = 0, type_thresh = "relq",
+               thresh = TRUE, covmat = TRUE)
+rates
+attr(rates, "thresh")
+```
+
+The estimates of two domains are correlated if the same clusters have people of both, or if they share a threshold. With `covmat = TRUE`, `svyby()` computes the covariances, and `svycontrast()` uses them in the standard error of a difference:
+
+```{r contrast}
+svycontrast(rates, c(female = 1, male = -1))
+```
+
+The covariances of a linearized design need `convey_prep()`, whatever the measure.
+
+To compare two variables in the same domain, give both to the function. The result has the covariance between the two estimates.
+
+```{r variables}
+des <- update(des, wage = ifelse(is.na(py010n), 0, py010n))
+ginis <- svygini(~eqincome + wage, subset(des, age > 24 & age < 65))
+ginis
+svycontrast(ginis, c(wage = 1, eqincome = -1))
+```

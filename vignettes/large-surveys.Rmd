@@ -1,0 +1,92 @@
+---
+title: "Large surveys: linearization, replicate weights, time and memory"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Large surveys: linearization, replicate weights, time and memory}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+```
+
+Household surveys of large countries have hundreds of thousands of people. This vignette compares the two ways of estimating standard errors in such surveys, linearization and replicate weights, and shows what takes time and memory.
+
+## Two ways of estimating a variance
+
+In a linearized design, created with `svydesign()`, each function computes the estimate and its linearized variable, a value for each person. The variance is the one of the estimated total of this variable, which takes one computation. In a replicate-weighted design, created with `svrepdesign()` or `as.svrepdesign()`, each function computes the estimate once for each set of replicate weights, and the variance is the one of these estimates.
+
+```{r example, message = FALSE}
+library(survey)
+library(convey)
+library(laeken)
+data(eusilc)
+names(eusilc) <- tolower(names(eusilc))
+
+lin <- svydesign(ids = ~rb030, strata = ~db040, weights = ~rb050, data = eusilc)
+lin <- convey_prep(lin)
+set.seed(1)
+rep <- convey_prep(as.svrepdesign(lin, type = "bootstrap", replicates = 100))
+
+svyarpr(~eqincome, lin)
+svyarpr(~eqincome, rep)
+```
+
+The choice often depends on what the statistical office publishes. If the file has the strata and the clusters, both ways are possible. If it has only replicate weights, use them: they include the sampling design and, in general, the calibration.
+
+Quantiles and relative thresholds need the density of the incomes at a point in linearized designs, and so a bandwidth. The argument `bandwidth` shows how much the standard error depends on it. The three rules are in the help page of `h_fun()`. The rule `"robust"` is meant for incomes with a heavy upper tail, such as wealth, where the other two can give standard errors that are much too large. In `svyarpr()`, only the default was matched with published results, so the other rules give a warning. The standard errors of replicate-weighted designs do not depend on a bandwidth.
+
+```{r bandwidth}
+sapply(c("N", "n", "robust"), function(b) SE(svyarpr(~eqincome, lin, bandwidth = b)))
+SE(svyarpr(~eqincome, rep))
+```
+
+## Time
+
+The table has the seconds that some functions of version 1.3.0 took in a computer with a processor of eight cores, using one of them. The data are simulated, with 40 people in each cluster and 20 clusters in each stratum, and the replicate-weighted design has 200 sets of weights.
+
+| | 100 thousand people, linearized | 100 thousand people, replicates | 400 thousand people, linearized | 400 thousand people, replicates |
+|:--|--:|--:|--:|--:|
+| `svygini()` | 0.1 | 0.4 | 0.8 | 1.6 |
+| `svyarpr()` | 0.1 | 0.6 | 0.7 | 2.6 |
+| `svyfgt()`, `g = 1`, relative threshold | 0.1 | 0.6 | 0.7 | 2.7 |
+| `svyqsr()` | 0.1 | 0.7 | 0.7 | 2.7 |
+| `svyby()` of `svyarpr()` in 10 regions | 1.0 | 4.6 | 7.6 | 22.4 |
+| creating the replicates with `as.svrepdesign()` | | 8.2 | | 90.1 |
+
+With replicate weights, the time grows with the number of replicates. The incomes are sorted only once, so 200 replicates take much less than 200 times one estimate.
+
+`svyby()` runs the function once for each domain, and each domain keeps all the rows of the full sample. The time therefore grows with the number of domains, not with their sizes.
+
+If the design has no replicate weights and the strata and clusters are known, linearization is faster, as it does not need to create the replicates.
+
+## Memory
+
+A design has a copy of the data, so select the variables that you need before creating it:
+
+```{r memory}
+design_size <- function(data)
+  format(object.size(svydesign(ids = ~rb030, strata = ~db040, weights = ~rb050, data = data)), "MB")
+design_size(eusilc)
+design_size(eusilc[c("rb030", "db040", "rb050", "eqincome", "rb090", "age")])
+```
+
+`convey_prep()` adds one or two numbers for each row, and not another copy of the data. `subset()` keeps all the rows, so a domain is as large as the full design. Remove the domains that you no longer need, or select them inside the call: `svygini(~eqincome, subset(des, age > 60))`.
+
+Replicate weights can take more memory than the data: 200 sets of weights for 400 thousand people are 80 million numbers, or 610 MB. The `survey` package compresses them by default, keeping each distinct row once. This helps a lot when the people of a cluster have the same factors, as in the designs created with `as.svrepdesign()`, and does not help if the published weights were calibrated person by person.
+
+A design in a database, created with the arguments `dbtype` and `dbname` of `svydesign()`, reads only the variables that each call uses.
+
+## Do not fork R with large data
+
+The `survey` package can distribute some computations over several processes, with the argument `multicore` or the option `survey.multicore`. Each process is a copy of the R session. The copies share the memory of the data at first, but R writes to this memory when it collects garbage, and each process creates its own weights and linearized variables. With a large survey, a few processes can use all the memory of the computer, which then becomes very slow or stops the processes.
+
+With large data, use one process. If the time matters, these steps help more:
+
+- keep only the variables that you need;
+- use linearization, if the strata and the clusters are known;
+- estimate several variables in one call, such as `svygini(~income + consumption, des)`;
+- save the results of long calls with `saveRDS()`.
+
+If you do need several processes, measure the memory of one of them before starting the others.
