@@ -151,7 +151,7 @@ svywatts.survey.design <-
            influence = FALSE ,
            ...) {
     # check the design
-    check_design(design , full = type_thresh != "abs")
+    check_design(design)
 
     # collect income data
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
@@ -238,7 +238,7 @@ svywatts.svyrep.design <-
            return.replicates = FALSE ,
            ...) {
     # check the design
-    check_design(design , full = type_thresh != "abs")
+    check_design(design)
 
     # collect income data
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
@@ -248,7 +248,7 @@ svywatts.svyrep.design <-
 
     # collect weights of the domain and of the full sample
     w <- as.vector(weights(design , "sampling"))
-    wf <- design$full_weights[design$full_index]
+    wf <- design$full_weights
 
     # treat missing values: rows with a weight of zero do not count
     if (na.rm) {
@@ -299,13 +299,7 @@ svywatts.svyrep.design <-
 
     # compute deff
     if (is.character(deff) || deff)
-      deff.estimate <-
-        variance / srs_variance(
-          lin ,
-          wf ,
-          dropped = design$full_weights[-design$full_index] ,
-          replace = identical(deff , "replace")
-        )
+      deff.estimate <- variance / srs_variance(lin , wf , replace = identical(deff , "replace"))
 
     # build result object
     rval <- as.vector(estimate)
@@ -315,7 +309,7 @@ svywatts.svyrep.design <-
     if (thresh) attr(rval , "thresh") <- rep.watts$thresh
     class(rval) <- c("cvystat" , "svrepstat")
     if (linearized) attr(rval , "linearized") <- lin
-    if (linearized) attr(rval , "index") <- as.numeric(design$full_index)
+    if (linearized) attr(rval , "index") <- as.numeric(seq_along(w))
 
     # keep replicates
     if (return.replicates) {

@@ -103,7 +103,7 @@ svyarpr.survey.design <-
            influence = FALSE,
            ...) {
     # check the design
-    check_design(design , full = TRUE)
+    check_design(design)
 
     # collect income data
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
@@ -175,14 +175,14 @@ svyarpr.svyrep.design <-
            return.replicates = FALSE,
            ...) {
     # check the design
-    check_design(design , full = TRUE)
+    check_design(design)
 
     # collect income data
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
 
     # collect weights of the domain and of the full sample
     w <- as.vector(weights(design , "sampling"))
-    wf <- design$full_weights[design$full_index]
+    wf <- design$full_weights
 
     # treat missing values: rows with a weight of zero do not count
     if (na.rm) {

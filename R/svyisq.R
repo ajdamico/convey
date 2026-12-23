@@ -236,7 +236,7 @@ svyisq.svyrep.design <-
     if (quantile) attr(rval , "quantile") <- qfun(w[rows] , alpha)
     class(rval) <- c("cvystat" , "svrepstat")
     if (linearized) attr(rval , "linearized") <- lin
-    if (linearized) attr(rval , "index") <- as.numeric(design$full_index)
+    if (linearized) attr(rval , "index") <- as.numeric(seq_along(w))
 
     # keep replicates
     if (return.replicates) {

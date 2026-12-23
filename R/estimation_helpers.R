@@ -8,7 +8,7 @@
 ### data ----------------------------------------------------------------------
 
 # stop if the design cannot be used
-check_design <- function(design , prepared = TRUE , full = FALSE) {
+check_design <- function(design , prepared = TRUE) {
 
   is.rep <- inherits(design , "svyrep.design")
 
@@ -24,7 +24,6 @@ check_design <- function(design , prepared = TRUE , full = FALSE) {
 
   w <- weights(design , "sampling")
   fw <- design$full_weights
-  if (is.rep) fw <- fw[design$full_index]
 
   if (length(w) != length(fw))
     stop(
@@ -36,11 +35,6 @@ check_design <- function(design , prepared = TRUE , full = FALSE) {
   if (any(w != 0 & w != fw) || (is.rep && design$combined.weights))
     stop(
       "the weights of the survey design object were changed after running the ?convey_prep function. if the weights are calibrated, run convey_prep() after the calibration."
-    )
-
-  if (full && length(fw) != length(design$full_weights))
-    stop(
-      "this measure needs the full sample, but the domain was selected with `[`, which drops rows from replicate-weighted designs. use subset() or svyby() to select the domain."
     )
 
   invisible(TRUE)
@@ -225,14 +219,13 @@ replicate_estimates <- function(design , w , rows , FUN) {
 ### variances -------------------------------------------------------------------
 
 # variance under simple random sampling of the total of the linearized variables
-srs_variance <- function(lin , w , dropped = NULL , replace = FALSE) {
+srs_variance <- function(lin , w , replace = FALSE) {
   lin <- as.matrix(lin)
-  n <- sum(w != 0) + sum(dropped != 0)
-  N <- sum(w) + sum(dropped)
+  n <- sum(w != 0)
+  N <- sum(w)
   center <- colSums(lin * w) / N
-  # the linearized variables of the dropped rows are zero
   dev <- sweep(lin , 2 , center)
-  s2 <- (crossprod(dev * w , dev) + sum(dropped) * tcrossprod(center)) / N * n / (n - 1)
+  s2 <- crossprod(dev * w , dev) / N * n / (n - 1)
   vsrs <- s2 * N ^ 2 / n
   if (n < 2) vsrs[] <- NA
   if (replace) vsrs else vsrs * (N - n) / N

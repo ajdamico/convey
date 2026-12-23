@@ -367,7 +367,7 @@ svylorenz.svyrep.design <-
     if (linearized)
       attr(rval , "index") <-
         if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
-        else as.numeric(design$full_index)
+        else as.numeric(seq_along(w))
 
     # keep replicates
     if (return.replicates) {

@@ -151,7 +151,7 @@ svyfgtdec.survey.design <-
            influence = FALSE ,
            ...) {
     # check the design
-    check_design(design , full = type_thresh != "abs")
+    check_design(design)
 
     # collect income data
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
@@ -234,7 +234,7 @@ svyfgtdec.svyrep.design <-
            return.replicates = FALSE ,
            ...) {
     # check the design
-    check_design(design , full = type_thresh != "abs")
+    check_design(design)
 
     # collect income data
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
@@ -244,7 +244,7 @@ svyfgtdec.svyrep.design <-
 
     # collect weights of the domain and of the full sample
     w <- as.vector(weights(design , "sampling"))
-    wf <- design$full_weights[design$full_index]
+    wf <- design$full_weights
 
     # treat missing values: rows with a weight of zero do not count
     if (na.rm) {
@@ -304,7 +304,7 @@ svyfgtdec.svyrep.design <-
     if (thresh) attr(rval , "thresh") <- rep.dec$thresh
     class(rval) <- c("cvystat" , "svrepstat" , "svystat")
     if (linearized) attr(rval , "linearized") <- lin
-    if (linearized) attr(rval , "index") <- as.numeric(design$full_index)
+    if (linearized) attr(rval , "index") <- as.numeric(seq_along(w))
 
     # keep replicates
     if (return.replicates) {

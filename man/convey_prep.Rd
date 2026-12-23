@@ -12,7 +12,6 @@ convey_prep(design)
 \value{
 the same survey object, with class \code{convey.design} added to its classes, and with:
 \item{full_weights}{the weights of the full sample, which do not change when the design is subsetted.}
-\item{full_index}{in replicate-weighted designs only, the positions of the rows of the design in the full sample (see \code{\link{subset.convey.design}}).}
 The attribute \code{full_design} is kept for compatibility with earlier versions. It is a list with the \code{repweights}, \code{scale} and \code{rscales} of a replicate-weighted design, and an empty list for other designs. It is not a copy of the design.
 }
 \description{
