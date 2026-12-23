@@ -7,14 +7,19 @@
 
 ### data ----------------------------------------------------------------------
 
-# stop if the design cannot be used
-check_design <- function(design , prepared = TRUE , full = FALSE) {
+# stop if the design cannot be used. only the measures that estimate a threshold from
+# the full sample need convey_prep.
+check_design <- function(design , prepared = full , full = FALSE) {
 
   is.rep <- inherits(design , "svyrep.design")
 
   if (is.null(design$full_weights)) {
     if (prepared || is.data.frame(design$pweights))
       stop(
+        if (prepared)
+          "this measure uses a threshold estimated from the full sample, and a survey design object does not tell whether its rows are the full sample or only a domain. "
+        else
+          "the weights of this design are stored as a data frame, which only convey_prep() converts. " ,
         "you must run the ?convey_prep function on your survey design object immediately after creating it with the ",
         if (is.rep) "svrepdesign()" else "svydesign()" ,
         " function or, if its weights are calibrated, immediately after the calibration."
@@ -44,6 +49,15 @@ check_design <- function(design , prepared = TRUE , full = FALSE) {
     )
 
   invisible(TRUE)
+}
+
+
+# weights of the full sample, for the rows of the design. a design without convey_prep
+# only has its own weights, which is all that absolute thresholds need.
+full_sample_weights <- function(design) {
+  if (is.null(design$full_weights)) return(as.vector(weights(design , "sampling")))
+  if (is.null(design$full_index)) design$full_weights
+  else design$full_weights[design$full_index]
 }
 
 
@@ -107,19 +121,21 @@ quantile_function <- function(y) {
 }
 
 
-# kernel estimate of the density of y at x ("F"), or of its product by y ("big_s")
-kernel_density <- function(y , w , x , h = NULL , FUN = "F") {
+# kernel estimate of the density of y at x ("F"), or of its product by y ("big_s").
+# h is the bandwidth, or the rule that computes it from y and w (see h_fun).
+kernel_density <- function(y , w , x , h = "N" , FUN = "F") {
   y <- y[w != 0]
   w <- w[w != 0]
   N <- sum(w)
-  if (is.null(h)) h <- h_fun(y , w)
+  if (!is.numeric(h)) h <- h_fun(y , w , h)
   vectf <- exp(-(((x - y) / h) ^ 2) / 2) / sqrt(2 * pi)
   if (FUN == "F") sum(vectf * w) / (N * h) else sum(vectf * w * y) / h
 }
 
 
 # linearized variable of a quantile
-quantile_linearized <- function(y , w , p , q , density = kernel_density(y , w , q)) {
+quantile_linearized <- function(y , w , p , q , bandwidth = "N" ,
+                                density = kernel_density(y , w , q , bandwidth)) {
   ifelse(w != 0 , -(1 / (sum(w) * density)) * ((y <= q) - p) , 0)
 }
 
@@ -133,12 +149,13 @@ relative_threshold <-
            percent ,
            quantiles ,
            design ,
+           bandwidth = "N" ,
            ...) {
 
     if (type_thresh == "relq") {
       q <- domain_quantile(y , wf , design , quantiles , ...)
       value <- percent * q
-      lin <- percent * quantile_linearized(y , wf , quantiles , q)
+      lin <- percent * quantile_linearized(y , wf , quantiles , q , bandwidth)
     } else if (type_thresh == "relm") {
       N <- sum(wf)
       mu <- sum(wf * y) / N
@@ -160,7 +177,7 @@ relative_threshold <-
 # brings across it: 1 if the person starts to count, such as in the poverty rate,
 # -1 if the person no longer counts, and 0 if h is continuous at the threshold.
 threshold_mean_linearized <-
-  function(y , w , estimate , threshold , h , dh , jump = 0) {
+  function(y , w , estimate , threshold , h , dh , jump = 0 , bandwidth = "N") {
     d <- w != 0
     N <- sum(w)
     th <- threshold$value
@@ -171,12 +188,15 @@ threshold_mean_linearized <-
     if (any(threshold$lin != 0 , na.rm = TRUE) || anyNA(threshold$lin)) {
       slope <-
         sum(w[d] * dh(y[d] , th)) / N +
-        (if (jump == 0) 0 else jump * kernel_density(y , w , th))
+        (if (jump == 0) 0 else jump * kernel_density(y , w , th , bandwidth))
       lin <- lin + slope * threshold$lin
     }
     lin
   }
 
+
+# people with incomes at the threshold count as poor, unless `strict`
+is_poor <- function(y , thresh , strict = FALSE) if (strict) y < thresh else y <= thresh
 
 # values of the selected rows, for objects that have one value or one per row
 rows_of <- function(x , rows) if (length(x) == 1) x else x[rows]
@@ -224,9 +244,18 @@ replicate_estimates <- function(design , w , rows , FUN) {
 
 ### variances -------------------------------------------------------------------
 
-# variance under simple random sampling of the total of the linearized variables
+# variance under simple random sampling of the total of the linearized variables. if
+# w has one column for each variable, the variables can have missing values in
+# different rows, and only the variances are computed, not the covariances.
 srs_variance <- function(lin , w , dropped = NULL , replace = FALSE) {
   lin <- as.matrix(lin)
+  if (is.matrix(w) && ncol(w) > 1) {
+    vsrs <- matrix(NA_real_ , ncol(w) , ncol(w))
+    for (v in seq_len(ncol(w)))
+      vsrs[v , v] <- srs_variance(lin[, v] , w[, v] , dropped , replace)
+    return(vsrs)
+  }
+  w <- as.vector(w)
   n <- sum(w != 0) + sum(dropped != 0)
   N <- sum(w) + sum(dropped)
   center <- colSums(lin * w) / N
@@ -239,20 +268,103 @@ srs_variance <- function(lin , w , dropped = NULL , replace = FALSE) {
 }
 
 
-# label of the estimate
-income_name <- function(formula) strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
+# linearized variables in the scale that the user asks for:
+#   "linearized": z , the linearized variable of Deville (1999)
+#   "influence": w z , the contribution of each row to the estimated total of z
+#   "hampel": N z , the influence function of Hampel (1974)
+#   "rif": estimate + N z , the recentered influence function
+# w has the weights of the domain and wf the ones of the full sample, which differ only
+# in measures with a threshold. N and the estimate are the ones of the domain. rows of
+# the domain that are not used because of missing values get a missing value in the last
+# two, so that a regression does not take them as zeros.
+# the influence function of a total takes N as known: N z - total.
+scale_linearized <- function(lin , w , estimate , return.if , design , wf = w , total = FALSE) {
+  if (return.if == "linearized") return(lin)
+  if (return.if == "influence") return(lin * wf)
+  # one column for each estimate, also when all of them use the same rows
+  w <- matrix(w , nrow(lin) , ncol(lin))
+  scaled <- sweep(lin , 2 , colSums(w) , "*")
+  if (total) scaled <- scaled - sweep(w != 0 , 2 , estimate , "*")
+  if (return.if == "rif") scaled <- scaled + sweep(w != 0 , 2 , estimate , "*")
+  scaled[w == 0 & as.vector(weights(design , "sampling")) != 0] <- NA
+  scaled
+}
+
+
+### names -----------------------------------------------------------------------
+
+# name of each estimate: the variables of the formula
+income_names <- function(formula) attr(terms.formula(formula) , "term.labels")
+
+# values that come with the estimates, such as thresholds. they only need names if
+# there are several variables.
+name_values <- function(x , labels) if (length(labels) > 1) stats::setNames(x , labels) else x
 
 
 ### arguments -----------------------------------------------------------------
 
+# functions that accept several variables, such as ~ y1 + y2
+check_variables <- function(formula) {
+  tt <- terms.formula(formula)
+  if (length(attr(tt , "term.labels")) == 0 || any(attr(tt , "order") > 1))
+    stop(
+      "formula= must have the names of one or more variables, such as ~ y or ~ y1 + y2." ,
+      call. = FALSE
+    )
+}
+
 check_one_variable <- function(x , argument = "formula") {
   if (length(attr(terms.formula(x) , "term.labels")) > 1)
     stop(
-      "convey package functions currently only support one variable in the `" ,
+      "this function accepts only one variable in the `" ,
       argument ,
-      "=` argument" ,
+      "=` argument. run it once for each variable." ,
       call. = FALSE
     )
+}
+
+# bandwidth of the densities: a rule or a number
+check_bandwidth <- function(bandwidth) {
+  if (length(bandwidth) != 1 ||
+      !(bandwidth %in% c("N" , "n" , "robust") || (is.numeric(bandwidth) && is.finite(bandwidth) && bandwidth > 0)))
+    stop(
+      'bandwidth= must be "N", "n", "robust" or a positive number, in the unit of the incomes. see ?h_fun for the rules.' ,
+      call. = FALSE
+    )
+}
+
+# warn about what was not matched with a published result: `strict`, or a bandwidth that
+# is not one of the `matched` rules. there is one warning for each call.
+warn_experimental <- function(strict = FALSE , bandwidth = "N" , matched = "N") {
+  features <-
+    c(
+      if (isTRUE(strict)) "strict = TRUE" ,
+      if (!(bandwidth %in% matched))
+        paste("bandwidth =" , if (is.character(bandwidth)) dQuote(bandwidth , FALSE) else bandwidth)
+    )
+  if (length(features) > 0)
+    warning(
+      warningCondition(
+        paste0(
+          "this call uses experimental features, which were not matched with a published result: " ,
+          paste(features , collapse = ", ") ,
+          ". see the help page of the function."
+        ) ,
+        class = "convey_experimental"
+      )
+    )
+}
+
+# show each of these warnings only once, when a function is called many times
+warn_experimental_once <- function(expr) {
+  shown <- character(0)
+  withCallingHandlers(
+    expr ,
+    convey_experimental = function(w) {
+      if (conditionMessage(w) %in% shown) invokeRestart("muffleWarning")
+      shown <<- c(shown , conditionMessage(w))
+    }
+  )
 }
 
 
@@ -324,3 +436,6 @@ replicate_threshold_measure <-
       thresh = thresh
     )
   }
+
+# name of the variable in the formula of the functions that accept only one
+income_name <- function(formula) strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]

@@ -137,7 +137,7 @@ svyrmir.survey.design <-
         stop(paste("zero records in the set of" , label , "people"))
       q <- domain_quantile(incvar , wg , design , quantiles , ...)
       list(value = q ,
-           lin = quantile_linearized(incvar , wg , quantiles , q , kernel_density(incvar , wg , q , h)))
+           lin = quantile_linearized(incvar , wg , quantiles , q , density = kernel_density(incvar , wg , q , h)))
     }
     MED1 <- group_quantile(agevar < agelim , "non-elderly")
     MED2 <- group_quantile(agevar >= agelim , "elderly")

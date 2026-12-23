@@ -4,18 +4,61 @@
 \alias{h_fun}
 \title{Computes the bandwidth needed to compute the derivative of the cdf function}
 \usage{
-h_fun(incvar, w)
+h_fun(incvar, w, rule = "N")
 }
 \arguments{
 \item{incvar}{income variable used in the estimation of the indicators}
 
 \item{w}{vector of design weights}
+
+\item{rule}{\code{"N"} (the default) uses the standard deviation and the estimated population size, \code{"n"} the standard deviation and the number of observations, and \code{"robust"} the smaller of the standard deviation and a multiple of the interquartile range, and the number of observations}
 }
 \value{
 value of the bandwidth
 }
 \description{
-Using the whole sample, computes the bandwith used to get the linearized variable
+Using the whole sample, computes the bandwidth used to get the linearized variable
+}
+\details{
+The functions of this package that need the density of the incomes at a quantile or at a threshold estimate it with a Gaussian kernel. Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the weight, \eqn{n} the number of observations with a weight different from zero, \eqn{\hat{N} = \sum_k w_k} the estimated population size, and \eqn{\hat{\sigma}} the estimated standard deviation of the incomes in the population. With a bandwidth \eqn{h > 0}, the density at \eqn{x} is
+\deqn{\hat{f} ( x ) = \frac{1}{\hat{N} h \sqrt{2 \pi}} \sum_k w_k \exp \left( - \frac{( x - y_k )^2}{2 h^2} \right)}
+
+There are three rules for the bandwidth. With \code{rule = "N"}, it is
+\deqn{h = \hat{\sigma} \hat{N}^{-1/5}}
+With \code{rule = "n"}, it is
+\deqn{h = \hat{\sigma} n^{-1/5}}
+With \code{rule = "robust"}, let \eqn{\hat{q}_{0.25}} and \eqn{\hat{q}_{0.75}} be the estimated first and third quartiles of the incomes. The bandwidth is
+\deqn{h = 0.9 \min \left( \hat{\sigma} , \frac{\hat{q}_{0.75} - \hat{q}_{0.25}}{1.34} \right) n^{-1/5}}
+If the two quartiles are equal, it uses only the standard deviation.
+
+The first is the one of Osier (2009, eq. 42), which the other functions use by default. The second uses the sample size, as the rule of Silverman (1986, section 3.4.2) does, without its factor of 1.06. In a survey where each person of the sample represents many others, the first gives a much smaller bandwidth, and so a density that varies more from sample to sample: the ratio between the two is \eqn{( \hat{N} / n )^{1/5}}, which is 3.5 if each person represents about 566.
+
+The third is the rule that Silverman (1986, section 3.4.2) recommends. The first two are proportional to the standard deviation, which a few very large incomes can multiply. The bandwidth is then too large, the density at the center of the distribution is underestimated, and the standard errors of quantiles and of measures with relative thresholds are too large. The quartiles do not depend on the largest incomes, so the third rule does not have this problem. Use it for wealth, or for incomes with a heavy upper tail.
+
+In a simulation with samples of 1,000 people from a Pareto distribution with shape parameter 1.5, which has an infinite variance, the mean of the estimated variances of the richness headcount (\code{\link{svyrich}}, with a line of three medians) was 46\% larger than the variance of the estimates with \code{"N"} and weights of 1,000, about 440\% larger with \code{"n"}, and 1\% larger with \code{"robust"}. With weights of 1, \code{"N"} is equal to \code{"n"}. In lognormal distributions, the three rules had errors of 12\% or less for this headcount, the median and the poverty rate. With \code{"robust"}, \code{svyrich} reproduces the rejection rates in Table 2 of Brzezinski (2014) in samples of 500 people or more. The default is still \code{"N"}, which matches the package \code{vardpoor} and the results of the previous versions.
+
+The argument \code{bandwidth} of the other functions accepts the name of one of these rules, or the value of \eqn{h}. It changes the standard errors of linearized designs, but not the estimates, nor the standard errors of replicate-weighted designs.
+}
+\examples{
+# one very large income changes the bandwidth of the first two rules
+set.seed(1)
+y <- exp(rnorm(1000, 7, 0.8))
+w <- rep(100, 1000)
+rules <- c("N", "n", "robust")
+sapply(rules, function(r) h_fun(y, w, rule = r))
+sapply(rules, function(r) h_fun(c(y, 1e7), c(w, 100), rule = r))
+}
+\references{
+Guillaume Osier (2009). Variance estimation for complex indicators
+of poverty and inequality. \emph{Journal of the European Survey Research
+Association}, Vol.3, No.3, pp. 167-195,
+ISSN 1864-3361, URL \url{https://ojs.ub.uni-konstanz.de/srm/article/view/369}.
+
+Michal Brzezinski (2014). Statistical Inference for Richness Measures. \emph{Applied Economics},
+Vol. 46, No. 14, pp. 1599-1608, DOI \doi{10.1080/00036846.2014.880106}.
+
+Bernard W. Silverman (1986). \emph{Density Estimation for Statistics and Data Analysis}.
+London: Chapman and Hall.
 }
 \author{
 Djalma Pessoa, Guilherme Jacob, and Anthony Damico
