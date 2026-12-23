@@ -33,7 +33,7 @@
 
 \item{drop.empty.groups}{if \code{FALSE}, report \code{NA} for empty groups, otherwise drop them from the output}
 
-\item{multicore}{use the \code{parallel} package to distribute the domains over several processors? Not used if \code{covmat} or \code{influence} is \code{TRUE} in a linearized design.}
+\item{multicore}{use the \code{parallel} package to distribute the domains over several processors? Not used with \code{thresh = TRUE}, or if \code{covmat} or \code{influence} is \code{TRUE} in a linearized design.}
 }
 \value{
 an object of class \code{svyby}. See \code{\link[survey]{svyby}}.
@@ -45,6 +45,8 @@ computes estimates on the domains defined by one or more factors. it takes the s
 Each domain keeps all the rows of the full sample, with weights of zero outside the domain (see \code{\link{subset.convey.design}}). A poverty or richness threshold that is relative to the whole population is therefore the same in all the domains, and its variance is included in the variance of each domain.
 
 With \code{covmat = TRUE}, the covariances of linearized designs are computed from the influence functions of the domains, which \code{FUN} must return when called with \code{influence = TRUE}. The covariances of replicate-weighted designs are computed from the replicates, which \code{FUN} must return when called with \code{return.replicates = TRUE}. All the functions of the convey package do it. The covariances include the part that comes from a threshold shared by the domains.
+
+With \code{thresh = TRUE}, which \code{\link{svyfgt}}, \code{\link{svyfgtdec}}, \code{\link{svywatts}}, \code{\link{svywattsdec}}, \code{\link{svyrich}} and \code{\link{svyrmpg}} accept, the threshold is in the attribute \code{thresh} of the result, because it is the same in all the domains.
 
 If \code{FUN} is a function of the survey package, such as \code{\link[survey]{svymean}}, the result is the one of \code{\link[survey]{svyby}}.
 }
@@ -62,6 +64,11 @@ arpr_sex
 
 # difference between the two rates
 svycontrast( arpr_sex , c( male = -1 , female = 1 ) )
+
+# the threshold used in all the domains
+gap_sex <-
+  svyby( ~ eqincome , ~ rb090 , des_eusilc , svyfgt , g = 1 , type_thresh = "relq" , thresh = TRUE )
+attr( gap_sex , "thresh" )
 
 }
 \seealso{

@@ -318,12 +318,14 @@ load_variables <- function(design , ...) {
 #' @param covmat if \code{TRUE}, compute the covariances between the estimates of the domains, for use with \code{\link[survey]{svycontrast}}
 #' @param influence if \code{TRUE}, return the influence functions of all domains in the attribute \code{influence}. Only for linearized designs.
 #' @param drop.empty.groups if \code{FALSE}, report \code{NA} for empty groups, otherwise drop them from the output
-#' @param multicore use the \code{parallel} package to distribute the domains over several processors? Not used if \code{covmat} or \code{influence} is \code{TRUE} in a linearized design.
+#' @param multicore use the \code{parallel} package to distribute the domains over several processors? Not used with \code{thresh = TRUE}, or if \code{covmat} or \code{influence} is \code{TRUE} in a linearized design.
 #'
 #' @details
 #' Each domain keeps all the rows of the full sample, with weights of zero outside the domain (see \code{\link{subset.convey.design}}). A poverty or richness threshold that is relative to the whole population is therefore the same in all the domains, and its variance is included in the variance of each domain.
 #'
 #' With \code{covmat = TRUE}, the covariances of linearized designs are computed from the influence functions of the domains, which \code{FUN} must return when called with \code{influence = TRUE}. The covariances of replicate-weighted designs are computed from the replicates, which \code{FUN} must return when called with \code{return.replicates = TRUE}. All the functions of the convey package do it. The covariances include the part that comes from a threshold shared by the domains.
+#'
+#' With \code{thresh = TRUE}, which \code{\link{svyfgt}}, \code{\link{svyfgtdec}}, \code{\link{svywatts}}, \code{\link{svywattsdec}}, \code{\link{svyrich}} and \code{\link{svyrmpg}} accept, the threshold is in the attribute \code{thresh} of the result, because it is the same in all the domains.
 #'
 #' If \code{FUN} is a function of the survey package, such as \code{\link[survey]{svymean}}, the result is the one of \code{\link[survey]{svyby}}.
 #'
@@ -349,6 +351,11 @@ load_variables <- function(design , ...) {
 #'
 #' # difference between the two rates
 #' svycontrast( arpr_sex , c( male = -1 , female = 1 ) )
+#'
+#' # the threshold used in all the domains
+#' gap_sex <-
+#'   svyby( ~ eqincome , ~ rb090 , des_eusilc , svyfgt , g = 1 , type_thresh = "relq" , thresh = TRUE )
+#' attr( gap_sex , "thresh" )
 #'
 #' @importFrom survey svyby
 #' @export
@@ -391,10 +398,30 @@ svyby.convey.design <-
     is.rep <- inherits(design , "svyrep.design")
     by.influence <- !is.rep && (covmat || influence)
 
+    # keep the threshold that FUN returns with thresh = TRUE, for all the domains. the
+    # one that is relative to the full sample is the same in all of them.
+    # (the other arguments are not evaluated here, because FUN may not use them)
+    wants_thresh <- function(... , thresh = FALSE) isTRUE(thresh)
+    by.thresh <- wants_thresh(...)
+    thresholds <- list()
+    estimate_domain <- FUN
+    if (by.thresh) {
+      estimate_domain <- function(data , domain , ...) {
+        rval <- FUN(data , domain , ...)
+        thresh <- attr(rval , "thresh")
+        # with return.replicates = TRUE, the estimates are inside a list
+        if (is.null(thresh) && is.list(rval)) thresh <- attr(rval[[1]] , "thresh")
+        thresholds[[length(thresholds) + 1L]] <<- thresh
+        rval
+      }
+      # the thresholds would be lost in the child processes
+      multicore <- FALSE
+    }
+
     # keep the influence functions and the group of each domain
     infs <- list()
     groups <- integer(0)
-    domain_function <- FUN
+    domain_function <- estimate_domain
     if (by.influence) {
       byfactor <-
         do.call("interaction" , if (inherits(by , "formula"))
@@ -402,7 +429,7 @@ svyby.convey.design <-
           else
             as.data.frame(by))
       domain_function <- function(data , domain , ...) {
-        rval <- FUN(data , domain , ... , influence = TRUE)
+        rval <- estimate_domain(data , domain , ... , influence = TRUE)
         inf <- attr(rval , "influence")
         if (is.null(inf)) stop("FUN does not return influence functions")
         infs[[length(infs) + 1L]] <<- as.matrix(inf)
@@ -418,7 +445,7 @@ svyby.convey.design <-
     by_domains <- utils::getS3method("svyby" , "default" , envir = asNamespace("survey"))
     class(design) <- c("convey.domains" , class(design))
     rval <-
-      by_domains(
+      warn_experimental_once(by_domains(
         formula ,
         by ,
         design ,
@@ -427,7 +454,7 @@ svyby.convey.design <-
         covmat = covmat && is.rep ,
         drop.empty.groups = drop.empty.groups ,
         multicore = multicore
-      )
+      ))
 
     if (by.influence) {
 
@@ -456,6 +483,8 @@ svyby.convey.design <-
       if (influence) attr(rval , "influence") <- infs
 
     }
+
+    if (length(unique(thresholds)) == 1) attr(rval , "thresh") <- thresholds[[1]]
 
     attr(rval , "svyby")$statistic <- fun.name
     attr(rval , "call") <- sys.call()
