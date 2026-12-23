@@ -23,6 +23,7 @@ svylorenz(formula, design, ...)
   deff = FALSE,
   linearized = FALSE,
   influence = FALSE,
+  return.if = c("none", "linearized", "influence", "hampel", "rif"),
   ...
 )
 
@@ -40,6 +41,7 @@ svylorenz(formula, design, ...)
   deff = FALSE,
   linearized = FALSE,
   return.replicates = FALSE,
+  return.if = c("none", "linearized", "influence", "hampel", "rif"),
   ...
 )
 
@@ -64,7 +66,7 @@ svylorenz(formula, design, ...)
 
 \item{ci}{Should the confidence interval be plotted? Defaults to \code{TRUE}.}
 
-\item{alpha}{a number that especifies de confidence level for the graph.}
+\item{alpha}{a number that specifies de confidence level for the graph.}
 
 \item{na.rm}{Should cases with missing values be dropped? Defaults to \code{FALSE}.}
 
@@ -73,6 +75,8 @@ svylorenz(formula, design, ...)
 \item{linearized}{Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.}
 
 \item{influence}{Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.}
+
+\item{return.if}{Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.}
 
 \item{return.replicates}{Return the replicate estimates?}
 }
@@ -84,13 +88,45 @@ and a "\code{SE}" attribute giving the standard errors of the estimates.
 Estimate the Lorenz curve, an inequality graph
 }
 \details{
-you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 
 Notice that the 'empirical' curve is observation-based and is the one actually used to calculate the Gini index.
 On the other hand, the quantile-based curve is used to estimate the shares, SEs and confidence intervals.
 
-This way, as the number of quantiles of the quantile-based function increases, the quantile-based curve approacches the observation-based curve.
+This way, as the number of quantiles of the quantile-based function increases, the quantile-based curve approaches the observation-based curve.
 }
+\section{Formulas}{
+
+Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{Y} = \sum_k w_k y_k} the estimated total income, \eqn{\hat{N} = \sum_k w_k} the estimated population size, \eqn{p} one of the \code{quantiles}, and \eqn{\hat{q}_p} the quantile of order \eqn{p}, interpolated between two observed incomes. With \eqn{\hat{Y}_p} the total income of the poorest \eqn{p \hat{N}} people, where the last person enters with the part of the weight that completes \eqn{p \hat{N}}, the estimator is
+\deqn{\hat{L} ( p ) = \frac{\hat{Y}_p}{\hat{Y}}}
+With \eqn{A_k} an indicator that is 1 if \eqn{y_k \leq \hat{q}_p} and 0 otherwise, its linearized variable, in the domain, is
+\deqn{z_k = \frac{( y_k - \hat{q}_p ) A_k + p \hat{q}_p - y_k \hat{L} ( p )}{\hat{Y}}}
+
+It is zero for \eqn{p = 0} and \eqn{p = 1}, where the curve is known.
+}
+
+\section{Linearized variables and influence functions}{
+
+Let \eqn{w_k} be the sampling weight of person \eqn{k}, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size of the domain, and \eqn{\hat{\theta}} the estimate. The linearized variable \eqn{z_k} (Deville, 1999) is the derivative of the estimate with respect to the weight of person \eqn{k}. The variance of \eqn{\hat{\theta}} is approximated by the variance of the estimated total \eqn{\sum_k w_k z_k}.
+
+The argument \code{return.if} chooses what is returned, in an attribute with the name of the choice:
+\describe{
+\item{\code{"none"}}{nothing (the default).}
+\item{\code{"linearized"}}{\eqn{z_k}. The same as \code{linearized = TRUE}.}
+\item{\code{"influence"}}{\eqn{w_k z_k}, the part of each row in the estimated total. The same as \code{influence = TRUE}.}
+\item{\code{"hampel"}}{\eqn{\hat{N} z_k}, the influence function of Hampel (1974).}
+\item{\code{"rif"}}{\eqn{\hat{\theta} + \hat{N} z_k}, the recentered influence function of Firpo, Fortin and Lemieux (2009), the dependent variable of their regressions.}
+}
+
+The attribute is a matrix with one row for each row of the design and one column for each estimate. Rows outside the domain have zeros, except in measures with a relative threshold: the threshold is estimated from the full sample, so \eqn{z_k} is not zero for people outside the domain. For them, \eqn{w_k} in \code{"influence"} is the weight of the full sample, and \code{"rif"} does not add \eqn{\hat{\theta}}. With \code{na.rm = TRUE}, rows of the domain that are dropped have zeros in the first two scales, as they do not count in the variance, and \code{NA} in the last two, so that a regression drops them too.
+
+The weighted mean of the recentered influence function is the estimate. For the Gini coefficient, the difference is of the order of the ratio between a weight and \eqn{\hat{N}}. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
+
+\code{\link{svyisq}} estimates a total, which grows with the population. Its influence function takes \eqn{\hat{N}} as known: \eqn{\hat{N} z_k - \hat{\theta}} in \code{"hampel"}, and \eqn{\hat{N} z_k} in \code{"rif"}.
+
+\code{return.if} also works in replicate-weighted designs, where \code{influence = TRUE} is ignored. The variance of these designs comes from the replicates, not from the linearized variables.
+}
+
 \examples{
 
 library(survey)

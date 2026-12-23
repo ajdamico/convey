@@ -3,7 +3,7 @@
 #' Computes the linearized variable of the total in the lower tail of
 #' the distribution of a variable.
 #'
-#' @param formula a formula specifying the income variable
+#' @param formula a formula specifying the income variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
 #' @param alpha the order of the quantile
 #' @param upper return the total in the total in the upper tail. Defaults to \code{FALSE}.
@@ -12,18 +12,41 @@
 #' @param deff Return the design effect (see \code{survey::svymean})
 #' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
 #' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
+#' @param return.if Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.
+#' @param bandwidth bandwidth of the estimated densities: \code{"N"} (the default), \code{"n"} or \code{"robust"}, which are the rules of \code{\link{h_fun}}, or a positive number, in the unit of the incomes. The rule \code{"robust"} is meant for incomes with a heavy upper tail. Only the default was matched with published results; the other options are experimental, and give a warning. It changes the standard errors of linearized designs, not the estimates.
 #' @param return.replicates Return the replicate estimates?
 #' @param ... future expansion. not used.
 #'
+#' @section Formulas:
+#' Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{Y} = \sum_k w_k y_k} the estimated total income, \eqn{\alpha} the argument \code{alpha}, \eqn{\hat{q}_{\alpha}} the quantile of order \eqn{\alpha}, \eqn{z_k^{q}} its linearized variable (both in \code{\link{svyiqalpha}}), and \eqn{A_k} an indicator that is 1 if \eqn{y_k \leq \hat{q}_{\alpha}} and 0 otherwise. The estimator of the total income of the lower tail is
+#' \deqn{\hat{S} = \sum_k w_k y_k A_k}
+#' and its linearized variable, in the domain, is
+#' \deqn{z_k = y_k A_k + \hat{S}' z_k^{q}}
+#' where \eqn{\hat{S}'} is a kernel estimate of the derivative of the total with respect to the quantile, with the bandwidth \eqn{h} of \code{\link{h_fun}}:
+#' \deqn{\hat{S}' = \frac{1}{h \sqrt{2 \pi}} \sum_k w_k y_k \exp \left( - \frac{( \hat{q}_{\alpha} - y_k )^2}{2 h^2} \right)}
+#'
+#' With \code{upper = TRUE}, the estimate is \eqn{\hat{Y} - \hat{S}} and the linearized variable is \eqn{y_k - z_k}. Incomes equal to the quantile are in the lower tail.
+#'
+#' @inheritSection linearized_variables Linearized variables and influence functions
+#' @inheritSection linearized_variables Several variables
+#'
+#' @section Comparison with published results:
+#' Divided by the total income, the results reproduce the shares of the bottom 20\% and of the top 5\% in the household income of the United States in 2022, and their margins of error, in Table A-3 of the report P60-279 of the U.S. Census Bureau: 3.0\% (0.05) and 23.5\% (0.40). For the top 20\%, the margin of error is the same (0.34) and the share is 52.2\%, against 52.1\% in the table. These margins of error come from replicate weights.
+#'
+#' For linearized designs, the linearized variable is the one of Osier (2009, appendix, section 4.2).
+#'
 #' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
 #'
-#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+#' @details this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
 #' @author Djalma Pessoa, Guilherme Jacob, and Anthony Damico
 #'
 #' @seealso \code{\link{svyarpr}}
 #'
-#' @references Guillaume Osier (2009). Variance estimation for complex indicators
+#' @references Gloria Guzman and Melissa Kollar (2023). \emph{Income in the United States: 2022}. Current Population Reports P60-279.
+#' Washington, DC: U.S. Census Bureau.
+#'
+#' Guillaume Osier (2009). Variance estimation for complex indicators
 #' of poverty and inequality. \emph{Journal of the European Survey Research
 #' Association}, Vol.3, No.3, pp. 167-195,
 #' ISSN 1864-3361, URL \url{https://ojs.ub.uni-konstanz.de/srm/article/view/369}.
@@ -87,56 +110,64 @@
 #' @export
 svyisq <-
   function(formula, design, ...) {
-    check_one_variable(formula)
+    check_variables(formula)
     UseMethod("svyisq", design)
   }
 
 #' @rdname svyisq
 #' @export
 svyisq.survey.design <-
-  function(formula,
-           design,
-           alpha,
-           quantile = FALSE,
+  function(formula ,
+           design ,
+           alpha ,
+           quantile = FALSE ,
            upper = FALSE ,
-           na.rm = FALSE,
+           na.rm = FALSE ,
            deff = FALSE ,
            linearized = FALSE ,
            influence = FALSE ,
+           return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
+           bandwidth = "N" ,
            ...) {
-    # check the design
+    # check the arguments and the design
+    return.if <- match.arg(return.if)
+    check_bandwidth(bandwidth)
     check_design(design)
+    warn_experimental(bandwidth = bandwidth)
 
-    # collect income data
-    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    # collect income data, with one column for each variable
+    incvar <-
+      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
 
-    # collect weights of the domain
-    w <- as.vector(weights(design , "sampling"))
+    # name of each estimate
+    labels <- income_names(formula)
+
+    # collect weights of the domain, with one column for each variable
+    w <- matrix(weights(design , "sampling") , nrow(incvar) , length(labels))
 
     # treat missing values: rows with a weight of zero do not count
     if (na.rm) w[is.na(incvar)] <- 0
     incvar[w == 0] <- 0
 
-    # compute value and linearized variable
-    isq <- isq_linearized(incvar , w , alpha , upper)
-
-    # point estimate
-    estimate <- isq$value
-
-    # name of the estimate
-    labels <- income_name(formula)
-
-    # linearized variable
-    lin <- as.matrix(isq$lin)
-    lin[w == 0 , ] <- 0
-    dimnames(lin) <- list(rownames(design$variables) , labels)
+    # point estimates and linearized variables
+    estimate <- rep(NA_real_ , length(labels))
+    lin <- matrix(0 , nrow(incvar) , length(labels) , dimnames = list(rownames(design$variables) , labels))
+    q_alpha <- name_values(rep(NA_real_ , length(labels)) , labels)
+    for (v in seq_along(labels)) {
+      isq <- isq_linearized(incvar[, v] , w[, v] , alpha , upper , bandwidth)
+      estimate[v] <- isq$value
+      q_alpha[v] <- isq$quantile
+      lin[, v] <- isq$lin
+    }
+    lin[w == 0] <- 0
 
     # compute variance. it is missing if the estimate cannot be computed
-    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
-    if (all(is.finite(lin * w)) && !is.na(estimate))
-      variance[] <-
+    valid <- colSums(!is.finite(lin * w)) == 0 & !is.na(estimate)
+    variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
+    if (any(valid))
+      variance[valid , valid] <-
         survey::svyrecvar(
-          lin * w ,
+          (lin * w)[, valid , drop = FALSE] ,
           design$cluster ,
           design$strata ,
           design$fpc ,
@@ -149,15 +180,20 @@ svyisq.survey.design <-
       deff.estimate <- variance / srs_variance(lin , w , replace = identical(deff , "replace"))
 
     # build result object
-    rval <- as.vector(estimate)
+    rval <- estimate
     names(rval) <- labels
     attr(rval , "var") <- variance
     attr(rval , "statistic") <- "isq"
-    if (quantile) attr(rval , "quantile") <- isq$quantile
+    if (quantile) attr(rval , "quantile") <- q_alpha
     class(rval) <- c("cvystat" , "svystat")
     if (linearized) attr(rval , "linearized") <- lin
     if (influence) attr(rval , "influence") <- lin * w
-    if (linearized || influence) attr(rval , "index") <- as.numeric(seq_along(w))
+    if (return.if != "none")
+      attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design , total = TRUE)
+    if (linearized || influence || return.if != "none")
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(seq_len(nrow(lin)))
     if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
     rval
@@ -166,62 +202,77 @@ svyisq.survey.design <-
 #' @rdname svyisq
 #' @export
 svyisq.svyrep.design <-
-  function(formula,
-           design,
-           alpha,
-           quantile = FALSE,
+  function(formula ,
+           design ,
+           alpha ,
+           quantile = FALSE ,
            upper = FALSE ,
-           na.rm = FALSE,
+           na.rm = FALSE ,
            deff = FALSE ,
            linearized = FALSE ,
            return.replicates = FALSE ,
+           return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
+           bandwidth = "N" ,
            ...) {
-    # check the design
+    # check the arguments and the design
+    return.if <- match.arg(return.if)
+    check_bandwidth(bandwidth)
     check_design(design)
+    warn_experimental(bandwidth = bandwidth)
 
-    # collect income data
-    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    # collect income data, with one column for each variable
+    incvar <-
+      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
 
-    # collect weights of the domain
-    w <- as.vector(weights(design , "sampling"))
+    # name of each estimate
+    labels <- income_names(formula)
+
+    # collect weights of the domain, with one column for each variable
+    w <- matrix(weights(design , "sampling") , nrow(incvar) , length(labels))
 
     # treat missing values: rows with a weight of zero do not count
     if (na.rm) w[is.na(incvar)] <- 0
     incvar[w == 0] <- 0
 
-    # rows used by the replicates
-    rows <- which(w != 0)
-    y <- incvar[rows]
+    # point estimates and replicates
+    estimate <- rep(NA_real_ , length(labels))
+    qq <- list()
+    q_alpha <- name_values(rep(NA_real_ , length(labels)) , labels)
+    for (v in seq_along(labels)) {
+      # rows used by the replicates
+      rows <- which(w[, v] != 0)
+      y <- incvar[rows , v]
 
-    # compute point estimate and replicates
-    qfun <- quantile_function(y)
-    ComputeIsq <- function(w) {
-      below <- sum(y * (y <= qfun(w , alpha)) * w)
-      if (upper) sum(w * y) - below else below
+      qfun <- quantile_function(y)
+      q_alpha[v] <- qfun(w[rows , v] , alpha)
+      ComputeIsq <- function(w) {
+        below <- sum(y * (y <= qfun(w , alpha)) * w)
+        if (upper) sum(w * y) - below else below
+      }
+      estimate[v] <- ComputeIsq(w[rows , v])
+      qq[[v]] <- replicate_estimates(design , w[, v] , rows , ComputeIsq)
     }
-    estimate <- ComputeIsq(w[rows])
-    qq <- replicate_estimates(design , w , rows , ComputeIsq)
-
-    # name of the estimate
-    labels <- income_name(formula)
+    qq <- do.call(cbind , qq)
 
     # compute variance. it is missing if a replicate cannot be computed
-    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
-    if (!anyNA(qq))
-      variance[] <-
+    valid <- colSums(is.na(qq)) == 0
+    variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
+    if (any(valid))
+      variance[valid , valid] <-
         survey::svrVar(
-          qq ,
+          qq[, valid , drop = FALSE] ,
           design$scale ,
           design$rscales ,
           mse = design$mse ,
-          coef = as.vector(estimate)
+          coef = estimate[valid]
         )
 
-    # linearized variable
-    if (linearized || is.character(deff) || deff) {
-      lin <- as.matrix(isq_linearized(incvar , w , alpha , upper)$lin)
-      lin[w == 0 , ] <- 0
-      dimnames(lin) <- list(rownames(design$variables) , labels)
+    # linearized variables
+    if (linearized || return.if != "none" || is.character(deff) || deff) {
+      lin <- matrix(0 , nrow(incvar) , length(labels) , dimnames = list(rownames(design$variables) , labels))
+      for (v in seq_along(labels))
+        lin[, v] <- isq_linearized(incvar[, v] , w[, v] , alpha , upper , bandwidth)$lin
+      lin[w == 0] <- 0
     }
 
     # compute deff
@@ -229,18 +280,23 @@ svyisq.svyrep.design <-
       deff.estimate <- variance / srs_variance(lin , w , replace = identical(deff , "replace"))
 
     # build result object
-    rval <- as.vector(estimate)
+    rval <- estimate
     names(rval) <- labels
     attr(rval , "var") <- variance
     attr(rval , "statistic") <- "isq"
-    if (quantile) attr(rval , "quantile") <- qfun(w[rows] , alpha)
+    if (quantile) attr(rval , "quantile") <- q_alpha
     class(rval) <- c("cvystat" , "svrepstat")
     if (linearized) attr(rval , "linearized") <- lin
-    if (linearized) attr(rval , "index") <- as.numeric(design$full_index)
+    if (return.if != "none")
+      attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design , total = TRUE)
+    if (linearized || return.if != "none")
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(design$full_index)
 
     # keep replicates
     if (return.replicates) {
-      if (is.matrix(qq)) colnames(qq) <- labels
+      if (length(labels) == 1) qq <- as.vector(qq) else colnames(qq) <- labels
       attr(qq , "scale") <- design$scale
       attr(qq , "rscales") <- design$rscales
       attr(qq , "mse") <- design$mse
@@ -263,11 +319,12 @@ svyisq.DBIsvydesign <-
   }
 
 # total income below (or above) a quantile, and its linearized variable
-isq_linearized <- function(y , w , alpha , upper = FALSE) {
+isq_linearized <- function(y , w , alpha , upper = FALSE , bandwidth = "N") {
   q_alpha <- computeQuantiles(y , w , alpha)
   value <- sum(y * (y <= q_alpha) * w)
-  iq <- quantile_linearized(y , w , alpha , q_alpha)
-  lin <- y * (y <= q_alpha) + kernel_density(y , w , q_alpha , FUN = "big_s") * iq
+  iq <- quantile_linearized(y , w , alpha , q_alpha , bandwidth)
+  lin <-
+    y * (y <= q_alpha) + kernel_density(y , w , q_alpha , bandwidth , FUN = "big_s") * iq
   if (upper) {
     value <- sum(w * y) - value
     lin <- y - lin

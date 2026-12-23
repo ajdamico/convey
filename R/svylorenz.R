@@ -6,7 +6,7 @@
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
 #' @param quantiles a sequence of probabilities that defines the quantiles sum to be calculated
 #' @param ci Should the confidence interval be plotted? Defaults to \code{TRUE}.
-#' @param alpha a number that especifies de confidence level for the graph.
+#' @param alpha a number that specifies de confidence level for the graph.
 #' @param empirical Should an empirical Lorenz curve be estimated as well? Defaults to \code{FALSE}.
 #' @param plot Should the Lorenz curve be plotted? Defaults to \code{TRUE}.
 #' @param add Should a new curve be plotted on the current graph?
@@ -15,15 +15,26 @@
 #' @param deff Return the design effect (see \code{survey::svymean})
 #' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
 #' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
+#' @param return.if Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.
 #' @param return.replicates Return the replicate estimates?
 #' @param ... additional arguments passed to \code{plot} methods
 #'
-#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+#' @details this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
 #' Notice that the 'empirical' curve is observation-based and is the one actually used to calculate the Gini index.
 #' On the other hand, the quantile-based curve is used to estimate the shares, SEs and confidence intervals.
 #'
-#' This way, as the number of quantiles of the quantile-based function increases, the quantile-based curve approacches the observation-based curve.
+#' This way, as the number of quantiles of the quantile-based function increases, the quantile-based curve approaches the observation-based curve.
+#'
+#' @section Formulas:
+#' Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{Y} = \sum_k w_k y_k} the estimated total income, \eqn{\hat{N} = \sum_k w_k} the estimated population size, \eqn{p} one of the \code{quantiles}, and \eqn{\hat{q}_p} the quantile of order \eqn{p}, interpolated between two observed incomes. With \eqn{\hat{Y}_p} the total income of the poorest \eqn{p \hat{N}} people, where the last person enters with the part of the weight that completes \eqn{p \hat{N}}, the estimator is
+#' \deqn{\hat{L} ( p ) = \frac{\hat{Y}_p}{\hat{Y}}}
+#' With \eqn{A_k} an indicator that is 1 if \eqn{y_k \leq \hat{q}_p} and 0 otherwise, its linearized variable, in the domain, is
+#' \deqn{z_k = \frac{( y_k - \hat{q}_p ) A_k + p \hat{q}_p - y_k \hat{L} ( p )}{\hat{Y}}}
+#'
+#' It is zero for \eqn{p = 0} and \eqn{p = 1}, where the curve is known.
+#'
+#' @inheritSection linearized_variables Linearized variables and influence functions
 #'
 #' @return Object of class "\code{survey::oldsvyquantile}", which are vectors with a "\code{quantiles}" attribute giving the proportion of income below that quantile,
 #' and a "\code{SE}" attribute giving the standard errors of the estimates.
@@ -209,9 +220,11 @@ svylorenz.survey.design <-
             deff = FALSE ,
             linearized = FALSE ,
             influence = FALSE ,
+            return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
             ...) {
-    # check the design
-    check_design(design , prepared = FALSE)
+    # check the arguments and the design
+    return.if <- match.arg(return.if)
+    check_design(design)
 
     # collect income data
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
@@ -267,7 +280,9 @@ svylorenz.survey.design <-
     class(rval) <- c("cvystat" , "svystat")
     if (linearized) attr(rval , "linearized") <- lin
     if (influence) attr(rval , "influence") <- lin * w
-    if (linearized || influence)
+    if (return.if != "none")
+      attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design)
+    if (linearized || influence || return.if != "none")
       attr(rval , "index") <-
         if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
         else as.numeric(seq_along(w))
@@ -298,9 +313,11 @@ svylorenz.svyrep.design <-
            deff = FALSE ,
            linearized = FALSE ,
            return.replicates = FALSE ,
+           return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
            ...) {
-    # check the design
-    check_design(design , prepared = FALSE)
+    # check the arguments and the design
+    return.if <- match.arg(return.if)
+    check_design(design)
 
     # collect income data
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
@@ -346,7 +363,7 @@ svylorenz.svyrep.design <-
         )
 
     # linearized variables, one column per estimate
-    if (linearized || is.character(deff) || deff) {
+    if (linearized || return.if != "none" || is.character(deff) || deff) {
       lin <- sapply(quantiles , function(p) CalcLorenz_IF(incvar , w , p))
       lin <- matrix(lin , ncol = length(quantiles))
       lin[w == 0 , ] <- 0
@@ -364,7 +381,9 @@ svylorenz.svyrep.design <-
     attr(rval , "statistic") <- "lorenz"
     class(rval) <- c("cvystat" , "svrepstat")
     if (linearized) attr(rval , "linearized") <- lin
-    if (linearized)
+    if (return.if != "none")
+      attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design)
+    if (linearized || return.if != "none")
       attr(rval , "index") <-
         if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
         else as.numeric(design$full_index)

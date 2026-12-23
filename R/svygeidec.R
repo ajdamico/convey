@@ -10,12 +10,28 @@
 #' @param deff Return the design effect (see \code{survey::svymean})
 #' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
 #' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
+#' @param return.if Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.
 #' @param return.replicates Return the replicate estimates?
 #' @param ... future expansion
 #'
-#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+#' @details this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
 #' This measure only allows for strictly positive variables.
+#'
+#' @section Formulas:
+#' Let \eqn{\hat{I}} be the generalized entropy index of the domain, with parameter \eqn{\varepsilon} (the argument \code{epsilon}), and \eqn{z_k} its linearized variable, both given in \code{\link{svygei}}. For each group \eqn{g}, let \eqn{\hat{I}_g} be the index of the people of the group, \eqn{z_{k g}} its linearized variable, \eqn{\hat{p}_g} the share of the group in the population, \eqn{\hat{s}_g} its share in the total income, and \eqn{\hat{\omega}_g = \hat{s}_g^{\varepsilon} \hat{p}_g^{1 - \varepsilon}}. The components are
+#' \deqn{\hat{I}_{W} = \sum_g \hat{\omega}_g \hat{I}_g}
+#' \deqn{\hat{I}_{B} = \hat{I} - \hat{I}_{W}}
+#' With \eqn{z_{k g}^{\omega}} the linearized variable of \eqn{\hat{\omega}_g}, which is a function of four totals, the linearized variables of the components are
+#' \deqn{z_{k}^{W} = \sum_g ( \hat{\omega}_g z_{k g} + \hat{I}_g z_{k g}^{\omega} )}
+#' \deqn{z_{k}^{B} = z_k - z_{k}^{W}}
+#'
+#' @inheritSection linearized_variables Linearized variables and influence functions
+#'
+#' @section Comparison with published results:
+#' The function reproduces the components within and between groups, and the index of each group, that Jenkins (2006) computed in Stata by work status for 1991, with \code{epsilon} equal to -1, 0, 1 and 2.
+#'
+#' That source has no standard errors of the components. They were verified through measures that were compared with published results: the estimates and the standard errors of the total and of the components are equal to the ones computed from \code{\link{svygei}}, whose standard errors reproduce the ones of Jenkins (2006), and from the estimated population and income totals of the groups, with the delta method. This was done in the full sample and in a domain.
 #'
 #' @return Object of class "\code{cvydstat}", which are vectors with a "\code{var}" attribute giving the variance-covariance matrix and a "\code{statistic}" attribute giving the name of the statistic.
 #'
@@ -27,7 +43,10 @@
 #' \emph{Econometrica}, v. 52, n. 6, 1984, pp. 1369-1385.
 #' DOI \doi{10.2307/1913511}.
 #'
-#' Martin Biewen and Stephen Jenkins (2002). Estimation of Generalized Entropy
+#' Stephen P. Jenkins (2006). Estimation and interpretation of measures of inequality, poverty, and social welfare using Stata.
+#' \emph{North American Stata Users' Group Meetings 2006}, Boston.
+#'
+#' Martin Biewen and Stephen Jenkins (2003). Estimation of Generalized Entropy
 #' and Atkinson Inequality Indices from Complex Survey Data. \emph{DIW Discussion Papers},
 #' No.345,
 #' URL \url{https://www.diw.de/documents/publikationen/73/diw_01.c.40394.de/dp345.pdf}.
@@ -120,6 +139,7 @@
 #' @export
 svygeidec <-
   function(formula, subgroup, design,  ...) {
+    check_one_variable(formula)
     check_one_variable(subgroup , "subgroup")
     UseMethod("svygeidec", design)
   }
@@ -135,9 +155,11 @@ svygeidec.survey.design <-
             deff = FALSE ,
             linearized = FALSE ,
             influence = FALSE ,
+            return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
             ...) {
-    # check the design
-    check_design(design , prepared = FALSE)
+    # check the arguments and the design
+    return.if <- match.arg(return.if)
+    check_design(design)
 
     # collect income data and groups
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
@@ -198,7 +220,9 @@ svygeidec.survey.design <-
     class(rval) <- c("cvystat" , "svystat")
     if (linearized) attr(rval , "linearized") <- lin
     if (influence) attr(rval , "influence") <- lin * w
-    if (linearized || influence)
+    if (return.if != "none")
+      attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design)
+    if (linearized || influence || return.if != "none")
       attr(rval , "index") <-
         if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
         else as.numeric(seq_along(w))
@@ -218,9 +242,11 @@ svygeidec.svyrep.design <-
            deff = FALSE ,
            linearized = FALSE ,
            return.replicates = FALSE ,
+           return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
            ...) {
-    # check the design
-    check_design(design , prepared = FALSE)
+    # check the arguments and the design
+    return.if <- match.arg(return.if)
+    check_design(design)
 
     # collect income data and groups
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
@@ -274,7 +300,7 @@ svygeidec.svyrep.design <-
         )
 
     # linearized variables, one column per estimate
-    if (linearized || is.character(deff) || deff) {
+    if (linearized || return.if != "none" || is.character(deff) || deff) {
       lin <- as.matrix(geidec_linearized(incvar , w , ind , epsilon)$lin)
       lin[w == 0 , ] <- 0
       dimnames(lin) <- list(rownames(design$variables) , labels)
@@ -293,7 +319,9 @@ svygeidec.svyrep.design <-
     attr(rval , "epsilon") <- epsilon
     class(rval) <- c("cvystat" , "svrepstat" , "svystat")
     if (linearized) attr(rval , "linearized") <- lin
-    if (linearized)
+    if (return.if != "none")
+      attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design)
+    if (linearized || return.if != "none")
       attr(rval , "index") <-
         if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
         else as.numeric(design$full_index)

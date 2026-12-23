@@ -17,6 +17,7 @@ svyjdivdec(formula, subgroup, design, ...)
   deff = FALSE,
   linearized = FALSE,
   influence = FALSE,
+  return.if = c("none", "linearized", "influence", "hampel", "rif"),
   ...
 )
 
@@ -28,6 +29,7 @@ svyjdivdec(formula, subgroup, design, ...)
   deff = FALSE,
   linearized = FALSE,
   return.replicates = FALSE,
+  return.if = c("none", "linearized", "influence", "hampel", "rif"),
   ...
 )
 
@@ -50,6 +52,8 @@ svyjdivdec(formula, subgroup, design, ...)
 
 \item{influence}{Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.}
 
+\item{return.if}{Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.}
+
 \item{return.replicates}{Return the replicate estimates?}
 }
 \value{
@@ -59,10 +63,49 @@ Object of class "\code{cvydstat}", which are vectors with a "\code{var}" attribu
 Estimates the group decomposition of the generalized entropy index
 }
 \details{
-you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 
 This measure only allows for strictly positive variables.
 }
+\section{Formulas}{
+
+Let \eqn{\hat{J}} be the J-divergence of the domain and \eqn{z_k} its linearized variable, both given in \code{\link{svyjdiv}}. For each group \eqn{g}, let \eqn{\hat{I}_{0 g}} and \eqn{\hat{I}_{1 g}} be the generalized entropy indices of the people of the group with parameters 0 and 1, \eqn{z_{k g}^{0}} and \eqn{z_{k g}^{1}} their linearized variables (see \code{\link{svygei}}), \eqn{\hat{p}_g} the share of the group in the population, \eqn{\hat{s}_g} its share in the total income, and \eqn{z_{k g}^{p}} and \eqn{z_{k g}^{s}} the linearized variables of these two ratios. The components are
+\deqn{\hat{J}_{W} = \sum_g ( \hat{p}_g \hat{I}_{0 g} + \hat{s}_g \hat{I}_{1 g} )}
+\deqn{\hat{J}_{B} = \hat{J} - \hat{J}_{W}}
+and their linearized variables are
+\deqn{z_{k}^{W} = \sum_g ( \hat{p}_g z_{k g}^{0} + \hat{I}_{0 g} z_{k g}^{p} + \hat{s}_g z_{k g}^{1} + \hat{I}_{1 g} z_{k g}^{s} )}
+\deqn{z_{k}^{B} = z_k - z_{k}^{W}}
+}
+
+\section{Comparison with published results}{
+
+The estimates of the total and of the components are equal to the ones computed with equations 4 and 10 of Rohde (2016). That paper has no values of these components, and no published standard errors were found.
+
+The standard errors were verified through the generalized entropy indices. The J-divergence is the sum of the indices with \code{epsilon} equal to 0 and to 1, and so are its components. The estimates and the standard errors of the total and of the components are equal to the ones of the sums of the results of \code{\link{svygeidec}} with these two values of \code{epsilon}, computed from the linearized variables. This was done in the full sample and in a domain.
+}
+
+\section{Linearized variables and influence functions}{
+
+Let \eqn{w_k} be the sampling weight of person \eqn{k}, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size of the domain, and \eqn{\hat{\theta}} the estimate. The linearized variable \eqn{z_k} (Deville, 1999) is the derivative of the estimate with respect to the weight of person \eqn{k}. The variance of \eqn{\hat{\theta}} is approximated by the variance of the estimated total \eqn{\sum_k w_k z_k}.
+
+The argument \code{return.if} chooses what is returned, in an attribute with the name of the choice:
+\describe{
+\item{\code{"none"}}{nothing (the default).}
+\item{\code{"linearized"}}{\eqn{z_k}. The same as \code{linearized = TRUE}.}
+\item{\code{"influence"}}{\eqn{w_k z_k}, the part of each row in the estimated total. The same as \code{influence = TRUE}.}
+\item{\code{"hampel"}}{\eqn{\hat{N} z_k}, the influence function of Hampel (1974).}
+\item{\code{"rif"}}{\eqn{\hat{\theta} + \hat{N} z_k}, the recentered influence function of Firpo, Fortin and Lemieux (2009), the dependent variable of their regressions.}
+}
+
+The attribute is a matrix with one row for each row of the design and one column for each estimate. Rows outside the domain have zeros, except in measures with a relative threshold: the threshold is estimated from the full sample, so \eqn{z_k} is not zero for people outside the domain. For them, \eqn{w_k} in \code{"influence"} is the weight of the full sample, and \code{"rif"} does not add \eqn{\hat{\theta}}. With \code{na.rm = TRUE}, rows of the domain that are dropped have zeros in the first two scales, as they do not count in the variance, and \code{NA} in the last two, so that a regression drops them too.
+
+The weighted mean of the recentered influence function is the estimate. For the Gini coefficient, the difference is of the order of the ratio between a weight and \eqn{\hat{N}}. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
+
+\code{\link{svyisq}} estimates a total, which grows with the population. Its influence function takes \eqn{\hat{N}} as known: \eqn{\hat{N} z_k - \hat{\theta}} in \code{"hampel"}, and \eqn{\hat{N} z_k} in \code{"rif"}.
+
+\code{return.if} also works in replicate-weighted designs, where \code{influence = TRUE} is ignored. The variance of these designs comes from the replicates, not from the linearized variables.
+}
+
 \examples{
 library(survey)
 library(laeken)
@@ -137,7 +180,7 @@ Nicholas Rohde (2016). J-divergence measurements of economic inequality.
 J. R. Statist. Soc. A, v. 179, Part 3 (2016), pp. 847-870.
 DOI \doi{10.1111/rssa.12153}.
 
-Martin Biewen and Stephen Jenkins (2002). Estimation of Generalized Entropy
+Martin Biewen and Stephen Jenkins (2003). Estimation of Generalized Entropy
 and Atkinson Inequality Indices from Complex Survey Data. \emph{DIW Discussion Papers},
 No.345,
 URL \url{https://www.diw.de/documents/publikationen/73/diw_01.c.40394.de/dp345.pdf}.

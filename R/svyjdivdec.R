@@ -9,12 +9,28 @@
 #' @param deff Return the design effect (see \code{survey::svymean})
 #' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
 #' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
+#' @param return.if Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.
 #' @param return.replicates Return the replicate estimates?
 #' @param ... future expansion
 #'
-#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+#' @details this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
 #' This measure only allows for strictly positive variables.
+#'
+#' @section Formulas:
+#' Let \eqn{\hat{J}} be the J-divergence of the domain and \eqn{z_k} its linearized variable, both given in \code{\link{svyjdiv}}. For each group \eqn{g}, let \eqn{\hat{I}_{0 g}} and \eqn{\hat{I}_{1 g}} be the generalized entropy indices of the people of the group with parameters 0 and 1, \eqn{z_{k g}^{0}} and \eqn{z_{k g}^{1}} their linearized variables (see \code{\link{svygei}}), \eqn{\hat{p}_g} the share of the group in the population, \eqn{\hat{s}_g} its share in the total income, and \eqn{z_{k g}^{p}} and \eqn{z_{k g}^{s}} the linearized variables of these two ratios. The components are
+#' \deqn{\hat{J}_{W} = \sum_g ( \hat{p}_g \hat{I}_{0 g} + \hat{s}_g \hat{I}_{1 g} )}
+#' \deqn{\hat{J}_{B} = \hat{J} - \hat{J}_{W}}
+#' and their linearized variables are
+#' \deqn{z_{k}^{W} = \sum_g ( \hat{p}_g z_{k g}^{0} + \hat{I}_{0 g} z_{k g}^{p} + \hat{s}_g z_{k g}^{1} + \hat{I}_{1 g} z_{k g}^{s} )}
+#' \deqn{z_{k}^{B} = z_k - z_{k}^{W}}
+#'
+#' @inheritSection linearized_variables Linearized variables and influence functions
+#'
+#' @section Comparison with published results:
+#' The estimates of the total and of the components are equal to the ones computed with equations 4 and 10 of Rohde (2016). That paper has no values of these components, and no published standard errors were found.
+#'
+#' The standard errors were verified through the generalized entropy indices. The J-divergence is the sum of the indices with \code{epsilon} equal to 0 and to 1, and so are its components. The estimates and the standard errors of the total and of the components are equal to the ones of the sums of the results of \code{\link{svygeidec}} with these two values of \code{epsilon}, computed from the linearized variables. This was done in the full sample and in a domain.
 #'
 #' @return Object of class "\code{cvydstat}", which are vectors with a "\code{var}" attribute giving the variance-covariance matrix and a "\code{statistic}" attribute giving the name of the statistic.
 #'
@@ -30,7 +46,7 @@
 #' J. R. Statist. Soc. A, v. 179, Part 3 (2016), pp. 847-870.
 #' DOI \doi{10.1111/rssa.12153}.
 #'
-#' Martin Biewen and Stephen Jenkins (2002). Estimation of Generalized Entropy
+#' Martin Biewen and Stephen Jenkins (2003). Estimation of Generalized Entropy
 #' and Atkinson Inequality Indices from Complex Survey Data. \emph{DIW Discussion Papers},
 #' No.345,
 #' URL \url{https://www.diw.de/documents/publikationen/73/diw_01.c.40394.de/dp345.pdf}.
@@ -119,9 +135,11 @@ svyjdivdec.survey.design <-
             deff = FALSE ,
             linearized = FALSE ,
             influence = FALSE ,
+            return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
             ...) {
-    # check the design
-    check_design(design , prepared = FALSE)
+    # check the arguments and the design
+    return.if <- match.arg(return.if)
+    check_design(design)
 
     # collect income data and groups
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
@@ -181,7 +199,9 @@ svyjdivdec.survey.design <-
     class(rval) <- c("cvystat" , "svystat")
     if (linearized) attr(rval , "linearized") <- lin
     if (influence) attr(rval , "influence") <- lin * w
-    if (linearized || influence)
+    if (return.if != "none")
+      attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design)
+    if (linearized || influence || return.if != "none")
       attr(rval , "index") <-
         if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
         else as.numeric(seq_along(w))
@@ -200,9 +220,11 @@ svyjdivdec.svyrep.design <-
            deff = FALSE ,
            linearized = FALSE ,
            return.replicates = FALSE ,
+           return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
            ...) {
-    # check the design
-    check_design(design , prepared = FALSE)
+    # check the arguments and the design
+    return.if <- match.arg(return.if)
+    check_design(design)
 
     # collect income data and groups
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
@@ -259,7 +281,7 @@ svyjdivdec.svyrep.design <-
         )
 
     # linearized variables, one column per estimate
-    if (linearized || is.character(deff) || deff) {
+    if (linearized || return.if != "none" || is.character(deff) || deff) {
       lin <- as.matrix(jdivdec_linearized(incvar , w , ind)$lin)
       lin[w == 0 , ] <- 0
       dimnames(lin) <- list(rownames(design$variables) , labels)
@@ -277,7 +299,9 @@ svyjdivdec.svyrep.design <-
     attr(rval , "group") <- as.character(subgroup)[[2]]
     class(rval) <- c("cvystat" , "svrepstat" , "svystat")
     if (linearized) attr(rval , "linearized") <- lin
-    if (linearized)
+    if (return.if != "none")
+      attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design)
+    if (linearized || return.if != "none")
       attr(rval , "index") <-
         if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
         else as.numeric(design$full_index)

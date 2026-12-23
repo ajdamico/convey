@@ -3,16 +3,26 @@
 #' Estimate the difference between the average gross hourly earnings of men and women expressed as a percentage of the average gross hourly earnings of men.
 #'
 #'
-#' @param formula a formula specifying the gross hourly earnings variable
+#' @param formula a formula specifying the gross hourly earnings variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
 #' @param sex formula with a factor or character variable with the labels 'male' and 'female', in any order
 #' @param na.rm Should cases with missing values be dropped?
 #' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
 #' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
+#' @param return.if Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.
 #' @param return.replicates Return the replicate estimates?
 #' @param ... future expansion
 #'
-#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+#' @details this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+#'
+#' @section Formulas:
+#' Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, and, for each sex \eqn{s} (\eqn{F} for women and \eqn{M} for men), \eqn{S_{k s}} an indicator that is 1 if person \eqn{k} is of that sex and 0 otherwise, \eqn{\hat{N}_s = \sum_k w_k S_{k s}}, and \eqn{\hat{\mu}_s = \sum_k w_k S_{k s} y_k / \hat{N}_s}. The estimator is
+#' \deqn{\hat{\Delta} = 1 - \frac{\hat{\mu}_F}{\hat{\mu}_M}}
+#' and its linearized variable, in the domain, is
+#' \deqn{z_k = - \frac{1}{\hat{\mu}_M} \cdot \frac{S_{k F} ( y_k - \hat{\mu}_F )}{\hat{N}_F} + \frac{\hat{\mu}_F}{\hat{\mu}_M^2} \cdot \frac{S_{k M} ( y_k - \hat{\mu}_M )}{\hat{N}_M}}
+#'
+#' @inheritSection linearized_variables Linearized variables and influence functions
+#' @inheritSection linearized_variables Several variables
 #'
 #'@return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
 #'
@@ -68,60 +78,60 @@
 #' @export
 svygpg <-
   function(formula, design, ...) {
-    check_one_variable(formula)
+    check_variables(formula)
     UseMethod("svygpg", design)
   }
 
 #' @rdname svygpg
 #' @export
 svygpg.survey.design <-
-  function(formula, design, sex,  na.rm = FALSE,
-           linearized = FALSE, influence = FALSE, ...) {
-    # check the design
+  function(formula ,
+           design ,
+           sex ,
+           na.rm = FALSE ,
+           linearized = FALSE ,
+           influence = FALSE ,
+           return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
+           ...) {
+    # check the arguments and the design
+    return.if <- match.arg(return.if)
     check_design(design)
 
-    # collect wage data and sex
-    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    # collect wage data and sex, with one column for each variable
+    incvar <-
+      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
     sexvar <- model.frame(sex , design$variables , na.action = na.pass)[[1]]
 
-    # collect weights of the domain
-    w <- as.vector(weights(design , "sampling"))
+    # name of each estimate
+    labels <- income_names(formula)
+
+    # collect weights of the domain, with one column for each variable
+    w <- matrix(weights(design , "sampling") , nrow(incvar) , length(labels))
 
     # treat missing values: rows with a weight of zero do not count
     if (na.rm) w[is.na(incvar) | is.na(sexvar)] <- 0
     incvar[w == 0] <- 0
 
-    # one indicator for women and one for men
-    xx <- sex_indicators(sexvar , w)
+    # point estimates and linearized variables
+    estimate <- rep(NA_real_ , length(labels))
+    lin <- matrix(0 , nrow(incvar) , length(labels) , dimnames = list(rownames(design$variables) , labels))
+    for (v in seq_along(labels)) {
+      # one indicator for women and one for men
+      xx <- sex_indicators(sexvar , w[, v])
 
-    # compute means
-    popsize.est <- colSums(xx * w)
-    means.est <- colSums(xx * w * incvar) / popsize.est
-
-    # create linearization objects of the means of women and men
-    linmat <- sweep(xx , 1 , incvar , "*") - sweep(xx , 2 , means.est , "*")
-    linmat <- sweep(linmat , 2 , popsize.est , "/")
-    R1 <- list(value = means.est[[1]] , lin = linmat[, 1])
-    R2 <- list(value = means.est[[2]] , lin = linmat[, 2])
-    IGPG <- contrastinf(quote(1 - R1 / R2) , list(R1 = R1 , R2 = R2))
-
-    # point estimate
-    estimate <- IGPG$value
-
-    # name of the estimate
-    labels <- income_name(formula)
-
-    # linearized variable
-    lin <- as.matrix(IGPG$lin)
-    lin[w == 0 , ] <- 0
-    dimnames(lin) <- list(rownames(design$variables) , labels)
+      gpg <- gpg_linearized(incvar[, v] , w[, v] , xx)
+      estimate[v] <- gpg$value
+      lin[, v] <- gpg$lin
+    }
+    lin[w == 0] <- 0
 
     # compute variance. it is missing if the estimate cannot be computed
-    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
-    if (all(is.finite(lin * w)) && !is.na(estimate))
-      variance[] <-
+    valid <- colSums(!is.finite(lin * w)) == 0 & !is.na(estimate)
+    variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
+    if (any(valid))
+      variance[valid , valid] <-
         survey::svyrecvar(
-          lin * w ,
+          (lin * w)[, valid , drop = FALSE] ,
           design$cluster ,
           design$strata ,
           design$fpc ,
@@ -130,7 +140,7 @@ svygpg.survey.design <-
     variance[is.nan(variance)] <- NA
 
     # build result object
-    rval <- as.vector(estimate)
+    rval <- estimate
     names(rval) <- labels
     attr(rval , "var") <- variance
     attr(rval , "statistic") <- "gpg"
@@ -138,7 +148,12 @@ svygpg.survey.design <-
     attr(rval , "lin") <- drop(lin)
     if (linearized) attr(rval , "linearized") <- lin
     if (influence) attr(rval , "influence") <- lin * w
-    if (linearized || influence) attr(rval , "index") <- as.numeric(seq_along(w))
+    if (return.if != "none")
+      attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design)
+    if (linearized || influence || return.if != "none")
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(seq_len(nrow(lin)))
 
     rval
   }
@@ -146,61 +161,91 @@ svygpg.survey.design <-
 #' @rdname svygpg
 #' @export
 svygpg.svyrep.design <-
-  function(formula, design, sex, na.rm = FALSE, return.replicates = FALSE, ...) {
-    # check the design
+  function(formula ,
+           design ,
+           sex ,
+           na.rm = FALSE ,
+           linearized = FALSE ,
+           return.replicates = FALSE ,
+           return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
+           ...) {
+    # check the arguments and the design
+    return.if <- match.arg(return.if)
     check_design(design)
 
-    # collect wage data and sex
-    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    # collect wage data and sex, with one column for each variable
+    incvar <-
+      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
     sexvar <- model.frame(sex , design$variables , na.action = na.pass)[[1]]
 
-    # collect weights of the domain
-    w <- as.vector(weights(design , "sampling"))
+    # name of each estimate
+    labels <- income_names(formula)
+
+    # collect weights of the domain, with one column for each variable
+    w <- matrix(weights(design , "sampling") , nrow(incvar) , length(labels))
 
     # treat missing values: rows with a weight of zero do not count
     if (na.rm) w[is.na(incvar) | is.na(sexvar)] <- 0
     incvar[w == 0] <- 0
 
-    # rows used by the replicates
-    rows <- which(w != 0)
-    y <- incvar[rows]
+    # point estimates and replicates
+    estimate <- rep(NA_real_ , length(labels))
+    qq <- list()
+    for (v in seq_along(labels)) {
+      # rows used by the replicates
+      rows <- which(w[, v] != 0)
+      y <- incvar[rows , v]
 
-    # one indicator for women and one for men
-    xx <- sex_indicators(sexvar , w)[rows , , drop = FALSE]
+      # one indicator for women and one for men
+      xx <- sex_indicators(sexvar , w[, v])[rows , , drop = FALSE]
 
-    # compute point estimate and replicates
-    ComputeGpg <- function(w) {
-      means <- colSums(xx * w * y) / colSums(xx * w)
-      1 - means[[1]] / means[[2]]
+      ComputeGpg <- function(w) {
+        means <- colSums(xx * w * y) / colSums(xx * w)
+        1 - means[[1]] / means[[2]]
+      }
+      estimate[v] <- ComputeGpg(w[rows , v])
+      qq[[v]] <- replicate_estimates(design , w[, v] , rows , ComputeGpg)
     }
-    estimate <- ComputeGpg(w[rows])
-    qq <- replicate_estimates(design , w , rows , ComputeGpg)
-
-    # name of the estimate
-    labels <- income_name(formula)
+    qq <- do.call(cbind , qq)
 
     # compute variance. it is missing if less than two replicates can be computed
-    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
-    if (sum(stats::complete.cases(qq)) > 1)
-      variance[] <-
+    valid <- colSums(!is.na(qq)) > 1
+    variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
+    if (any(valid) && sum(stats::complete.cases(qq[, valid , drop = FALSE])) > 1)
+      variance[valid , valid] <-
         survey::svrVar(
-          qq ,
+          qq[, valid , drop = FALSE] ,
           design$scale ,
           design$rscales ,
           mse = design$mse ,
-          coef = as.vector(estimate)
+          coef = estimate[valid]
         )
 
+    # linearized variables
+    if (linearized || return.if != "none") {
+      lin <- matrix(0 , nrow(incvar) , length(labels) , dimnames = list(rownames(design$variables) , labels))
+      for (v in seq_along(labels))
+        lin[, v] <- gpg_linearized(incvar[, v] , w[, v] , sex_indicators(sexvar , w[, v]))$lin
+      lin[w == 0] <- 0
+    }
+
     # build result object
-    rval <- as.vector(estimate)
+    rval <- estimate
     names(rval) <- labels
     attr(rval , "var") <- variance
     attr(rval , "statistic") <- "gpg"
     class(rval) <- c("cvystat" , "svrepstat")
+    if (linearized) attr(rval , "linearized") <- lin
+    if (return.if != "none")
+      attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design)
+    if (linearized || return.if != "none")
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(design$full_index)
 
     # keep replicates
     if (return.replicates) {
-      if (is.matrix(qq)) colnames(qq) <- labels
+      if (length(labels) == 1) qq <- as.vector(qq) else colnames(qq) <- labels
       attr(qq , "scale") <- design$scale
       attr(qq , "rscales") <- design$rscales
       attr(qq , "mse") <- design$mse
@@ -229,4 +274,19 @@ sex_indicators <- function(sex , w) {
   xx <- matrix(xx , ncol = 2 , dimnames = list(NULL , labels))
   xx[w == 0 , ] <- 0
   xx
+}
+
+# gap between the means of men and women, and its linearized variable. xx has one
+# indicator for women and one for men.
+gpg_linearized <- function(y , w , xx) {
+  # compute means
+  popsize.est <- colSums(xx * w)
+  means.est <- colSums(xx * w * y) / popsize.est
+
+  # create linearization objects of the means of women and men
+  linmat <- sweep(xx , 1 , y , "*") - sweep(xx , 2 , means.est , "*")
+  linmat <- sweep(linmat , 2 , popsize.est , "/")
+  R1 <- list(value = means.est[[1]] , lin = linmat[, 1])
+  R2 <- list(value = means.est[[2]] , lin = linmat[, 2])
+  contrastinf(quote(1 - R1 / R2) , list(R1 = R1 , R2 = R2))
 }
