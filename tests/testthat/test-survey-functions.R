@@ -92,6 +92,31 @@ test_that("domains keep all the rows, unless drop = TRUE" , {
   }
 })
 
+test_that("print() and unwtd.count() give the number of rows of the domain" , {
+  domain_line <- function(d) grep("^Domain:" , capture.output(print(d)) , value = TRUE)
+  line <- function(rows) paste("Domain:" , sum(rows) , "of" , nrow(x) , "rows")
+
+  for (d in designs) {
+    ready <- convey_prep(d)
+    old <- x$age > 60
+    domain <- subset(ready , age > 60)
+    expect_equal(domain_line(domain) , line(old))
+    expect_equal(domain_line(ready[old , ]) , line(old))
+    expect_equal(domain_line(subset(domain , rb090 == "female")) , line(old & x$rb090 == "female"))
+    expect_equal(domain_line(subset(ready , age > 200)) , line(FALSE))
+    # only in domains of designs prepared with convey_prep
+    for (z in list(d , ready , domain[, , drop = TRUE])) expect_length(domain_line(z) , 0)
+
+    capture.output(printed <- withVisible(print(domain)))
+    expect_false(printed$visible)
+    expect_identical(printed$value , domain)
+
+    expect_equal(coef(unwtd.count(~ age , domain))[[1]] , sum(old))
+    by <- svyby(~ age , ~ rb090 , domain , unwtd.count)
+    expect_equal(as.vector(coef(by)) , as.vector(table(x$rb090[old])))
+  }
+})
+
 test_that("relative thresholds come from the full sample in all kinds of domains" , {
   for (d in designs) {
     ready <- convey_prep(d)
