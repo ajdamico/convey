@@ -1,4 +1,4 @@
-# item 16: the relative threshold in the result of svyby()
+# the relative threshold in the result of svyby()
 skip_on_cran()
 
 calls <- list(

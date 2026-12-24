@@ -1,4 +1,4 @@
-# item 10: only the measures with a relative threshold need convey_prep()
+# only the measures with a relative threshold need convey_prep()
 skip_on_cran()
 
 measures <- c(one_number() , decompositions())

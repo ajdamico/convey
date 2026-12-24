@@ -17,11 +17,12 @@ designs <- list(
   replicates = as.svrepdesign(linearized , type = "bootstrap" , replicates = 20)
 )
 
-# the same domain, selected with subset() and with `[`
+# the same domain, selected with subset() and with `[`, and a domain of a domain
 domains <- list(
   "full sample" = function(d) d ,
   "subset()" = function(d) subset(d , age > 60) ,
-  "[" = function(d) d[d$variables$age > 60 , ]
+  "[" = function(d) d[d$variables$age > 60 , ] ,
+  "subset() twice" = function(d) subset(subset(d , age > 60) , hsize > 1)
 )
 
 estimate <- function(z) c(as.vector(coef(z)) , as.vector(SE(z)))

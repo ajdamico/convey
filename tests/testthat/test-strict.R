@@ -1,4 +1,4 @@
-# item 14: people with incomes equal to the threshold
+# people with incomes equal to the threshold
 skip_on_cran()
 
 z <- 11000

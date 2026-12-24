@@ -1,91 +1,36 @@
-context("Arpt output")
-
 skip_on_cran()
 
-library(laeken)
-library(survey)
-library(vardpoor)
-data(eusilc)
-names(eusilc) <- tolower(names(eusilc))
-dati = data.frame(IDd = seq(10000 , 10000 + nrow(eusilc) - 1) , eusilc)
+check_measure(
+  svyarpt ,
+  linearized = FALSE ,
+  deff = FALSE ,
+  tolerance = list(cv = 0.05 , cv.by = 0.1 , cv.domain = 0.05)
+)
 
-SE_lin2 <- function(t, des) {
-  variance <-
-    survey::svyrecvar(t / des$prob,
-                      des$cluster,
-                      des$strata,
-                      des$fpc,
-                      postStrata = des$postStrata)
-  sqrt(variance)
-}
-des_eusilc <-
-  svydesign(
-    ids = ~ rb030,
-    strata =  ~ db040,
-    weights = ~ rb050,
-    data = eusilc
-  )
+test_that("svyarpt works on unweighted designs" , expect_unweighted(svyarpt))
 
-des_eusilc <- convey_prep(des_eusilc)
+test_that("svyarpt matches vardpoor" , {
+  skip_if_not_installed("vardpoor")
+  v <- vardpoor_results(vardpoor::linarpt , percentage = 60 , order_quant = 50L)
+  a <- svyarpt(~ eqincome , linearized_design() , quantiles = 0.5 , percent = 0.6)
+  b <- svyby(~ eqincome , ~ hsize , linearized_design() , svyarpt , quantiles = 0.5 , percent = 0.6)
+  expect_equal(as.numeric(coef(a)) , v$coef)
+  expect_equal(as.numeric(SE(a)) , v$se)
+  expect_equal(as.numeric(coef(b)) , v$coef.by)
+  expect_equal(as.numeric(SE(b)) , v$se.by)
+})
 
-vardpoor_arptw <-
-  linarpt(
-    Y = "eqincome",
-    id = "IDd",
-    weight = "rb050",
-    Dom = NULL,
-    dataset = dati,
-    percentage = 60,
-    order_quant = 50L
-  )
-
-vardest <- vardpoor_arptw$value
-attributes(vardest) <- NULL
-vardest <- unlist(vardest)
-varse <- SE_lin2(vardpoor_arptw$lin$lin_arpt, des_eusilc)
-attributes(varse) <- NULL
-fun_arptw <- svyarpt( ~ eqincome, design = des_eusilc, 0.5, 0.6)
-convest <- coef(fun_arptw)
-attributes(convest) <- NULL
-convse <- SE(fun_arptw)
-attributes(convse) <- NULL
-
-#domain
-vardpoor_arptd <-
-  linarpt(
-    Y = "eqincome",
-    id = "IDd",
-    weight = "rb050",
-    Dom = "hsize",
-    dataset = dati,
-    percentage = 60,
-    order_quant = 50L
-  )
-#  point estimates
-vardestd <- unlist(vardpoor_arptd$value$threshold)
-#  se estimates
-varsed <-
-  sapply(data.frame(vardpoor_arptd$lin)[, 2:10], function(t)
-    SE_lin2(t, des_eusilc))
-attributes (varsed) <- NULL
-# library convey
-fun_arptd <-
-  svyby(
-    ~ eqincome,
-    by = ~ hsize,
-    design = des_eusilc,
-    FUN = svyarpt,
-    quantiles = 0.5,
-    percent = 0.6,
-    deff = FALSE
-  )
-convestd <- coef(fun_arptd)
-attributes(convestd) <- NULL
-convsed <- SE(fun_arptd)
-
-test_that("compare results convey vs vardpoor", {
-  expect_equal(vardest, convest)
-  expect_equal(varse, convse)
-  expect_equal(vardestd, convestd)
-  expect_equal(varsed, convsed)
+test_that("svyarpt is a multiple of the quantile" , {
+  for (mse in c(FALSE , TRUE)) {
+    design <- convey_prep(small_replicates(mse = mse))
+    for (d in list(design , subset(design , age < 60))) {
+      q <- svyiqalpha(~ y , d , alpha = 0.5 , return.replicates = TRUE)
+      for (p in c(0.4 , 0.5 , 0.6 , 1)) {
+        a <- svyarpt(~ y , d , percent = p , return.replicates = TRUE)
+        expect_equal(as.numeric(coef(a)) , p * as.numeric(coef(q)))
+        expect_equal(as.numeric(SE(a)) , p * as.numeric(SE(q)))
+        expect_equal(as.numeric(a$replicates) , p * as.numeric(q$replicates))
+      }
+    }
+  }
 })

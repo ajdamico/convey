@@ -1,92 +1,31 @@
-context("Rmpg output")
-
 skip_on_cran()
 
-library(laeken)
-library(survey)
-library(vardpoor)
-data(eusilc)
-names(eusilc) <- tolower(names(eusilc))
-dati = data.frame(IDd = seq(10000 , 10000 + nrow(eusilc) - 1) , eusilc)
+check_measure(
+  svyrmpg ,
+  keep.by = quote(hsize < 8) ,
+  linearized = FALSE ,
+  deff = FALSE ,
+  tolerance = list(cv.domain = 0.05)
+)
 
-SE_lin2 <- function(t, des) {
-  variance <-
-    survey::svyrecvar(t / des$prob,
-                      des$cluster,
-                      des$strata,
-                      des$fpc,
-                      postStrata = des$postStrata)
-  sqrt(variance)
-}
-des_eusilc <-
-  svydesign(
-    ids = ~ rb030,
-    strata =  ~ db040,
-    weights = ~ rb050,
-    data = eusilc
-  )
+test_that("svyrmpg works on unweighted designs" , {
+  expect_warning(a <- svyrmpg(~ api00 , unweighted_design()) , "zero records in the set of poor people")
+  expect_identical(as.numeric(coef(a)) , NA_real_)
+  a <- svyrmpg(~ api00 , unweighted_design() , percent = 1)
+  expect_equal(as.numeric(SE(a)) , 0.0172573 , tolerance = 1e-6)
+})
 
-des_eusilc <- convey_prep(des_eusilc)
-
-vardpoor_linrmpgw <-
-  linrmpg(
-    Y = "eqincome",
-    id = "IDd",
-    weight = "rb050",
-    Dom = NULL,
-    dataset = dati,
-    percentage = 60,
-    order_quant = 50L
-  )
-vardest <- vardpoor_linrmpgw$value
-attributes(vardest) <- NULL
-vardest <- unlist(vardest)
-varse <- SE_lin2(vardpoor_linrmpgw$lin$lin_rmpg, des_eusilc)
-attributes(varse) <- NULL
-fun_svyrmpgw <- svyrmpg( ~ eqincome, design = des_eusilc, 0.5, 0.6)
-convest <- coef(fun_svyrmpgw)
-attributes(convest) <- NULL
-convse <- SE(fun_svyrmpgw)
-attributes(convse) <- NULL
-#domain
-vardpoor_rmpgd <-
-  linrmpg(
-    Y = "eqincome",
-    id = "IDd",
-    weight = "rb050",
-    Dom = c("hsize"),
-    dataset = dati
-  )
-#  point estimates
-vardestd <- unlist(vardpoor_rmpgd$value$rmpg)
-#  se estimates
-varsed <-
-  sapply(data.frame(vardpoor_rmpgd$lin)[, 2:10], function(t)
-    SE_lin2(t, des_eusilc))
-attributes (varsed) <- NULL
-# library convey
-
-fun_rmpgd <-
-  svyby(
-    ~ eqincome,
-    by = ~ hsize,
-    design = subset(des_eusilc, hsize < 8),
-    FUN = svyrmpg,
-    deff = FALSE
-  )
-
-convestd <- coef(fun_rmpgd)
-attributes(convestd) <- NULL
-convsed <- SE(fun_rmpgd)
-
-
-
-test_that("compare results convey vs vardpoor", {
-  expect_equal(vardest, 100 * convest)
-  expect_equal(varse, 100 * convse)
-  expect_equal(vardestd[1:7], 100 * convestd)
-  expect_equal(vardestd[8:9], as.numeric(c(NA, NA)))
-  expect_equal(varsed[8:9], c(0, 0))
-  skip('different arpr se')
-  expect_equal(varsed[1:7], 100 * convsed)
+test_that("svyrmpg matches vardpoor" , {
+  skip_if_not_installed("vardpoor")
+  v <- vardpoor_results(vardpoor::linrmpg , percentage = 60 , order_quant = 50L)
+  a <- svyrmpg(~ eqincome , linearized_design() , 0.5 , 0.6)
+  b <- svyby(~ eqincome , ~ hsize , subset(linearized_design() , hsize < 8) , svyrmpg)
+  expect_equal(100 * as.numeric(coef(a)) , v$coef)
+  expect_equal(100 * as.numeric(SE(a)) , v$se)
+  expect_equal(100 * as.numeric(coef(b)) , v$coef.by[1:7])
+  # there are no poor in the other domains
+  expect_equal(v$coef.by[8:9] , c(NA_real_ , NA_real_))
+  expect_equal(v$se.by[8:9] , c(0 , 0))
+  skip("the standard errors of domains differ: the packages use other densities")
+  expect_equal(100 * as.numeric(SE(b)) , v$se.by[1:7])
 })

@@ -1,4 +1,4 @@
-# item 15: bandwidth of the densities
+# bandwidth of the densities
 skip_on_cran()
 
 uses.density <- c("arpt" , "arpr" , "poormed" , "rmpg" , "fgt.relq" , "fgt.relm" , "rmir" , "iqalpha" , "isq" , "qsr" , "watts.relq" , "rich.relq")
@@ -45,7 +45,7 @@ test_that("a rule and its value give the same standard errors" , {
   d <- small_ready()$linearized
   for (name in uses.density) {
     f <- one_number()[[name]]
-    # item 28: the default of svyrich is the robust rule
+    # the default of svyrich is the robust rule
     default <- if (name == "rich.relq") "robust" else "N"
     expect_equal(vcov(f(~ y1 , d)) , vcov(f(~ y1 , d , bandwidth = default)) , tolerance = 1e-14 , info = name)
     for (rule in c("N" , "robust" , "n")) {

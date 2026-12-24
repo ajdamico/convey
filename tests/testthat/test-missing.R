@@ -1,85 +1,92 @@
-context("test treatment for variables with missings")
-
 skip_on_cran()
 
-# load libraries
-library( survey )
-library( convey )
-library( laeken )
-library( testthat )
+m <- measures()
 
-# collect and format data
-data( eusilc )
-names( eusilc ) <- tolower( names( eusilc ) )
+test_that("results are missing without na.rm = TRUE" , {
+  for (k in names(small_prepared())) for (name in names(m)) {
+    d <- small_prepared()[[k]]
+    for (z in list(d , subset(d , age < 60))) {
+      a <- m[[name]](~ ym , z)
+      expect_true(all(is.na(coef(a))) && all(is.na(vcov(a))) && all(is.na(SE(a))) , info = paste(k , name))
+    }
+  }
+})
 
-# set up survey design objects
-des_eusilc <- svydesign( ids = ~rb030 , strata = ~db040 , weights = ~rb050 , data = eusilc )
-des_eusilc_rep <-as.svrepdesign( des_eusilc , type= "bootstrap" , replicates = 50 )
+test_that("na.rm = TRUE is the same as leaving the rows out of the full sample" , {
+  for (k in names(small_prepared())) {
+    raw <- small_designs()[[k]]
+    known <- !is.na(small_data()$ym)
+    if (has_replicates(raw)) raw <- raw[known ,] else raw$prob[!known] <- Inf
+    hand <- convey_prep(raw)
+    for (name in names(m)) for (dom in 1:2) {
+      d <- small_prepared()[[k]]
+      h <- hand
+      if (dom == 2) {
+        d <- subset(d , age < 60)
+        h <- subset(h , age < 60)
+      }
+      info <- paste(k , name , dom)
+      expect_warning(a <- m[[name]](~ ym , d , na.rm = TRUE) , NA)
+      expect_finite(a , info = info)
+      expect_same_estimates(a , m[[name]](~ y , h) , info = info)
+    }
+  }
+})
 
-# prepare for convey
-des_eusilc <- convey_prep( des_eusilc )
-des_eusilc_rep <- convey_prep( des_eusilc_rep )
+test_that("incomes with missing values of the survey (py010n)" , {
+  # full sample of eusilc, with the domain of the positive incomes
+  f <- measures(abs = 10000 , rich.abs = 10000)
+  f$geidec <- function(formula , design , ...) svygeidec(formula , subgroup = ~ rb090 , design , ...)
+  f$jdivdec <- function(formula , design , ...) svyjdivdec(formula , subgroup = ~ rb090 , design , ...)
+  for (design in list(linearized_design() , replicate_design())) {
+    d <- subset(design , py010n > 0 | is.na(py010n))
+    for (name in names(f)) {
+      a <- f[[name]](~ py010n , d)
+      expect_true(all(is.na(coef(a))) , info = name)
+      expect_true(all(is.na(SE(a))) , info = name)
+      b <- f[[name]](~ py010n , d , na.rm = TRUE)
+      expect_false(anyNA(coef(b)) , info = name)
+      expect_false(anyNA(SE(b)) , info = name)
+    }
+  }
+})
 
-# # only striclty positive incomes
-# test_that( "error on income <= 0 " , expect_error( svygei( ~eqincome , des_eusilc , epsilon = .5 )  ) )
+test_that("incomes outside the domain do not matter" , {
+  x <- small_data()
+  # missing and negative outside the domain
+  x$yo <- ifelse(x$age < 60 , x$y , ifelse(x$hsize > 2 , NA , -5))
+  # zero outside the domain
+  x$y0 <- ifelse(x$age < 60 , x$y , 0)
+  for (d in list(small_design(x) , small_replicates(small_design(x)))) {
+    d <- subset(convey_prep(d) , age < 60)
+    for (name in names(m)[!is_relative(names(m))]) {
+      expect_warning(a <- m[[name]](~ yo , d) , NA)
+      expect_same_estimates(a , m[[name]](~ y , d) , info = name)
+    }
+    if (!has_replicates(d))
+      for (name in c("gei" , "atk" , "jdiv" , "geidec")) {
+        a <- m[[name]](~ y0 , d , influence = TRUE , linearized = TRUE)
+        expect_true(all(is.finite(attr(a , "influence"))) , info = name)
+        expect_true(all(is.finite(attr(a , "linearized"))) , info = name)
+      }
+  }
+})
 
-# filter positive
-des_eusilc <- subset( des_eusilc , py010n > 0 | is.na( py010n ) )
-des_eusilc_rep <- subset( des_eusilc_rep , py010n > 0 | is.na( py010n ) )
+test_that("an income that is missing only in some replicates" , {
+  x <- small_data()
+  x$y[7] <- NA
+  d <- convey_prep(small_replicates(small_design(x)))
+  for (name in c("arpr" , "poormed" , "rmpg" , "gini" , "qsr" , "lorenz"))
+    expect_true(all(is.na(coef(m[[name]](~ y , d)))) , info = name)
+})
 
-# test for missing
-
-# make initial object
-out <- NULL
-
-# cycle through single-valued functions
-for( this_fun in c( "svyjdivdec" , "svygeidec" , "svyfgtdec" , "svyrmpg" , "svygei" , "svygpg" , "svyatk" , "svyqsr" , "svypoormed" , "svyrmir" , "svyisq" , "svyiqalpha" , "svyarpr" , "svyarpt" , "svyfgt" , "svygini" ,  "svyjdiv" , "svylorenz" , "svyrich" , "svywatts" , "svywattsdec" , "svyzenga" ) ){
-
-  # test across functions
-  test_that( paste( "coef and SE matrix must return missing:" , this_fun ) , {
-
-
-    # get function object
-    final_fun <- FUN <- get( this_fun )
-
-    # set up arguments
-    if( identical( FUN , svyrmpg ) ) final_fun <- function( ... ) FUN( ... , thresh = TRUE )
-    if( identical( FUN , svyrmir ) ) final_fun <- function( ... ) FUN( ... , age = ~ age , med_old = TRUE )
-    if( identical( FUN , svyisq ) ) final_fun <- function( ... ) FUN( ... , alpha = 0.2 )
-    if( identical( FUN , svyiqalpha ) ) final_fun <- function( ... ) FUN( ... , alpha = 0.5 )
-    if( identical( FUN , svywatts ) ) final_fun <- function( ... ) FUN( ... , abs_thresh = 10000 )
-    if( identical( FUN , svywattsdec ) ) final_fun <- function( ... ) FUN( ... , abs_thresh = 10000 )
-    if( identical( FUN , svyfgt ) ) final_fun <- function( ... ) FUN( ... , g = 0 , abs_thresh = 10000 )
-    if( identical( FUN , svyfgtdec ) ) final_fun <- function( ... ) FUN( ... , g = 2 , abs_thresh = 10000 )
-    if( identical( FUN , svyrich ) ) final_fun <- function( ... ) FUN( ... , type_measure = "FGTT1" , g = 1 , abs_thresh = 10000 )
-    if( identical( FUN , svygpg ) ) final_fun <- function( ... ) FUN( ... , sex = ~ rb090 )
-    if( identical( FUN , svygei ) ) final_fun <- function( ... ) FUN( ... , epsilon = 0.5 )
-    if( identical( FUN , svygeidec ) ) final_fun <- function( ... ) FUN( ... , subgroup = ~ rb090 )
-    if( identical( FUN , svyjdivdec ) ) final_fun <- function( ... ) FUN( ... , subgroup = ~ rb090 )
-
-    # evaluate function with missing
-    # (these must return a missing value)
-    est_lin <- final_fun( ~ py010n , des_eusilc )
-    est_rep <- final_fun( ~ py010n , des_eusilc_rep )
-
-    # evaluate function with missing
-    # (these must return a missing value)
-    est_lin_narm <- final_fun( ~ py010n , des_eusilc , na.rm = TRUE )
-    est_rep_narm <- final_fun( ~ py010n , des_eusilc_rep , na.rm = TRUE )
-
-    # test result in variable with missing
-    expect_true( all( is.na( coef( est_lin ) ) ) )
-    expect_true( all( is.na( SE( est_lin ) ) ) )
-    expect_true( all( is.na( coef( est_rep ) ) ) )
-    expect_true( all( is.na( SE( est_rep ) ) ) )
-
-    # test result in variable with na.rm
-    expect_true( all( !is.na( coef( est_lin_narm ) ) ) )
-    expect_true( all( !is.na( SE( est_lin_narm ) ) ) )
-    expect_true( all( !is.na( coef( est_rep_narm ) ) ) )
-    expect_true( all( !is.na( SE( est_rep_narm ) ) ) )
-
-  } )
-
-}
-
+test_that("missing incomes in database-backed designs" , {
+  skip_if_not_installed("RSQLite")
+  f <- measures(abs = 10000 , rich.abs = 10000)
+  positive <- subset(linearized_design() , py010n > 0 | is.na(py010n))
+  with_database("eusilc" , function(linearized , replicates) {
+    d <- subset(linearized , py010n > 0 | is.na(py010n))
+    for (name in setdiff(names(f) , c("geidec" , "jdivdec")))
+      expect_same_estimates(f[[name]](~ py010n , d , na.rm = TRUE) , f[[name]](~ py010n , positive , na.rm = TRUE) , info = name)
+  })
+})

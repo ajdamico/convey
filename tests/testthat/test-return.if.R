@@ -1,4 +1,4 @@
-# item 12: scales of the linearized variables. item 13: tied incomes
+# scales of the linearized variables. tied incomes
 skip_on_cran()
 
 measures <- c(one_number() , decompositions())

@@ -1,8 +1,4 @@
-
-
 library(testthat)
-library(survey)
-library(vardpoor)
-data(api)
+library(convey)
 
 test_check("convey")

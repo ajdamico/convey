@@ -1,93 +1,31 @@
-context("Poormed output")
-
 skip_on_cran()
 
-library(survey)
-library(laeken)
-library(vardpoor)
-data(eusilc)
-names(eusilc) <- tolower(names(eusilc))
-dati = data.frame(IDd = seq(10000 , 10000 + nrow(eusilc) - 1) , eusilc)
+check_measure(
+  svypoormed ,
+  keep.by = quote(hsize < 8) ,
+  linearized = FALSE ,
+  deff = FALSE ,
+  tolerance = list(cv = 0.05 , cv.by = 0.1 , cv.domain = 0.05)
+)
 
-SE_lin2 <- function(t, des) {
-  variance <-
-    survey::svyrecvar(t / des$prob,
-                      des$cluster,
-                      des$strata,
-                      des$fpc,
-                      postStrata = des$postStrata)
-  sqrt(variance)
-}
-des_eusilc <-
-  svydesign(
-    ids = ~ rb030,
-    strata =  ~ db040,
-    weights = ~ rb050,
-    data = eusilc
-  )
+test_that("svypoormed works on unweighted designs" , {
+  expect_warning(a <- svypoormed(~ api00 , unweighted_design()) , "zero records in the set of poor people")
+  expect_identical(as.numeric(coef(a)) , NA_real_)
+  a <- svypoormed(~ api00 , unweighted_design() , percent = 1)
+  expect_equal(as.numeric(SE(a)) , 13.55642)
+})
 
-des_eusilc <- convey_prep(des_eusilc)
-
-vardpoor_linpoormedw <-
-  linpoormed(
-    Y = "eqincome",
-    id = "IDd",
-    weight = "rb050",
-    Dom = NULL,
-    dataset = dati,
-    percentage = 60,
-    order_quant = 50L
-  )
-
-vardest <- vardpoor_linpoormedw$value
-attributes(vardest) <- NULL
-vardest <- unlist(vardest)
-varse <- SE_lin2(vardpoor_linpoormedw$lin$lin_poormed, des_eusilc)
-attributes(varse) <- NULL
-fun_poormedtw <-
-  svypoormed( ~ eqincome, design = des_eusilc, 0.5, 0.6)
-convest <- coef(fun_poormedtw)
-attributes(convest) <- NULL
-convse <- SE(fun_poormedtw)
-attributes(convse) <- NULL
-#domain
-vardpoor_linpoormedd <-
-  linpoormed(
-    Y = "eqincome",
-    id = "IDd",
-    weight = "rb050",
-    Dom = c("hsize"),
-    dataset = dati,
-    percentage = 60,
-    order_quant = 50L
-  )
-#  point estimates
-vardestd <- unlist(vardpoor_linpoormedd$value$poor_people_median)
-#  se estimates
-varsed <-
-  sapply(data.frame(vardpoor_linpoormedd$lin)[, 2:10], function(t)
-    SE_lin2(t, des_eusilc))
-attributes (varsed) <- NULL
-# library convey
-fun_poormedd <-
-  svyby(
-    ~ eqincome,
-    by = ~ hsize,
-    design = subset(des_eusilc , hsize < 8) ,
-    FUN = svypoormed,
-    deff = FALSE
-  )
-convestd <- coef(fun_poormedd)
-attributes(convestd) <- NULL
-convsed <- SE(fun_poormedd)
-
-
-test_that("compare results convey vs vardpoor", {
-  expect_equal(vardest, convest)
-  expect_equal(varse, convse)
-  expect_equal(vardestd[1:7], convestd)
-  expect_identical(vardestd[8:9], as.numeric(c(NA, NA)))
-  expect_identical(varsed[8:9], c(0, 0))
-  skip('different arpr se')
-  expect_equal(varsed[1:7], convsed)
+test_that("svypoormed matches vardpoor" , {
+  skip_if_not_installed("vardpoor")
+  v <- vardpoor_results(vardpoor::linpoormed , percentage = 60 , order_quant = 50L)
+  a <- svypoormed(~ eqincome , linearized_design() , 0.5 , 0.6)
+  b <- svyby(~ eqincome , ~ hsize , subset(linearized_design() , hsize < 8) , svypoormed)
+  expect_equal(as.numeric(coef(a)) , v$coef)
+  expect_equal(as.numeric(SE(a)) , v$se)
+  expect_equal(as.numeric(coef(b)) , v$coef.by[1:7])
+  # there are no poor in the other domains
+  expect_identical(v$coef.by[8:9] , c(NA_real_ , NA_real_))
+  expect_identical(v$se.by[8:9] , c(0 , 0))
+  skip("the standard errors of domains differ: the packages use other densities")
+  expect_equal(as.numeric(SE(b)) , v$se.by[1:7])
 })

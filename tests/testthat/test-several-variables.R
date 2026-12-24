@@ -1,4 +1,4 @@
-# item 11: several variables in formula
+# several variables in formula
 skip_on_cran()
 
 test_that("each estimate is the one of the call with one variable" , {
