@@ -87,7 +87,7 @@ for (this.g in c(0, 1, 2)) {
       abs_thresh = 7000 ,
       type_thresh = "abs" ,
       deff = TRUE ,
-      covmat = FALSE # should be TRUE once we find a way to deal with full_design in svyby
+      covmat = TRUE
     )
   a2.nocov <-
     svyby(
@@ -223,7 +223,7 @@ for (this.g in c(0, 1, 2)) {
         abs_thresh = 7000 ,
         type_thresh = "abs" ,
         deff = TRUE ,
-        covmat = FALSE # should be TRUE once we find a way to deal with full_design in svyby
+        covmat = TRUE
       )
     c2.nocov <-
       svyby(
@@ -248,7 +248,7 @@ for (this.g in c(0, 1, 2)) {
     expect_equal(SE(a2) , SE(c2))
     expect_equal(deff(a1) , deff(c1))
     expect_equal(deff(a2) , deff(c2))
-    expect_warning(expect_equal(vcov(a2) , vcov(c2)))
+    expect_equal(vcov(a2) , vcov(c2))
     expect_warning(expect_equal(vcov(a2.nocov) , vcov(c2.nocov)))
 
     # check equality of linearized variables
@@ -286,7 +286,7 @@ for (this.g in c(0, 1, 2)) {
       abs_thresh = 7000 ,
       type_thresh = "abs" ,
       deff = TRUE ,
-      covmat = FALSE # should be TRUE once we find a way to deal with full_design in svyby
+      covmat = TRUE
     )
   sub_rep <-
     svyfgt(
@@ -338,7 +338,7 @@ for (this.g in c(0, 1, 2)) {
     expect_equal(attr(sub_des , "linearized") , attr(sub_rep , "linearized"))
 
     # check equality of linearized variables
-    expect_warning(expect_equal(vcov(sub_des)[1] , vcov(sby_des)[1, 1]))
+    expect_equal(vcov(sub_des)[1] , vcov(sby_des)[1, 1])
     expect_equal(vcov(sub_rep)[1] , vcov(sby_rep)[1, 1])
 
   })
@@ -410,7 +410,7 @@ for (this.g in c(0, 1, 2)) {
         abs_thresh = 7000 ,
         type_thresh = "abs" ,
         deff = TRUE ,
-        covmat = FALSE # should be TRUE once we find a way to deal with full_design in svyby
+        covmat = TRUE
       )
     sub_dbr <-
       svyfgt(
@@ -446,7 +446,7 @@ for (this.g in c(0, 1, 2)) {
     expect_equal(SE(sub_rep) , SE(sub_dbr))
     expect_equal(deff(sub_des) , deff(sub_dbd))
     expect_equal(deff(sub_rep) , deff(sub_dbr))
-    expect_warning(expect_equal(vcov(sby_des) , vcov(sby_dbd)))
+    expect_equal(vcov(sby_des) , vcov(sby_dbd))
     expect_equal(vcov(sby_rep) , vcov(sby_dbr))
 
     # compare database-backed subsetted objects to database-backed svyby objects
