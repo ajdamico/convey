@@ -26,6 +26,7 @@ The defaults of the new arguments keep the previous results, except for the band
 * `strict = TRUE`, in the poverty measures, counts as poor only the people with incomes below the threshold. The default still includes the people with incomes equal to it.
 * `bandwidth`, in the measures that estimate a density, accepts the rules `"N"`, which uses the population size and is the default of all functions except `svyrich()`, `"n"`, which uses the sample size, and `"robust"`, which also uses the interquartile range, or a number. With a heavy upper tail, the first two can give standard errors that are much too large in linearized designs. `h_fun()` has the argument `rule` for the same choice.
 * `svyby()` with `thresh = TRUE` returns the threshold in the attribute `thresh`.
+* Printing a domain of a design prepared with `convey_prep()` shows how many rows it has, such as in "Domain: 1317 of 14827 rows". `nrow()` counts the full sample, because a domain keeps all the rows. To count the rows of a domain, use `unwtd.count()` of the `survey` package.
 * `svyzenga()` has the argument `estimator`. The default, `"barabesi"`, is the estimator of the previous versions, by Barabesi, Diana and Perri (2016). `"langel"` is the one of Langel and Tillé (2012), which does not depend on the order of people with the same income, and is zero if all incomes are equal.
 * In replicate-weighted designs, all measures return the linearized variables with `linearized = TRUE` or `return.if`. Some ignored the argument.
 

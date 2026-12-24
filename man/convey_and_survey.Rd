@@ -18,7 +18,7 @@ A variable that is not in the design must have one value for each row of the ful
 
 \section{Other functions}{
 
-Functions that take the design as the first argument, such as \code{\link[survey]{calibrate}} or \code{\link[survey]{withReplicates}}, most functions of other packages, and functions written by the user receive the design with all the rows. The weights outside the domain are zero, so weighted sums are right, but \code{nrow} counts the full sample. If the function must have only the rows of the domain, use \code{design[, , drop = TRUE]}, which returns a design of the \code{survey} package. Weights must be calibrated before \code{\link{convey_prep}}.
+Functions that take the design as the first argument, such as \code{\link[survey]{calibrate}} or \code{\link[survey]{withReplicates}}, most functions of other packages, and functions written by the user receive the design with all the rows. The weights outside the domain are zero, so weighted sums are right, but \code{nrow} counts the full sample. To count the rows of the domain, use \code{\link[survey]{unwtd.count}}. If the function must have only the rows of the domain, use \code{design[, , drop = TRUE]}, which returns a design of the \code{survey} package. Weights must be calibrated before \code{\link{convey_prep}}.
 }
 
 \section{The srvyr package}{

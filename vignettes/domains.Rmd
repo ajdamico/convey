@@ -77,12 +77,14 @@ c(domain = coef(svyarpt(~eqincome, sub)), population = coef(svyarpt(~eqincome, d
 
 ## Selecting a domain
 
-`subset()` keeps all the rows of a design prepared with `convey_prep()`, and sets to zero the weights of the ones outside the domain.
+`subset()` keeps all the rows of a design prepared with `convey_prep()`, and sets to zero the weights of the ones outside the domain. So `nrow()` counts the full sample. Printing the domain shows how many rows it has, and `unwtd.count()`, of the `survey` package, counts them, without the ones with a missing value in the variable:
 
 ```{r subset}
 tyrol <- subset(des, db040 == "Tyrol")
 nrow(tyrol) == nrow(des)
-sum(weights(tyrol) > 0)
+tyrol
+unwtd.count(~db040, tyrol)
+svyby(~db040, ~rb090, tyrol, unwtd.count)
 ```
 
 `[` does the same, in designs created with `svydesign()` and in replicate-weighted designs, created with `svrepdesign()` or `as.svrepdesign()`:
@@ -97,7 +99,7 @@ svyarpr(~eqincome, rep[eusilc$db040 == "Tyrol", ])
 The functions of the `survey` package, such as `svymean()` or `svyglm()`, give the same results as on a design without `convey_prep()`. The help page `?convey_and_survey` explains how, and what other functions receive. With `drop = TRUE`, `[` returns the domain as a design of the `survey` package, only with its rows:
 
 ```{r drop}
-nrow(tyrol[, , drop = TRUE])
+tyrol[, , drop = TRUE]
 ```
 
 ## Relative thresholds in domains
