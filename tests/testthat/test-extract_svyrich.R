@@ -148,8 +148,27 @@ test_that("output svyrich" , {
           )
 
 
+        # the same domains with the bandwidth "N", the default before version 1.3.0
+        a2.bandwidth <-
+          svyby(
+            ~ eqincome,
+            by = ~ hsize,
+            design = des_eusilc,
+            FUN = svyrich,
+            type_measure = this_measure,
+            g = this_g,
+            type_thresh = this_thresh,
+            abs_thresh = 10000,
+            bandwidth = "N",
+            deff = FALSE
+          )
+
+        # hsize == 9 has 18 people in 2 households, too few to estimate a density
+        many_households <- a2$hsize != 9
+
         se_dif1 <- abs(SE(a1) - SE(b1))
-        se_diff2 <- max(abs(SE(a2) - SE(b2)))
+        se_diff2 <- max(abs(SE(a2.bandwidth) - SE(b2)))
+        se_diff3 <- max(abs(SE(a2) - SE(b2))[many_households])
 
         expect_is(coef(a1), "numeric")
         expect_is(coef(a2), "numeric")
@@ -159,6 +178,7 @@ test_that("output svyrich" , {
         expect_equal(coef(a2), coef(b2))
         expect_lte(se_dif1, coef(a1) * 0.05) # the difference between CVs should be less than 5% of the coefficient, otherwise manually set it
         expect_lte(se_diff2, max(coef(a2)) * 0.1) # the difference between CVs should be less than 10% of the maximum coefficient, otherwise manually set it
+        expect_lte(se_diff3, max(coef(a2)[many_households]) * 0.1) # the same limit for the default bandwidth
         expect_is(SE(a1), "matrix")
         expect_is(SE(a2), "numeric")
         expect_is(SE(b1), "numeric")
