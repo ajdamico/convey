@@ -7,9 +7,11 @@ library(survey)
 
 
 data(api)
-dstrat1 <- convey_prep(svydesign(id =  ~ 1, data = apistrat))
+dstrat1 <-
+  suppressWarnings(convey_prep(svydesign(id =  ~ 1, data = apistrat)))
 test_that("svyqsr works on unweighted designs", {
-  svyqsr( ~ api00, design = dstrat1)
+  res <- svyqsr( ~ api00, design = dstrat1)
+  expect_false(anyNA(c(coef(res) , SE(res))))
 })
 
 

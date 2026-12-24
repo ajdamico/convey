@@ -203,7 +203,7 @@ for (this.threshold in c("abs", "relq", "relm"))
           type_thresh = this.threshold ,
           type_measure = "FGTT1" ,
           deff = TRUE ,
-          comvat = TRUE
+          covmat = TRUE
         )
 
       # remove table and close connection to database
