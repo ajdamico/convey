@@ -1,3 +1,19 @@
+# convey 1.3.1
+
+This version only changes the tests. The functions are the ones of version 1.3.0, and so are the results.
+
+## Tests
+
+* The 57 test files that came from version 1.2.0 and before, many of them copies of each other with another function or threshold, are now one file for each function, with the same checks for all of them. The checks are in `helper-measures.R`, and the data and the designs in `helper-designs.R`. The bootstrap replicates have a fixed seed, so the tests give the same result in every run.
+* The new tests run all the code of the package that the old ones ran. Where two files had different tolerances for the same call, the smaller one is used. `svyby()` is checked with both `covmat = FALSE` and `covmat = TRUE`.
+* The standard errors of `svypoormed()` and `svyrmpg()` in the full sample are now compared with the ones of the `vardpoor` package. These comparisons were skipped.
+* New tests:
+    * `test-quick.R` runs in about one second, also on CRAN, where all the tests were skipped. It runs every function on a two-stage sample of the `survey` package and compares the results with stored values;
+    * `test-published.R` compares the results with published values (Haughton and Khandker, 2009; Aristondo and others, 2010; Alfons and Templ, 2013) and with formulas of papers written by hand (Blackburn, 1989; Zheng, 2001; Osier, 2009; Rohde, 2016);
+    * the results of version 1.0.1, stored in `reference-1.0.1.rds`, to `1e-10`. The results changed on purpose since then are listed in `helper-reference.R` with their reason, and their new values are in `reference-changes.rds`. `svyrich()` is compared with `bandwidth = "N"`, the only rule of that version;
+    * linearized variables against numerical derivatives of the estimates or, if they use a density, against the formulas written by hand;
+    * covariances between domains, every measure in domains selected with `[`, kinds of replicate weights, missing incomes, thresholds that vary by person, incomes exactly at the threshold, design effects, replicates, printed output and error messages.
+
 # convey 1.3.0
 
 The defaults of the new arguments keep the previous results, except for the bandwidth of `svyrich()` and where the section "Corrected results" says otherwise.
