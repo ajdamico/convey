@@ -68,7 +68,7 @@ a2 <-
     abs_thresh = 7000 ,
     type_thresh = "abs" ,
     deff = FALSE ,
-    covmat = FALSE # should be TRUE once we find a way to deal with full_design in svyby
+    covmat = TRUE
   )
 a2.nocov <-
   svyby(
@@ -266,7 +266,7 @@ test_that("database svyfgtdec", {
       abs_thresh = 7000 ,
       type_thresh = "abs" ,
       deff = FALSE ,
-      covmat = FALSE # should be TRUE once we find a way to deal with full_design in svyby
+      covmat = TRUE
     )
 
   # remove table and close connection to database
@@ -310,7 +310,7 @@ sby_des <-
     abs_thresh = 7000 ,
     type_thresh = "abs" ,
     deff = FALSE ,
-    covmat = FALSE # should be TRUE once we find a way to deal with full_design in svyby
+    covmat = TRUE
   )
 sub_rep <-
   svyfgtdec(
@@ -358,7 +358,7 @@ test_that("subsets equal svyby", {
   expect_equal(attr(sub_des , "linearized") , attr(sub_rep , "linearized"))
 
   # check equality of variances
-  expect_warning(expect_equal(vcov(sub_des)[1] , vcov(sby_des)[1, 1]))
+  expect_equal(vcov(sub_des)[1] , vcov(sby_des)[1, 1])
   expect_equal(vcov(sub_rep)[1] , vcov(sby_rep)[1, 1])
 
 })
@@ -434,7 +434,7 @@ test_that("dbi subsets equal non-dbi subsets", {
       abs_thresh = 7000 ,
       type_thresh = "abs" ,
       deff = FALSE ,
-      covmat = FALSE # should be TRUE once we find a way to deal with full_design in svyby
+      covmat = TRUE
     )
   sub_dbr <-
     svyfgtdec(
