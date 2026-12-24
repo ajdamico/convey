@@ -159,6 +159,8 @@ zero_weights <- function(design , rows) {
 #'
 #' \code{[} does the same as \code{subset}, also when \code{subset} is used on multiply imputed designs. It stops with an error if a row is selected more than once.
 #'
+#' \code{nrow} counts the rows of the full sample, also in a domain, as they are all in the design. \code{print} shows how many are in the domain, and \code{\link[survey]{unwtd.count}} counts the ones without missing values in a variable, also in \code{\link{svyby.convey.design}}.
+#'
 #' The estimators of the \code{survey} package, such as \code{\link[survey]{svymean}} or \code{\link[survey]{svyglm}}, give the same results as on a design without \code{convey_prep}. See \code{\link{convey_and_survey}}, also for variables that are not in the design.
 #'
 #' With \code{drop = TRUE}, \code{[} returns the design that the \code{survey} package would have for the domain, for use outside the convey package. Its rows are the ones that the \code{[} of the \code{survey} package keeps: only the domain in most designs, and all the rows, with a weight of zero outside the domain, in calibrated and in some other linearized designs. \code{x[, , drop = TRUE]} does it for a domain that was already selected. To use a relative poverty or richness threshold on the result, run \code{\link{convey_prep}} again: the domain is then the whole population of the threshold.
@@ -181,17 +183,19 @@ zero_weights <- function(design , rows) {
 #'
 #' sub_eusilc <- subset( des_eusilc , db040 == "Tyrol" )
 #'
-#' # all rows are kept
+#' # all rows are kept, and print() shows how many are in the domain
 #' nrow( sub_eusilc ) == nrow( des_eusilc )
+#' sub_eusilc
 #'
-#' # but only the rows of the domain have weights
-#' sum( weights( sub_eusilc ) > 0 )
+#' # count the rows of the domain, and of the domains of svyby()
+#' unwtd.count( ~ db040 , sub_eusilc )
+#' svyby( ~ db040 , ~ rb090 , sub_eusilc , unwtd.count )
 #'
 #' svyarpr( ~ eqincome , sub_eusilc )
 #' svymean( ~ eqincome , sub_eusilc )
 #'
 #' # the domain as a design of the survey package
-#' nrow( sub_eusilc[, , drop = TRUE ] )
+#' sub_eusilc[, , drop = TRUE ]
 #'
 #' @export
 subset.convey.design <- function(x , subset , ...) {
@@ -283,6 +287,18 @@ update_degf <- function(x) {
   if (no.variables) x$variables <- NULL
   if (!is.null(degf)) x$degf <- degf
   x
+}
+
+
+# a domain has all the rows, and dim() and nrow() count them, as they must agree with the
+# weights, the variables and the rows that `[` selects. so print() says how many rows are in
+# the domain.
+#' @export
+print.convey.design <- function(x , ...) {
+  NextMethod()
+  if (any(x$outside))
+    cat("Domain:" , sum(!x$outside) , "of" , length(x$outside) , "rows\n")
+  invisible(x)
 }
 
 
