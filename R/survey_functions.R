@@ -136,13 +136,3 @@ updatesOutfilter <-
     }
     df[, names(df) %in% varlist, drop = FALSE]
   }
-
-#' @method model.frame survey.design
-model.frame.survey.design <- function(formula, ..., drop = TRUE) {
-  formula$variables
-}
-
-#' @method model.frame svyrep.design
-model.frame.svyrep.design <- function(formula, ...) {
-  formula$variables
-}
