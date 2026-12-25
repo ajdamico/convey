@@ -16,6 +16,7 @@ Imports:
     survey (>= 4.2-1),
     methods
 License: GPL-3
+Encoding: UTF-8
 Suggests:
     testthat,
     knitr,
