@@ -4,15 +4,15 @@
 #'
 #' @param formula a formula specifying the income variable
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
-#' @param epsilon a parameter that determines the sensivity towards inequality in the bottom of the distribution. Defaults to \code{epsilon = 1}.
+#' @param epsilon a parameter that determines the sensitivity towards inequality in the bottom of the distribution. Defaults to \code{epsilon = 1}.
 #' @param na.rm Should cases with missing values be dropped?
 #' @param deff Return the design effect (see \code{survey::svymean})
-#' @param linearized Should a matrix of linearized variables be returned
-#' @param influence Should a matrix of (weighted) influence functions be returned? (for compatibility with \code{\link[survey]{svyby}})
+#' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
+#' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
 #' @param return.replicates Return the replicate estimates?
 #' @param ... future expansion
 #'
-#' @details you must run the \code{convey_prep} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function.
+#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
 #' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
 #'
@@ -22,7 +22,7 @@
 #'
 #' @references Matti Langel (2012). Measuring inequality in finite population sampling.
 #' PhD thesis: Universite de Neuchatel,
-#' URL \url{https://doc.rero.ch/record/29204/files/00002252.pdf}.
+#' DOI \doi{10.35662/unine-thesis-2252}.
 #'
 #' Martin Biewen and Stephen Jenkins (2002). Estimation of Generalized Entropy
 #' and Atkinson Inequality Indices from Complex Survey Data. \emph{DIW Discussion Papers},
@@ -129,19 +129,12 @@
 #' @export
 svyatk <-
   function(formula, design, ...) {
-    if (length(attr(terms.formula(formula) , "term.labels")) > 1)
-      stop(
-        "convey package functions currently only support one variable in the `formula=` argument"
-      )
-
+    check_one_variable(formula)
     if ('epsilon' %in% names(list(...)) &&
         list(...)[["epsilon"]] <= 0)
       stop("epsilon= must be positive.")
-
     UseMethod("svyatk", design)
-
   }
-
 
 #' @rdname svyatk
 #' @export
@@ -154,86 +147,69 @@ svyatk.survey.design <-
            linearized = FALSE ,
            influence = FALSE ,
            ...) {
+    # check the design
+    check_design(design , prepared = FALSE)
+
     # collect income data
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[[1]]
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
 
-    # treat missing values
-    if (na.rm) {
-      nas <- is.na(incvar)
-      design$prob <- ifelse(nas , Inf , design$prob)
-    }
+    # collect weights of the domain
+    w <- as.vector(weights(design , "sampling"))
 
-    # collect sampling weights
-    w <- 1 / design$prob
+    # treat missing values: rows with a weight of zero do not count
+    if (na.rm) w[is.na(incvar)] <- 0
+    incvar[w == 0] <- 0
 
     # treat non-positive incomes
-    if ( any( incvar[w != 0] <= 0 , na.rm = TRUE ) )
+    if (any(incvar[w != 0] <= 0 , na.rm = TRUE))
       stop(
         "The Atkinson Index is defined for strictly positive variables only. Negative and zero values not allowed."
       )
 
-    # compute point estimate
+    # point estimate
     estimate <- CalcAtkinson(incvar , w , epsilon)
 
-    # compute linearized function
-    lin <- CalcAtkinson_IF(incvar , w , epsilon)
+    # name of the estimate
+    labels <- income_name(formula)
 
-    # compute variance
-    variance <-
-      survey::svyrecvar(
-        lin / design$prob,
-        design$cluster,
-        design$strata,
-        design$fpc,
-        postStrata = design$postStrata
-      )
-    variance[which(is.nan(variance))] <- NA
-    colnames(variance) <-
-      rownames(variance) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
+    # linearized variable
+    lin <- as.matrix(CalcAtkinson_IF(incvar , w , epsilon))
+    lin[w == 0 , ] <- 0
+    dimnames(lin) <- list(rownames(design$variables) , labels)
+
+    # compute variance. it is missing if the estimate cannot be computed
+    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
+    if (all(is.finite(lin * w)) && !is.na(estimate))
+      variance[] <-
+        survey::svyrecvar(
+          lin * w ,
+          design$cluster ,
+          design$strata ,
+          design$fpc ,
+          postStrata = design$postStrata
+        )
+    variance[is.nan(variance)] <- NA
 
     # compute deff
-    if (is.character(deff) || deff) {
-      nobs <- sum(weights(design) != 0)
-      npop <- sum(weights(design))
-      if (deff == "replace")
-        vsrs <-
-        survey::svyvar(lin , design, na.rm = na.rm) * npop ^ 2 / nobs
-      else
-        vsrs <-
-        survey::svyvar(lin , design , na.rm = na.rm) * npop ^ 2 * (npop - nobs) /
-        (npop * nobs)
-      deff.estimate <- variance / vsrs
-    }
-
-    # coerce to matrix
-    lin <-
-      matrix(lin ,
-             nrow = length(lin) ,
-             dimnames = list( rownames( design$variables ) , strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]))
+    if (is.character(deff) || deff)
+      deff.estimate <- variance / srs_variance(lin , w , replace = identical(deff , "replace"))
 
     # build result object
-    rval <- estimate
-    names(rval) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
+    rval <- as.vector(estimate)
+    names(rval) <- labels
+    attr(rval , "var") <- variance
+    attr(rval , "statistic") <- "atkinson"
+    attr(rval , "epsilon") <- epsilon
     class(rval) <- c("cvystat" , "svystat")
-    attr(rval, "var") <- variance
-    attr(rval, "statistic") <- "atkinson"
-    attr(rval, "epsilon") <- epsilon
-    if (influence)
-      attr(rval , "influence")  <-
-      sweep(lin , 1 , design$prob , "/")
-    if (linearized)
-      attr(rval, "linearized") <- lin
-    if (linearized |
-        influence)
-      attr(rval , "index") <- as.numeric(rownames(lin))
-    if (is.character(deff) ||
-        deff)
-      attr(rval , "deff") <- deff.estimate
-    rval
+    if (linearized) attr(rval , "linearized") <- lin
+    if (influence) attr(rval , "influence") <- lin * w
+    if (linearized || influence)
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(seq_along(w))
+    if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
+    rval
   }
 
 #' @rdname svyatk
@@ -247,188 +223,156 @@ svyatk.svyrep.design <-
            linearized = FALSE ,
            return.replicates = FALSE ,
            ...) {
-    # collect data
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[[1]]
+    # check the design
+    check_design(design , prepared = FALSE)
 
-    # treat missing values
-    if (na.rm) {
-      nas <- is.na(incvar)
-      design <- design[!nas, ]
-      incvar <- incvar[!nas]
-    }
+    # collect income data
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
 
-    # colelct sampling weights
-    ws <- weights(design, "sampling")
+    # collect weights of the domain
+    w <- as.vector(weights(design , "sampling"))
+
+    # treat missing values: rows with a weight of zero do not count
+    missings <- na.rm & is.na(incvar)
+    w[missings] <- 0
+
+    # rows used by the replicates. without convey_prep, a row can have replicate
+    # weights and a sampling weight of zero
+    rows <- if (is.null(design$full_weights)) which(!missings) else which(w != 0)
+    y <- incvar[rows]
+    incvar[w == 0] <- 0
 
     # treat non-positive incomes
-    if ( any( incvar[ws != 0] <= 0 , na.rm = TRUE ) )
+    if (any(incvar[w != 0] <= 0 , na.rm = TRUE))
       stop(
         "The Atkinson Index is defined for strictly positive variables only. Negative and zero values not allowed."
       )
 
-    # compute point estimate
-    estimate <- CalcAtkinson(incvar , ws , epsilon)
+    # compute point estimate and replicates
+    estimate <- CalcAtkinson(y , w[rows] , epsilon)
+    score <- CalcAtkinson_Score(y , epsilon)
+    qq <-
+      replicate_estimates(design , w , rows , function(wi) CalcAtkinson(y , wi , epsilon , score))
 
-    # collect analysis weights
-    ww <- weights(design, "analysis")
+    # name of the estimate
+    labels <- income_name(formula)
 
-    # compute replicates
-    qq <- apply(ww, 2, function(wi)
-      CalcAtkinson(incvar , wi , epsilon))
+    # compute variance. it is missing if a replicate cannot be computed
+    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
+    if (!anyNA(qq))
+      variance[] <-
+        survey::svrVar(
+          qq ,
+          design$scale ,
+          design$rscales ,
+          mse = design$mse ,
+          coef = as.vector(estimate)
+        )
 
-    # compute variance
-    if (any(is.na(qq)))
-      variance <- as.matrix(NA)
-    else {
-      variance <-
-        survey::svrVar(qq ,
-                       design$scale ,
-                       design$rscales ,
-                       mse = design$mse ,
-                       coef = estimate)
-      this.mean <- attr(variance , "means")
-      variance <- as.matrix(variance)
-      attr(variance , "means") <- this.mean
+    # linearized variable
+    if (linearized || is.character(deff) || deff) {
+      lin <- as.matrix(CalcAtkinson_IF(incvar , w , epsilon))
+      lin[w == 0 , ] <- 0
+      dimnames(lin) <- list(rownames(design$variables) , labels)
     }
-    colnames(variance) <-
-      rownames(variance) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
 
     # compute deff
-    if (is.character(deff) || deff || linearized) {
-      # compute linearized function
-      lin <- CalcAtkinson_IF(incvar , ws , epsilon)
-
-      # compute deff
-      nobs <- length(design$pweights)
-      npop <- sum(design$pweights)
-      vsrs <-
-        unclass(
-          survey::svyvar(
-            lin ,
-            design,
-            na.rm = na.rm,
-            return.replicates = FALSE,
-            estimate.only = TRUE
-          )
-        ) * npop ^ 2 / nobs
-      if (deff != "replace")
-        vsrs <- vsrs * (npop - nobs) / npop
-      deff.estimate <- variance / vsrs
-
-      # filter observation
-      names(lin) <- rownames(design$variables)
-
-      # coerce to matrix
-      lin <-
-        matrix(lin ,
-               nrow = length(lin) ,
-               dimnames = list( rownames( design$variables ) , strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]))
-
-    }
+    if (is.character(deff) || deff)
+      deff.estimate <- variance / srs_variance(lin , w , replace = identical(deff , "replace"))
 
     # build result object
-    rval <- estimate
-    names(rval) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
-    attr(rval, "var") <- variance
-    attr(rval, "statistic") <- "atkinson"
+    rval <- as.vector(estimate)
+    names(rval) <- labels
+    attr(rval , "var") <- variance
+    attr(rval , "statistic") <- "atkinson"
+    attr(rval , "epsilon") <- epsilon
+    class(rval) <- c("cvystat" , "svrepstat")
+    if (linearized) attr(rval , "linearized") <- lin
     if (linearized)
-      attr(rval, "linearized") <- lin
-    if (linearized )
-      attr(rval , "index") <- as.numeric(rownames(lin))
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(seq_along(w))
 
     # keep replicates
     if (return.replicates) {
+      if (is.matrix(qq)) colnames(qq) <- labels
       attr(qq , "scale") <- design$scale
       attr(qq , "rscales") <- design$rscales
       attr(qq , "mse") <- design$mse
       rval <- list(mean = rval , replicates = qq)
+      class(rval) <- c("cvystat" , "svrepstat")
     }
 
     # add design effect estimate
-    if (is.character(deff) ||
-        deff)
-      attr(rval , "deff") <- deff.estimate
+    if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
-    # return object
-    class(rval) <- c("cvystat" , "svrepstat")
     rval
-
   }
-
 
 #' @rdname svyatk
 #' @export
 svyatk.DBIsvydesign <-
   function (formula, design, ...) {
-    design$variables <-
-      getvars(
-        formula,
-        design$db$connection,
-        design$db$tablename,
-        updates = design$updates,
-        subset = design$subset
-      )
-
+    design <- load_variables(design , formula , ...)
     NextMethod("svyatk", design)
   }
 
 
-
 CalcAtkinson <-
-  function(yk , wk , epsilon) {
+  function(y , w , epsilon , score = CalcAtkinson_Score(y , epsilon)) {
 
     # filter observations
-    wk <- ifelse( yk > 0 & wk != 0 , wk , 0 )
-    yk <- ifelse( wk !=0 , yk , 1 )
+    w[which(y <= 0)] <- 0
 
     # compute intermediate statistics
-    U0 <- sum( wk )
-    U1 <- sum( wk * yk )
-    T0 <- sum( wk * log( yk ) )
-    T1 <- sum( wk * yk * log( yk ) )
+    U0 <- sum( w )
+    U1 <- weighted_total(y , w)
+    U.score <- weighted_total(score , w)
 
     # compute values
     if (epsilon == 1) {
-      res <- 1 - ( U0 / U1 ) * exp( T0 / U0 )
+      1 - ( U0 / U1 ) * exp( U.score / U0 )
     } else {
-      U.neps <- sum( wk * yk^( 1 - epsilon ) )
       afac <- epsilon / ( 1 - epsilon )
       bfac <- 1 / ( 1 - epsilon )
-      res <- 1 - ( U.neps^bfac ) / ( U0^afac * U1)
+      1 - ( U.score^bfac ) / ( U0^afac * U1)
     }
-    res
 
   }
 
+# part of the index that depends only on the incomes. it is the same in all the
+# replicates, which compute it once.
+CalcAtkinson_Score <- function(y , epsilon) {
+  y[which(y <= 0)] <- 1
+  if (epsilon == 1) log( y ) else y^( 1 - epsilon )
+}
+
 CalcAtkinson_IF <-
-  function(yk , wk , epsilon) {
+  function(y , w , epsilon) {
 
     # filter observations
-    wk <- ifelse( yk > 0 & wk != 0 , wk , 0 )
-    yk <- ifelse( wk !=0 , yk , 1 )
+    w <- ifelse( y > 0 & w != 0 , w , 0 )
+    y <- ifelse( w !=0 , y , 1 )
 
-    U0 <- sum( wk )
-    U1 <- sum( wk * yk )
-    T0 <- sum( wk * log( yk ) )
-    T1 <- sum( wk * yk * log( yk ) )
+    U0 <- sum( w )
+    U1 <- sum( w * y )
+    T0 <- sum( w * log( y ) )
+    T1 <- sum( w * y * log( y ) )
     if (epsilon == 1) {
-      A1 <- CalcAtkinson( yk , wk , 1 )
+      A1 <- CalcAtkinson( y , w , 1 )
       L1 <- ( A1 - 1 ) * (1 - T0 / U0 ) / U0
-      L2 <- yk * ( 1 - A1 ) / U1
-      L3 <- log( yk ) * ( A1 - 1 ) / U0
+      L2 <- y * ( 1 - A1 ) / U1
+      L3 <- log( y ) * ( A1 - 1 ) / U0
       lin <- rowSums( cbind( L1 , L2 , L3 ) )
     } else {
-      U.neps <- sum( wk * yk^( 1 - epsilon ) )
+      U.neps <- sum( w * y^( 1 - epsilon ) )
       afac <- epsilon / ( 1 - epsilon )
       bfac <- 1 / ( 1 - epsilon )
       L1 <- afac * ( U.neps^bfac ) / ( U1 * U0^bfac )
-      L2 <- yk * ( U.neps^bfac ) / ( U0^afac * U1^2 )
-      L3 <- - bfac * ( yk^( 1 - epsilon ) ) * ( U.neps^afac ) / ( U0^afac * U1 )
+      L2 <- y * ( U.neps^bfac ) / ( U0^afac * U1^2 )
+      L3 <- - bfac * ( y^( 1 - epsilon ) ) * ( U.neps^afac ) / ( U0^afac * U1 )
       lin <- rowSums( cbind( L1 , L2 , L3 ) )
     }
-    lin <- ifelse( wk != 0 , lin , 0 )
+    lin <- ifelse( w != 0 , lin , 0 )
     lin
   }

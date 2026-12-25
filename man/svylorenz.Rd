@@ -70,9 +70,9 @@ svylorenz(formula, design, ...)
 
 \item{deff}{Return the design effect (see \code{survey::svymean})}
 
-\item{linearized}{Should a matrix of linearized variables be returned}
+\item{linearized}{Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.}
 
-\item{influence}{Should a matrix of (weighted) influence functions be returned? (for compatibility with \code{\link[survey]{svyby}})}
+\item{influence}{Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.}
 
 \item{return.replicates}{Return the replicate estimates?}
 }
@@ -84,7 +84,7 @@ and a "\code{SE}" attribute giving the standard errors of the estimates.
 Estimate the Lorenz curve, an inequality graph
 }
 \details{
-you must run the \code{convey_prep} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function.
+you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 
 Notice that the 'empirical' curve is observation-based and is the one actually used to calculate the Gini index.
 On the other hand, the quantile-based curve is used to estimate the shares, SEs and confidence intervals.
@@ -166,7 +166,7 @@ Vol.13, No.1, 1997. pp. 41 58. URL \url{https://www.scb.se/contentassets/ca21efb
 Shlomo Yitzhaki and Robert Lerman (1989). Improving the accuracy of estimates of Gini coefficients.
 \emph{Journal of Econometrics}, Vol.42(1), pp. 43-47, September.
 
-Matti Langel (2012). \emph{Measuring inequality in finite population sampling}. PhD thesis. URL \url{http://doc.rero.ch/record/29204}.
+Matti Langel (2012). \emph{Measuring inequality in finite population sampling}. PhD thesis. DOI \doi{10.35662/unine-thesis-2252}.
 }
 \seealso{
 \code{\link[survey]{oldsvyquantile}}

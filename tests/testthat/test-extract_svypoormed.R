@@ -7,9 +7,16 @@ library(survey)
 
 
 data(api)
-dstrat1 <- convey_prep(svydesign(id =  ~ 1, data = apistrat))
+dstrat1 <-
+  suppressWarnings(convey_prep(svydesign(id =  ~ 1, data = apistrat)))
 
-expect_equal(as.numeric(coef(svypoormed( ~ api00, design = dstrat1))),NA_real_)
+# nobody is below 60% of the median, so the measure is missing, with a warning
+expect_warning(
+  res <- svypoormed( ~ api00, design = dstrat1) ,
+  "zero records in the set of poor people" ,
+  all = TRUE
+)
+expect_equal(as.numeric(coef(res)),NA_real_)
 
 test_that("svypoormed works on unweighted designs", {
   expect_equal(SE(svypoormed( ~ api00, design = dstrat1, percent = 1))[1],13.55642)

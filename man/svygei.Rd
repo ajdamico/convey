@@ -40,15 +40,15 @@ svygei(formula, design, ...)
 
 \item{...}{future expansion}
 
-\item{epsilon}{a parameter that determines the sensivity towards inequality in the top of the distribution. Defaults to epsilon = 1.}
+\item{epsilon}{a parameter that determines the sensitivity towards inequality in the top of the distribution. Defaults to epsilon = 1.}
 
 \item{na.rm}{Should cases with missing values be dropped?}
 
 \item{deff}{Return the design effect (see \code{survey::svymean})}
 
-\item{linearized}{Should a matrix of linearized variables be returned}
+\item{linearized}{Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.}
 
-\item{influence}{Should a matrix of (weighted) influence functions be returned? (for compatibility with \code{\link[survey]{svyby}})}
+\item{influence}{Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.}
 
 \item{return.replicates}{Return the replicate estimates?}
 }
@@ -59,7 +59,7 @@ Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribut
 Estimate the generalized entropy index, a measure of inequality
 }
 \details{
-you must run the \code{convey_prep} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function.
+you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 
 This measure only allows for strictly positive variables.
 }
@@ -155,7 +155,7 @@ dbDisconnect( conn , shutdown = TRUE )
 \references{
 Matti Langel (2012). Measuring inequality in finite population sampling.
 PhD thesis: Universite de Neuchatel,
-URL \url{https://doc.rero.ch/record/29204/files/00002252.pdf}.
+DOI \doi{10.35662/unine-thesis-2252}.
 
 Martin Biewen and Stephen Jenkins (2002). Estimation of Generalized Entropy
 and Atkinson Inequality Indices from Complex Survey Data. \emph{DIW Discussion Papers},

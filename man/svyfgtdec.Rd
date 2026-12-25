@@ -19,6 +19,8 @@ svyfgtdec(formula, design, ...)
   quantiles = 0.5,
   na.rm = FALSE,
   thresh = FALSE,
+  linearized = FALSE,
+  influence = FALSE,
   ...
 )
 
@@ -32,6 +34,7 @@ svyfgtdec(formula, design, ...)
   quantiles = 0.5,
   na.rm = FALSE,
   thresh = FALSE,
+  linearized = FALSE,
   return.replicates = FALSE,
   ...
 )
@@ -50,7 +53,7 @@ svyfgtdec(formula, design, ...)
 \item{type_thresh}{type of poverty threshold. If "abs" the threshold is fixed and given the value
 of abs_thresh; if "relq" it is given by percent times the quantile; if "relm" it is percent times the mean.}
 
-\item{abs_thresh}{poverty threshold value if type_thresh is "abs"}
+\item{abs_thresh}{poverty threshold if type_thresh is "abs". Either one value for everyone, or one value for each row of the design: a formula with a variable of the design, such as \code{abs_thresh = ~ z}, or a numeric vector. Use the formula when the thresholds vary by row, because the variable follows the rows of the design in domains. With \code{na.rm = TRUE}, rows with a missing threshold are dropped.}
 
 \item{percent}{the multiple of the the quantile or mean used in the poverty threshold definition}
 
@@ -59,6 +62,10 @@ of abs_thresh; if "relq" it is given by percent times the quantile; if "relm" it
 \item{na.rm}{Should cases with missing values be dropped?}
 
 \item{thresh}{return the poverty threshold value}
+
+\item{linearized}{Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation has no effect on the estimate.}
+
+\item{influence}{Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.}
 
 \item{return.replicates}{Return the replicate estimates?}
 }
@@ -70,7 +77,7 @@ A "\code{statistic}" attribute giving the name of the statistic.
 Estimate the Foster et al. (1984) poverty class and its components
 }
 \details{
-you must run the \code{convey_prep} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function.
+you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 }
 \examples{
 library(survey)

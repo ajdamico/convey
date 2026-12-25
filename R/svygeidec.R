@@ -5,15 +5,15 @@
 #' @param formula a formula specifying the income variable
 #' @param subgroup a formula specifying the group variable
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
-#' @param epsilon a parameter that determines the sensivity towards inequality in the top of the distribution. Defaults to epsilon = 1.
+#' @param epsilon a parameter that determines the sensitivity towards inequality in the top of the distribution. Defaults to epsilon = 1.
 #' @param na.rm Should cases with missing values be dropped? Observations containing missing values in income or group variables will be dropped.
 #' @param deff Return the design effect (see \code{survey::svymean})
-#' @param linearized Should a matrix of linearized variables be returned
-#' @param influence Should a matrix of (weighted) influence functions be returned? (for compatibility with \code{\link[survey]{svyby}})
+#' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
+#' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
 #' @param return.replicates Return the replicate estimates?
 #' @param ... future expansion
 #'
-#' @details you must run the \code{convey_prep} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function.
+#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
 #' This measure only allows for strictly positive variables.
 #'
@@ -120,15 +120,8 @@
 #' @export
 svygeidec <-
   function(formula, subgroup, design,  ...) {
-    if (length(attr(terms.formula(subgroup) , "term.labels")) > 1)
-      stop(
-        "convey package functions currently only support one variable in the `subgroup=` argument"
-      )
-
-    # if( 'epsilon' %in% names( list(...) ) && list(...)[["epsilon"]] < 0 ) stop( "epsilon= cannot be negative." )
-
+    check_one_variable(subgroup , "subgroup")
     UseMethod("svygeidec", design)
-
   }
 
 #' @rdname svygeidec
@@ -143,180 +136,76 @@ svygeidec.survey.design <-
             linearized = FALSE ,
             influence = FALSE ,
             ...) {
-    # collect data
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[,]
-    grpvar <-
-      model.frame(subgroup,
-                  design$variables,
-                  na.action = na.pass ,
-                  drop.unused.levels = TRUE)[,]
+    # check the design
+    check_design(design , prepared = FALSE)
 
-    # check types
-    if (inherits(grpvar , "labelled")) {
-      stop("This function does not support 'labelled' variables. Try factor().")
-    }
+    # collect income data and groups
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    groupvar <- model.frame(subgroup , design$variables , na.action = na.pass)[[1]]
 
-    # treat missing values
-    if (na.rm) {
-      nas <- (is.na(incvar) | is.na(grpvar))
-      design$prob <- ifelse( nas , Inf , design$prob )
-    }
+    # collect weights of the domain
+    w <- as.vector(weights(design , "sampling"))
 
-    # collect sampling weights
-    w <- 1 / design$prob
-    incvar <- ifelse( w == 0 , 0 , incvar )
+    # treat missing values: rows with a weight of zero do not count
+    if (na.rm) w[is.na(incvar) | is.na(groupvar)] <- 0
+    incvar[w == 0] <- 0
 
-    # check for strictly positive incomes
-    if (any(incvar[w != 0] <= 0, na.rm = TRUE))
-      stop(
-        "The GEI indices are defined for strictly positive variables only.\nNegative and zero values not allowed."
-      )
+    # treat non-positive incomes
+    check_gei_incomes(incvar , w)
 
-    # add interaction
-    grpvar <- interaction(grpvar)
+    # one indicator for each group
+    ind <- group_indicators(groupvar , w)
 
-    # total
-    ttl.gei <- CalcGEI( incvar , w , epsilon )
+    # compute components and linearized variables
+    dec <- geidec_linearized(incvar , w , ind , epsilon)
 
-    # compute linearized function
-    ttl.lin <- CalcGEI_IF( incvar , w, epsilon )
+    # point estimates
+    estimate <- dec$value
 
-    # create matrix of group-specific weights
-    wg <-
-      sapply(levels(grpvar) , function(z)
-        ifelse(grpvar == z , w , 0))
+    # name of each estimate
+    labels <- c("total" , "within" , "between")
 
-    # calculate group-specific GEI and linearized functions
-    grp.gei <- lapply(colnames(wg)  , function(this.group) {
-      wi <- wg[, this.group]
-      statobj <- list(value = CalcGEI(incvar,
-                                      wi ,
-                                      epsilon) ,
-                      lin = CalcGEI_IF(incvar,
-                                       wi ,
-                                       epsilon))
-      statobj
-    })
-    names(grp.gei) <- colnames(wg)
+    # linearized variables, one column per estimate
+    lin <- as.matrix(dec$lin)
+    lin[w == 0 , ] <- 0
+    dimnames(lin) <- list(rownames(design$variables) , labels)
 
-    # calculate within component weight
-    grp.gei.wgt <- lapply(colnames(wg) , function(i) {
-      wi <- wg[, i]
-
-      if (epsilon == 0) {
-        this.linformula <- quote((N.g / N))
-      } else if (epsilon == 1) {
-        this.linformula <- quote((Y.g / Y))
-      } else {
-        this.linformula <-
-          substitute(quote(((Y.g / Y) ^ epsilon) * ((N.g / N) ^ (1 - epsilon))) , list(epsilon = epsilon))
-        this.linformula <- eval(this.linformula)
-      }
-
-      contrastinf(this.linformula ,
-                  list(
-                    Y.g = list(
-                      value = sum(incvar * wi , na.rm = TRUE) ,
-                      lin = incvar * (wi > 0)
-                    ) ,
-                    Y = list(
-                      value = sum(incvar * w , na.rm = TRUE) ,
-                      lin = incvar * (w > 0)
-                    ) ,
-                    N.g = list(value = sum(wi , na.rm = TRUE) , lin = (wi > 0)) ,
-                    N = list(value = sum(w , na.rm = TRUE) , lin = (w > 0))
-                  ))
-
-    })
-    names(grp.gei.wgt) <- colnames(wg)
-
-    # calculate within component weight
-    gei.within.components <-
-      list(
-        value = sapply(grp.gei.wgt , `[[` , "value") * sapply(grp.gei , `[[` , "value") ,
-        lin = sweep(
-          sapply(grp.gei , `[[` , "lin") ,
-          2 ,
-          sapply(grp.gei.wgt , `[[` , "value") ,
-          "*"
-        ) +
-          sweep(
-            sapply(grp.gei.wgt , `[[` , "lin") ,
-            2 ,
-            sapply(grp.gei , `[[` , "value") ,
-            "*"
-          )
-      )
-
-    # compute within component
-    wtn.gei <- sum(gei.within.components$value)
-    within.lin <- rowSums(gei.within.components$lin)
-
-    # between (residual)
-    btw.gei <- ttl.gei - wtn.gei
-    between.lin <- ttl.lin - within.lin
-
-    # create vector of estimates
-    estimates <- c(ttl.gei, wtn.gei, btw.gei)
-    names(estimates) <- c("total", "within", "between")
-
-    # create linearized matrix
-    lin.matrix <-
-      matrix(
-        data = c(ttl.lin, within.lin, between.lin),
-        ncol = 3,
-        dimnames = list(names(w) , c("total", "within", "between"))
-      )
-    rm(ttl.lin, within.lin, between.lin)
-
-    # compute variance
-    varest <-
-      survey::svyrecvar(
-        sweep(lin.matrix , 1 , w , "*") ,
-        design$cluster,
-        design$strata,
-        design$fpc,
-        postStrata = design$postStrata
-      )
-    varest[which(is.nan(varest))] <- NA
+    # compute variance. it is missing if the estimate cannot be computed
+    valid <- colSums(!is.finite(lin * w)) == 0 & !is.na(estimate)
+    variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
+    if (any(valid))
+      variance[valid , valid] <-
+        survey::svyrecvar(
+          lin[, valid , drop = FALSE] * w ,
+          design$cluster ,
+          design$strata ,
+          design$fpc ,
+          postStrata = design$postStrata
+        )
+    variance[is.nan(variance)] <- NA
 
     # compute deff
-    if (is.character(deff) || deff) {
-      nobs <- sum(weights(design) != 0)
-      npop <- sum(weights(design))
-      if (deff == "replace")
-        vsrs <-
-        survey::svyvar(lin.matrix , design, na.rm = na.rm) * npop ^ 2 / nobs
-      else
-        vsrs <-
-        survey::svyvar(lin.matrix , design , na.rm = na.rm) * npop ^ 2 * (npop - nobs) /
-        (npop * nobs)
-      deff.estimate <- varest / vsrs
-    }
+    if (is.character(deff) || deff)
+      deff.estimate <- variance / srs_variance(lin , w , replace = identical(deff , "replace"))
 
     # build result object
-    rval <- c(estimates)
-    attr(rval, "var") <- varest
-    attr(rval, "statistic") <- "gei decomposition"
-    attr(rval, "group") <- as.character(subgroup)[[2]]
-    attr(rval, "epsilon") <- epsilon
-    if (linearized)
-      attr(rval, "linearized") <- lin.matrix[w > 0 ,]
-    if (influence)
-      attr(rval , "influence")  <-
-      sweep(lin.matrix , 1 , w , "*")
-    if (linearized |
-        influence)
-      attr(rval , "index") <- as.numeric(rownames(lin.matrix))[w > 0]
-    if (is.character(deff) ||
-        deff)
-      attr(rval , "deff") <- deff.estimate
+    rval <- as.vector(estimate)
+    names(rval) <- labels
+    attr(rval , "var") <- variance
+    attr(rval , "statistic") <- "gei decomposition"
+    attr(rval , "group") <- as.character(subgroup)[[2]]
+    attr(rval , "epsilon") <- epsilon
     class(rval) <- c("cvystat" , "svystat")
+    if (linearized) attr(rval , "linearized") <- lin
+    if (influence) attr(rval , "influence") <- lin * w
+    if (linearized || influence)
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(seq_along(w))
+    if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
+
     rval
-
   }
-
 
 #' @rdname svygeidec
 #' @export
@@ -330,308 +219,171 @@ svygeidec.svyrep.design <-
            linearized = FALSE ,
            return.replicates = FALSE ,
            ...) {
-    # between inequality function
-    fun.btw.gei <- function(y , w , grp , epsilon) {
-      y <- y[w > 0]
-      grp <- grp[w > 0]
-      w <- w[w > 0]
+    # check the design
+    check_design(design , prepared = FALSE)
 
-      N <- sum(w)
-      Y <- sum(y * w)
-      mu <- Y / N
-      N.g <- tapply(w , grp , sum , na.rm = TRUE)
-      Y.g <- tapply(w * y , grp , sum , na.rm = TRUE)
-      mu.g <- Y.g / N.g
+    # collect income data and groups
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    groupvar <- model.frame(subgroup , design$variables , na.action = na.pass)[[1]]
 
-      if (epsilon == 0) {
-        estimate <- -sum(N.g * log(mu.g / mu)) / N
-      } else if (epsilon == 1) {
-        estimate <- sum((Y.g / Y) * log(mu.g / mu))
-      } else {
-        estimate <-
-          sum((N.g / N) * ((mu.g / mu) ^ epsilon - 1)) / (epsilon ^ 2 - epsilon)
-      }
-      estimate
+    # collect weights of the domain
+    w <- as.vector(weights(design , "sampling"))
+
+    # treat missing values: rows with a weight of zero do not count
+    missings <- na.rm & (is.na(incvar) | is.na(groupvar))
+    w[missings] <- 0
+
+    # rows used by the replicates. without convey_prep, a row can have replicate
+    # weights and a sampling weight of zero
+    rows <- if (is.null(design$full_weights)) which(!missings) else which(w != 0)
+    y <- incvar[rows]
+    incvar[w == 0] <- 0
+
+    # treat non-positive incomes
+    check_gei_incomes(incvar , w)
+
+    # one indicator for each group
+    ind <- group_indicators(groupvar , w)
+    ind.rows <- ind[rows , , drop = FALSE]
+
+    # total and between components. the within component is the residual.
+    score <- CalcGEI_Score(y , epsilon)
+    ComputeGeidec <- function(w) {
+      ttl <- CalcGEI(y , w , epsilon , score)
+      btw <- CalcGEI_between(y , w , ind.rows , epsilon)
+      c(ttl , ttl - btw , btw)
     }
 
-    # within inequality function
-    fun.wtn.gei <- function(y , w , grp , epsilon) {
-      y <- y[w > 0]
-      grp <- grp[w > 0]
-      w <- w[w > 0]
+    # compute point estimates and replicates
+    estimate <- ComputeGeidec(w[rows])
+    qq <- replicate_estimates(design , w , rows , ComputeGeidec)
 
-      N <- sum(w)
-      Y <- sum(y * w)
-      mu <- Y / N
-      N.g <- tapply(w , grp , sum , na.rm = TRUE)
-      Y.g <- tapply(w * y , grp , sum , na.rm = TRUE)
-      s.g <- Y.g / Y
-      p.g <- N.g / N
-      gei.g <-
-        sapply(levels(grp) , function(grpv)
-          CalcGEI(y , ifelse(grp == grpv , w , 0) , epsilon = epsilon))
+    # name of each estimate
+    labels <- c("total" , "within" , "between")
 
-      if (epsilon == 0) {
-        estimate <- sum(p.g * gei.g)
-      } else if (epsilon == 1) {
-        estimate <- sum(s.g * gei.g)
-      } else {
-        estimate <- sum((s.g ^ epsilon) * (p.g ^ (1 - epsilon)) * gei.g)
-      }
+    # compute variance. it is missing if a replicate cannot be computed
+    variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
+    if (!anyNA(qq))
+      variance[] <-
+        survey::svrVar(
+          qq ,
+          design$scale ,
+          design$rscales ,
+          mse = design$mse ,
+          coef = as.vector(estimate)
+        )
 
-      estimate
-
-    }
-
-    # collect data
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[,]
-    grpvar <-
-      model.frame(subgroup,
-                  design$variables,
-                  na.action = na.pass ,
-                  drop.unused.levels = TRUE)[,]
-
-    # check types
-    if (inherits(grpvar , "labelled")) {
-      stop("This function does not support 'labelled' variables. Try factor().")
-    }
-
-    # treat missing values
-    if (na.rm) {
-      nas <- is.na(incvar) | is.na(grpvar)
-      design <- design[!nas,]
-      df <- model.frame(design)
-      incvar <-
-        model.frame(formula, design$variables, na.action = na.pass)[,]
-      grpvar <-
-        model.frame(
-          subgroup,
-          design$variables,
-          na.action = na.pass ,
-          drop.unused.levels = TRUE
-        )[,]
-    }
-
-    # collect samling weights
-    ws <- weights(design, "sampling")
-
-    # check for strictly positive incomes
-    if (any(incvar[ws != 0] <= 0 , na.rm = TRUE))
-      stop(
-        "The GEI indices are defined for strictly positive variables only.\nNegative and zero values not allowed."
-      )
-
-    # create interaction
-    grpvar <- interaction(grpvar)
-
-    # collect analysis weights
-    ww <- weights(design, "analysis")
-    qq.ttl.gei <-
-      apply(ww, 2, function(wi)
-        CalcGEI(incvar, wi, epsilon = epsilon))
-
-    ### point estimates
-
-    # total inequality
-    ttl.gei <-
-      CalcGEI(incvar , ws , epsilon)
-    btw.gei <- fun.btw.gei(incvar , ws , grpvar , epsilon)
-    # wtn.gei <- fun.wtn.gei( incvar , ws , grpvar , epsilon )
-    wtn.gei <- ttl.gei - btw.gei
-    estimates <- c(ttl.gei, wtn.gei, btw.gei)
-    stopifnot(all.equal (fun.btw.gei(incvar , ws , grpvar , epsilon) , btw.gei , tolerance = 1e-10))
-
-    ### variance estimation
-
-    # create matrix of replicates
-    qq <- apply(ww , 2 , function(wi) {
-      ttl.rep <- CalcGEI(incvar, wi , epsilon)
-      btw.rep <- fun.btw.gei(incvar , wi , grpvar , epsilon)
-      wtn.rep <- ttl.rep - btw.rep
-      c(ttl.rep , wtn.rep , btw.rep)
-    })
-    qq <- t(qq)
-    dimnames(qq) <- list(NULL, c("total", "within", "between"))
-
-    # compute variance
-    if (anyNA(qq)) {
-      varest <- diag(estimates)
-      varest[,] <- NA
-    } else {
-      varest <-
-        survey::svrVar(qq ,
-                       design$scale,
-                       design$rscales,
-                       mse = design$mse,
-                       coef = estimates)
+    # linearized variables, one column per estimate
+    if (linearized || is.character(deff) || deff) {
+      lin <- as.matrix(geidec_linearized(incvar , w , ind , epsilon)$lin)
+      lin[w == 0 , ] <- 0
+      dimnames(lin) <- list(rownames(design$variables) , labels)
     }
 
     # compute deff
-    if (is.character(deff) || deff || linearized) {
-      ### compute linearization
-
-      # compute linearized function
-      ttl.lin <-
-        CalcGEI_IF(incvar , ws, epsilon)
-
-      # create matrix of group-specific weights
-      wg <-
-        sapply(levels(grpvar) , function(z)
-          ifelse(grpvar == z , ws , 0))
-
-      # calculate group-specific GEI and linearized functions
-      grp.gei <- lapply(colnames(wg)  , function(this.group) {
-        wi <- wg[, this.group]
-        statobj <- list(value = CalcGEI(incvar , wi , epsilon) ,
-                        lin = CalcGEI_IF(incvar , wi , epsilon))
-        statobj
-      })
-      names(grp.gei) <- colnames(wg)
-
-      # calculate within component weight
-      grp.gei.wgt <- lapply(colnames(wg) , function(i) {
-        wi <- wg[, i]
-
-        if (epsilon == 0) {
-          this.linformula <- quote((N.g / N))
-        } else if (epsilon == 1) {
-          this.linformula <- quote((Y.g / Y))
-        } else {
-          this.linformula <-
-            substitute(quote(((Y.g / Y) ^ epsilon) * ((N.g / N) ^ (1 - epsilon))) , list(epsilon = epsilon))
-          this.linformula <- eval(this.linformula)
-        }
-
-        contrastinf(this.linformula ,
-                    list(
-                      Y.g = list(
-                        value = sum(incvar * wi , na.rm = TRUE) ,
-                        lin = incvar * (wi > 0)
-                      ) ,
-                      Y = list(
-                        value = sum(incvar * ws , na.rm = TRUE) ,
-                        lin = incvar * (ws > 0)
-                      ) ,
-                      N.g = list(value = sum(wi , na.rm = TRUE) , lin = (wi > 0)) ,
-                      N = list(value = sum(ws , na.rm = TRUE) , lin = (ws > 0))
-                    ))
-
-      })
-      names(grp.gei.wgt) <- colnames(wg)
-
-      # calculate within component weight
-      gei.within.components <-
-        list(
-          value = sapply(grp.gei.wgt , `[[` , "value") * sapply(grp.gei , `[[` , "value") ,
-          lin = sweep(
-            sapply(grp.gei , `[[` , "lin") ,
-            2 ,
-            sapply(grp.gei.wgt , `[[` , "value") ,
-            "*"
-          ) +
-            sweep(
-              sapply(grp.gei.wgt , `[[` , "lin") ,
-              2 ,
-              sapply(grp.gei , `[[` , "value") ,
-              "*"
-            )
-        )
-
-      # compute within component
-      wtn.gei <- sum(gei.within.components$value)
-      within.lin <- rowSums(gei.within.components$lin)
-
-      # between (residual)
-      btw.gei <- ttl.gei - wtn.gei
-      between.lin <- ttl.lin - within.lin
-
-      # create vector of estimates
-      estimates <- c(ttl.gei, wtn.gei, btw.gei)
-      names(estimates) <- c("total", "within", "between")
-
-      # create linearized matrix
-      lin.matrix <-
-        matrix(
-          data = c(ttl.lin, within.lin, between.lin),
-          ncol = 3,
-          dimnames = list(names(ws) , c("total", "within", "between"))
-        )
-
-      ### compute deff
-      nobs <- length(design$pweights)
-      npop <- sum(design$pweights)
-      vsrs <-
-        unclass(
-          survey::svyvar(
-            lin.matrix ,
-            design,
-            na.rm = na.rm,
-            return.replicates = FALSE,
-            estimate.only = TRUE
-          )
-        ) * npop ^ 2 / nobs
-      if (deff != "replace")
-        vsrs <- vsrs * (npop - nobs) / npop
-      deff.estimate <- varest / vsrs
-
-    }
+    if (is.character(deff) || deff)
+      deff.estimate <- variance / srs_variance(lin , w , replace = identical(deff , "replace"))
 
     # build result object
-    rval <- estimates
-    names(rval) <- c("total", "within", "between")
-    attr(rval, "var") <- varest
-    attr(rval, "statistic") <- "gei decomposition"
-    attr(rval, "epsilon") <- epsilon
-    attr(rval, "group") <- as.character(subgroup)[[2]]
+    rval <- as.vector(estimate)
+    names(rval) <- labels
+    attr(rval , "var") <- variance
+    attr(rval , "statistic") <- "gei decomposition"
+    attr(rval , "group") <- as.character(subgroup)[[2]]
+    attr(rval , "epsilon") <- epsilon
     class(rval) <- c("cvystat" , "svrepstat" , "svystat")
+    if (linearized) attr(rval , "linearized") <- lin
     if (linearized)
-      attr(rval, "linearized") <- lin.matrix
-    if (linearized)
-      attr(rval , "index") <- as.numeric(rownames(lin.matrix))
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(seq_along(w))
 
     # keep replicates
     if (return.replicates) {
+      if (is.matrix(qq)) colnames(qq) <- labels
       attr(qq , "scale") <- design$scale
       attr(qq , "rscales") <- design$rscales
       attr(qq , "mse") <- design$mse
       rval <- list(mean = rval , replicates = qq)
+      class(rval) <- c("cvystat" , "svrepstat" , "svystat")
     }
 
     # add design effect estimate
-    if (is.character(deff) ||
-        deff)
-      attr(rval , "deff") <- deff.estimate
+    if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
-    # retorna objeto
-    class(rval) <- c("cvystat" , "svrepstat" , "svystat")
     rval
-
   }
-
 
 #' @rdname svygeidec
 #' @export
 svygeidec.DBIsvydesign <-
   function (formula, subgroup, design, ...) {
-    design$variables <-
-      cbind(
-        getvars(
-          formula ,
-          design$db$connection ,
-          design$db$tablename ,
-          updates = design$updates ,
-          subset = design$subset
-        ),
-        getvars(
-          subgroup ,
-          design$db$connection ,
-          design$db$tablename ,
-          updates = design$updates ,
-          subset = design$subset
+    design <- load_variables(design , formula , subgroup)
+    NextMethod("svygeidec", design)
+  }
+
+check_gei_incomes <- function(y , w) {
+  if (any(y[w != 0] <= 0 , na.rm = TRUE))
+    stop(
+      "The GEI indices are defined for strictly positive variables only.\nNegative and zero values not allowed."
+    )
+}
+
+# inequality between groups
+CalcGEI_between <- function(y , w , ind , epsilon) {
+  N <- sum(w)
+  Y <- sum(y * w)
+  N.g <- colSums(ind * w)
+  Y.g <- colSums(ind * w * y)
+  # ratio of the mean of each group to the overall mean
+  r.g <- (Y.g / N.g) / (Y / N)
+  if (epsilon == 0) {
+    -sum(N.g * log(r.g)) / N
+  } else if (epsilon == 1) {
+    sum((Y.g / Y) * log(r.g))
+  } else {
+    sum((N.g / N) * (r.g ^ epsilon - 1)) / (epsilon ^ 2 - epsilon)
+  }
+}
+
+# components of the decomposition and their linearized variables
+geidec_linearized <- function(y , w , ind , epsilon) {
+  # total
+  ttl <- CalcGEI(y , w , epsilon)
+  ttl.lin <- CalcGEI_IF(y , w , epsilon)
+
+  # weight of each group in the within component
+  linformula <-
+    if (epsilon == 0)
+      quote(N.g / N)
+  else if (epsilon == 1)
+    quote(Y.g / Y)
+  else
+    substitute(((Y.g / Y) ^ epsilon) * ((N.g / N) ^ (1 - epsilon)) , list(epsilon = epsilon))
+
+  # within: sum of the inequality of each group times its weight
+  d <- 1 * (w != 0)
+  wtn <- 0
+  within.lin <- rep(0 , length(y))
+  for (g in seq_len(ncol(ind))) {
+    wi <- ind[, g] * w
+    gei.g <- CalcGEI(y , wi , epsilon)
+    gei.g.lin <- CalcGEI_IF(y , wi , epsilon)
+    wgt.g <-
+      contrastinf(
+        linformula ,
+        list(
+          Y.g = list(value = sum(y * wi) , lin = y * ind[, g]) ,
+          Y = list(value = sum(y * w) , lin = y * d) ,
+          N.g = list(value = sum(wi) , lin = ind[, g]) ,
+          N = list(value = sum(w) , lin = d)
         )
       )
-
-    NextMethod("svygeidec", design)
-
+    wtn <- wtn + wgt.g$value * gei.g
+    within.lin <- within.lin + wgt.g$value * gei.g.lin + as.vector(wgt.g$lin) * gei.g
   }
+
+  # between (residual)
+  list(value = c(ttl , wtn , ttl - wtn) ,
+       lin = cbind(ttl.lin , within.lin , ttl.lin - within.lin))
+}

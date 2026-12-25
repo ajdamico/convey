@@ -57,35 +57,11 @@ densfun <-
     if (!(FUN %in% c("F" , "big_s")))
       stop("valid choices for `FUN=` are 'F' and 'big_s'")
 
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[[1]]
-    if (na.rm) {
-      nas <- is.na(incvar)
-      design <- design[!nas,]
-      if (length(nas) > length(design$prob))
-        incvar <- incvar[!nas]
-      else
-        incvar[nas] <- 0
-    }
-    w <-
-      if (inherits(design , "svyrep.design"))
-        weights(design , "sampling")
-    else
-      1 / design$prob
-    incvar <- incvar[w != 0]
-    w <- w[w != 0]
-    N <- sum(w)
-    if (is.null(h))
-      h <- h_fun(incvar, w)
-    u <- (x - incvar) / h
-    vectf <- exp(-(u ^ 2) / 2) / sqrt(2 * pi)
-    if (FUN == "F")
-      res <- sum(vectf * w) / (N * h)
-    else {
-      v <- w * incvar
-      res <- sum(vectf * v) / h
-    }
-    res
+    check_design(design , prepared = FALSE)
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    w <- as.vector(weights(design , "sampling"))
+    if (na.rm) w[is.na(incvar)] <- 0
+    kernel_density(incvar , w , x , h = h , FUN = FUN)
   }
 
 #' Linearization of the cumulative distribution function (cdf) of a variable
@@ -126,26 +102,19 @@ densfun <-
 #' icdf( ~ py010n , design = des_eusilc , 10000, na.rm = TRUE )
 #' @export
 icdf <- function(formula, design, x, na.rm = FALSE, ...) {
-  incvar <-
-    model.frame(formula, design$variables, na.action = na.pass)[[1]]
-  ncom <- names(design$prob)
-  if (na.rm) {
-    nas <- is.na(incvar)
-    design <- design[!nas,]
-    if (length(nas) > length(design$prob))
-      incvar <- incvar[!nas]
-    else
-      incvar[nas] <- 0
-  }
-  w <- 1 / design$prob
-  #ind<- names(w)
+  check_design(design , prepared = FALSE)
+  incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+  w <- as.vector(weights(design , "sampling"))
+  if (na.rm) w[is.na(incvar)] <- 0
+  incvar[w == 0] <- 0
+
   N <- sum(w)
-  poor <- (incvar <= x) * 1
-  value <- sum(poor * w) / N
-  lin <- ((incvar <= x) - value) / N
+  value <- sum((incvar <= x) * w) / N
+  lin <- ifelse(w != 0 , ((incvar <= x) - value) / N , 0)
+
   rval <- value
   variance <- survey::svyrecvar(
-    lin / design$prob,
+    lin * w,
     design$cluster,
     design$strata,
     design$fpc,
@@ -157,27 +126,6 @@ icdf <- function(formula, design, x, na.rm = FALSE, ...) {
   attr(rval, "statistic") <- "cdf"
   rval
 }
-
-
-# Functions U and big_t from Jenkins & Biewen:
-U_fn <-
-  function(x, weights, gamma) {
-    x <- x[weights != 0]
-
-    weights <- weights[weights != 0]
-
-    sum(weights * x ^ gamma)
-  }
-
-T_fn <-
-  function(x, weights, gamma) {
-    x <- x[weights != 0]
-
-    weights <- weights[weights != 0]
-
-    sum(weights * x ^ gamma * log(x))
-  }
-
 
 
 # cvystat print method
@@ -303,279 +251,3 @@ SE.cvydstat <- function (object, ...) {
   else
     sqrt(diag(vv))
 }
-
-
-#' prepare svydesign and svyrep.design objects for the convey package
-#'
-#' sets the population of reference for poverty threshold estimation (needed for convey functions that use a global poverty threshold) within the design.  this function generally should be run immediately after the full design object creation with \code{svydesign} or \code{svrepdesign}
-#'
-#' @param design a survey design object of the library survey.
-#'
-#' @return the same survey object with a \code{full_design} attribute as the storage space for the unsubsetted survey design
-#'
-#' @author Djalma Pessoa, Anthony Damico, and Guilherme Jacob
-#'
-#' @details functions in the convey package that use a global poverty threshold require the complete (pre-subsetted) design in order to calculate variances correctly.  this function stores the full design object as a separate attribute so that functions from the \code{survey} package such as \code{subset} and \code{svyby} do not disrupt the calculation of error terms.
-#'
-#' @keywords survey
-#'
-#' @examples
-#'
-#' library(survey)
-#' library(laeken)
-#' data(eusilc) ; names( eusilc ) <- tolower( names( eusilc ) )
-#'
-#' # linearized design: convey_prep must be run as soon as the linearized design has been created
-#' des_eusilc <- svydesign( ids = ~rb030 , strata = ~db040 ,  weights = ~rb050 , data = eusilc )
-#' des_eusilc <- convey_prep( des_eusilc )
-#' # now this linearized design object is ready for analysis!
-#'
-#' # # # CORRECT usage example # # #
-#' des_eusilc <- svydesign( ids = ~rb030 , strata = ~db040 ,  weights = ~rb050 , data = eusilc )
-#' des_eusilc <- convey_prep( des_eusilc )
-#' sub_eusilc <- subset( des_eusilc , age > 20 )
-#' # since convey_prep() was run immediately after creating the design
-#' # this will calculate the variance accurately
-#' SE( svyarpt( ~ eqincome , sub_eusilc ) )
-#' # # # end of CORRECT usage example # # #
-#'
-#' # # # INCORRECT usage example # # #
-#' des_eusilc <- svydesign( ids = ~rb030 , strata = ~db040 ,  weights = ~rb050 , data = eusilc )
-#' sub_eusilc <- subset( des_eusilc , age > 20 )
-#' sub_eusilc <- convey_prep( sub_eusilc )
-#' # since convey_prep() was not run immediately after creating the design
-#' # this will make the variance wrong
-#' SE( svyarpt( ~ eqincome , sub_eusilc ) )
-#' # # # end of INCORRECT usage example # # #
-#'
-#' @export
-convey_prep <- function(design) {
-
-  # store the full design within one of the attributes of the design
-  attr(design, "full_design") <- design
-
-  # store the full_design's full_design attribute as TRUE
-  attr(attr(design, "full_design"), "full_design") <- TRUE
-
-  class(design) <- c("convey.design" , class(design))
-
-  design
-}
-
-
-#' @importFrom survey svyby
-#' @export
-svyby.convey.design <-
-  function (formula, by, design, ...) {
-    if (("DBIsvydesign" %in% class(design)) &
-        !("logical" %in% class(attr(design, "full_design")))) {
-      full_design <- attr(design , "full_design")
-
-      if ('sex' %in% names(list(...))) {
-        full_design$variables <-
-          cbind(
-            getvars(
-              formula,
-              full_design$db$connection,
-              full_design$db$tablename,
-              updates = full_design$updates,
-              subset = full_design$subset
-            ),
-            getvars(
-              by,
-              full_design$db$connection,
-              full_design$db$tablename,
-              updates = full_design$updates,
-              subset = full_design$subset
-            ) ,
-            getvars(
-              list(...)[["sex"]],
-              full_design$db$connection,
-              full_design$db$tablename,
-              updates = full_design$updates,
-              subset = full_design$subset
-            )
-          )
-
-        design$variables <-
-          cbind(
-            getvars(
-              formula,
-              design$db$connection,
-              design$db$tablename,
-              updates = design$updates,
-              subset = design$subset
-            ),
-            getvars(
-              by,
-              design$db$connection,
-              design$db$tablename,
-              updates = design$updates,
-              subset = design$subset
-            ) ,
-            getvars(
-              list(...)[["sex"]],
-              design$db$connection,
-              design$db$tablename,
-              updates = design$updates,
-              subset = design$subset
-            )
-          )
-
-      } else if ('age' %in% names(list(...))) {
-        full_design$variables <-
-          cbind(
-            getvars(
-              formula,
-              full_design$db$connection,
-              full_design$db$tablename,
-              updates = full_design$updates,
-              subset = full_design$subset
-            ),
-            getvars(
-              by,
-              full_design$db$connection,
-              full_design$db$tablename,
-              updates = full_design$updates,
-              subset = full_design$subset
-            ) ,
-            getvars(
-              list(...)[["age"]],
-              full_design$db$connection,
-              full_design$db$tablename,
-              updates = full_design$updates,
-              subset = full_design$subset
-            )
-          )
-
-        design$variables <-
-          cbind(
-            getvars(
-              formula,
-              design$db$connection,
-              design$db$tablename,
-              updates = design$updates,
-              subset = design$subset
-            ),
-            getvars(
-              by,
-              design$db$connection,
-              design$db$tablename,
-              updates = design$updates,
-              subset = design$subset
-            ) ,
-            getvars(
-              list(...)[["age"]],
-              design$db$connection,
-              design$db$tablename,
-              updates = design$updates,
-              subset = design$subset
-            )
-          )
-
-
-      } else if ('subgroup' %in% names(list(...))) {
-        full_design$variables <-
-          cbind(
-            getvars(
-              formula,
-              full_design$db$connection,
-              full_design$db$tablename,
-              updates = full_design$updates,
-              subset = full_design$subset
-            ),
-            getvars(
-              by,
-              full_design$db$connection,
-              full_design$db$tablename,
-              updates = full_design$updates,
-              subset = full_design$subset
-            ) ,
-            getvars(
-              list(...)[["subgroup"]],
-              full_design$db$connection,
-              full_design$db$tablename,
-              updates = full_design$updates,
-              subset = full_design$subset
-            )
-          )
-
-        design$variables <-
-          cbind(
-            getvars(
-              formula,
-              design$db$connection,
-              design$db$tablename,
-              updates = design$updates,
-              subset = design$subset
-            ),
-            getvars(
-              by,
-              design$db$connection,
-              design$db$tablename,
-              updates = design$updates,
-              subset = design$subset
-            ) ,
-            getvars(
-              list(...)[["subgroup"]],
-              design$db$connection,
-              design$db$tablename,
-              updates = design$updates,
-              subset = design$subset
-            )
-          )
-
-
-      } else {
-        full_design$variables <-
-          cbind(
-            getvars(
-              formula,
-              full_design$db$connection,
-              full_design$db$tablename,
-              updates = full_design$updates,
-              subset = full_design$subset
-            ),
-            getvars(
-              by,
-              full_design$db$connection,
-              full_design$db$tablename,
-              updates = full_design$updates,
-              subset = full_design$subset
-            )
-          )
-
-
-        design$variables <-
-          cbind(
-            getvars(
-              formula,
-              design$db$connection,
-              design$db$tablename,
-              updates = design$updates,
-              subset = design$subset
-            ),
-            getvars(
-              by,
-              design$db$connection,
-              design$db$tablename,
-              updates = design$updates,
-              subset = design$subset
-            )
-          )
-
-
-      }
-
-      attr(design , "full_design") <- full_design
-
-      rm(full_design)
-
-    }
-
-    # remove the "convey.design" and "DBIsvydesign" classes from the current object
-    class(design) <- setdiff(class(design), "convey.design")
-    class(design) <- setdiff(class(design), "DBIsvydesign")
-
-    survey::svyby(formula, by, design, ...)
-  }

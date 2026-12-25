@@ -6,18 +6,19 @@
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
 #' @param type_measure A string "Cha", "FGTT1" or "FGTT2" defining the richness measure.
 #' @param type_thresh type of richness threshold. If "abs" the threshold is fixed and given the value of abs_thresh; if "relq" it is given by \code{percent} times the quantile; if "relm" it is \code{percent} times the mean.
-#' @param abs_thresh richness threshold value if type_thresh is "abs"
+#' @param abs_thresh richness threshold if type_thresh is "abs". Either one value for everyone, or one value for each row of the design: a formula with a variable of the design, such as \code{abs_thresh = ~ z}, or a numeric vector. Use the formula when the thresholds vary by row, because the variable follows the rows of the design in domains. With \code{na.rm = TRUE}, rows with a missing threshold are dropped.
 #' @param g Richness preference parameter.
 #' @param percent the multiple of the quantile or mean used in the richness threshold definition. Defaults to \code{percent = 1.5}; i.e., 1.5 times the quantile or mean.
 #' @param quantiles the quantile used used in the richness threshold definition. Defaults to \code{quantiles = .5}, the median.
 #' @param thresh return the richness threshold value
 #' @param na.rm Should cases with missing values be dropped?
 #' @param deff Return the design effect (see \code{survey::svymean})
-#' @param linearized Should a matrix of linearized variables be returned
+#' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation has no effect on the estimate.
 #' @param return.replicates Return the replicate estimates?
+#' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
 #' @param ... passed to \code{svyarpt}
 #'
-#' @details you must run the \code{convey_prep} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function.
+#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
 #' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
 #'
@@ -159,10 +160,7 @@ svyrich <-
         !(list(...)[["type_thresh"]] %in% c('relq' , 'abs' , 'relm')))
       stop('type_thresh= must be "relq", "relm" or "abs". See ?svyrich for more detail.')
 
-    if (length(attr(terms.formula(formula) , "term.labels")) > 1)
-      stop(
-        "convey package functions currently only support one variable in the `formula=` argument"
-      )
+    check_one_variable(formula)
 
     UseMethod("svyrich", design)
 
@@ -183,203 +181,76 @@ svyrich.survey.design <-
            na.rm = FALSE,
            deff = FALSE ,
            linearized = FALSE ,
+           influence = FALSE ,
            ...) {
-    # check for convey_prep
-    if (is.null(attr(design, "full_design")))
-      stop(
-        "you must run the ?convey_prep function on your linearized survey design object immediately after creating it with the svydesign() function."
-      )
+    # check the design
+    check_design(design)
 
-    # check for threshold type
-    if (type_thresh == "abs" &
-        is.null(abs_thresh))
-      stop("abs_thresh= must be specified when type_thresh='abs'")
+    # collect income data
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
 
-    # set up richness measures auxiliary functions
-    if (type_measure == "Cha") {
-      h <-
-        function(y , thresh , g)
-          ifelse(y > thresh ,  1 - (thresh / y) ^ g , 0)
-      ht <-
-        function(y , thresh , g)
-          ifelse(y > thresh ,-(g / thresh) * (thresh / y) ^ g , 0)
+    # thresholds given by the user
+    abs_thresh <- absolute_threshold(type_thresh , abs_thresh , design)
 
-    } else if (type_measure == "FGTT1") {
-      h <-
-        function(y , thresh , g)
-          ifelse(y > thresh , (1 - thresh / y) ^ g , 0)
-      ht <-
-        function(y , thresh , g)
-          ifelse(y > thresh ,-g / y * (1 - thresh / y) ^ (g - 1) , 0)
-    } else if (type_measure == "FGTT2") {
-      h <-
-        function(y , thresh , g)
-          ifelse(y > thresh , (y  / thresh - 1) ^ g , 0)
-      ht <-
-        function(y , thresh , g)
-          ifelse(y > thresh , (-g * y / (thresh * y - thresh ^ 2)) * (y / thresh - 1) ^
-                   g , 0)
-    }
+    # collect weights of the domain and of the full sample
+    w <- as.vector(weights(design , "sampling"))
+    wf <- design$full_weights
 
-    # if the class of the full_design attribute is just a TRUE, then the design is
-    # already the full design.  otherwise, pull the full_design from that attribute.
-    if ("logical" %in% class(attr(design, "full_design")))
-      full_design <-
-        design
-    else
-      full_design <- attr(design, "full_design")
-
-    ### richness threshold calculation
-
-    # collect full sample income
-    incvec <-
-      model.frame(formula, full_design$variables, na.action = na.pass)[[1]]
-
-    # filter missing values
+    # treat missing values: rows with a weight of zero do not count
     if (na.rm) {
-      nas <- is.na(incvec)
-      full_design$prob <- ifelse(nas , Inf , full_design$prob)
+      missings <- is.na(incvar)
+      if (length(abs_thresh) > 1) missings <- missings | is.na(abs_thresh)
+      w[missings] <- 0
+      wf[missings] <- 0
     }
+    incvar[wf == 0] <- 0
 
-    # collect full sample weights
-    wf <- 1 / full_design$prob
+    # richness threshold, from the full sample
+    th <-
+      relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design , ...)
 
-    # add indices
-    if (is.null(names(full_design$prob)))
-      ncom <-
-      names(full_design$prob) <-
-      rownames(full_design$variables)
-    else
-      ncom <- names(full_design$prob)
+    # point estimate
+    estimate <- CalcRich(incvar , w , g , th$value , type_measure)
 
-    # branch on threshold type and its linearized function
-    if (type_thresh == 'relq') {
-      ARPT <-
-        svyiqalpha(
-          formula = formula,
-          full_design,
-          alpha = quantiles,
-          na.rm = na.rm ,
-          ...
+    # name of the estimate
+    labels <- income_name(formula)
+
+    # linearized variable
+    lin <- as.matrix(CalcRich_IF(incvar , w , g , th , type_measure))
+    lin[wf == 0 , ] <- 0
+    dimnames(lin) <- list(rownames(design$variables) , labels)
+
+    # compute variance. it is missing if the estimate cannot be computed
+    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
+    if (all(is.finite(lin * wf)) && !is.na(estimate))
+      variance[] <-
+        survey::svyrecvar(
+          lin * wf ,
+          design$cluster ,
+          design$strata ,
+          design$fpc ,
+          postStrata = design$postStrata
         )
-      th <- percent * coef(ARPT)[[1]]
-      arptlin <- rep( 0 , length( wf ) )
-      arptlin[ wf > 0 ] <- percent * attr(ARPT , "lin")
-    } else if (type_thresh == 'relm') {
-      Yf <- sum( ifelse( wf  > 0 ,  wf * incvec , 0 ) )
-      Nf <- sum( wf )
-      muf <- Yf / Nf
-      th <- percent * muf
-      arptlin <- ifelse( wf  > 0 , percent * (incvec - muf) / Nf , 0 )
-    } else if (type_thresh == 'abs') {
-      th <- abs_thresh
-      arptlin <- rep(0 , length(wf))
-    }
-    names(arptlin) <- rownames(full_design$variables)
-
-    ### domain richness measure estimate
-
-    # collect income from domain sample
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[[1]]
-
-    # treat missing values
-    if (na.rm) {
-      nas <- is.na(incvar)
-      design$prob <- ifelse(nas , Inf , design$prob)
-    }
-
-    # collect full sample weights
-    w <- 1 / design$prob
-
-    # domain population size
-    Nd <- sum(w)
-
-    # compute value
-    estimate <- sum( ifelse( w > 0 , w * h(incvar , th , g) , 0 ) ) / Nd
-
-    ### linearization and variance estimation
-
-    # add linearized threshold
-    ID <-
-      1 * (rownames(full_design$variables) %in% rownames(design$variables)[w > 0])
-    richlin1 <- ID * (h(incvec , th , g) - estimate) / Nd
-    richlin1 <- ifelse(wf != 0 , richlin1 , 0)
-    Fprime <-
-      -densfun(
-        formula ,
-        design = design ,
-        th ,
-        h = NULL ,
-        FUN = "F",
-        na.rm = na.rm
-      )
-    ahat <- sum( ifelse( w > 0 , w * ht(incvar , th , g) , 0 ) ) / Nd
-    ahF <- ahat + h(th , th , g) * Fprime
-    if (type_thresh %in% c("relq" , "relm"))
-      richlin2 <- ahF * arptlin
-    else
-      richlin2 <- 0
-    richlin <- richlin1 + richlin2
-    names(richlin) <- rownames(full_design$variables)
-
-    # compute variance
-    variance <-
-      survey::svyrecvar(
-        richlin / full_design$prob,
-        full_design$cluster,
-        full_design$strata,
-        full_design$fpc,
-        postStrata = full_design$postStrata
-      )
-    variance[which(is.nan(variance))] <- NA
-    colnames(variance) <-
-      rownames(variance) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
+    variance[is.nan(variance)] <- NA
 
     # compute deff
-    if (is.character(deff) || deff) {
-      nobs <- sum(weights(full_design) != 0)
-      npop <- sum(weights(full_design))
-      if (deff == "replace")
-        vsrs <-
-        survey::svyvar(richlin , full_design, na.rm = na.rm) * npop ^ 2 / nobs
-      else
-        vsrs <-
-        survey::svyvar(richlin , full_design , na.rm = na.rm) * npop ^ 2 * (npop - nobs) /
-        (npop * nobs)
-      deff.estimate <- variance / vsrs
-    }
+    if (is.character(deff) || deff)
+      deff.estimate <- variance / srs_variance(lin , wf , replace = identical(deff , "replace"))
 
-    # coerce to matrix
-    richlin <-
-      matrix(richlin ,
-             nrow = length(richlin) ,
-             dimnames = list(names(richlin) , strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]))
-
-    # setup result object
-    rval <- estimate
-    colnames(variance) <-
-      rownames(variance) <-
-      names(rval) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
+    # build result object
+    rval <- as.vector(estimate)
+    names(rval) <- labels
+    attr(rval , "var") <- variance
+    attr(rval , "statistic") <- paste0(type_measure, "-" , g, "-richness measure")
+    if (thresh) attr(rval , "thresh") <- th$value
     class(rval) <- c("cvystat" , "svystat")
-    attr(rval, "var") <- variance
-    attr(rval, "statistic") <-
-      paste0(type_measure, "-" , g, "-richness measure")
-    if (thresh)
-      attr(rval, "thresh") <- th
-    if (is.character(deff) ||
-        deff)
-      attr(rval , "deff") <- deff.estimate
-    if (linearized)
-      attr(rval, "linearized") <- richlin
-    if (linearized)
-      attr(rval , "index") <- as.numeric(rownames(richlin))
+    if (linearized) attr(rval , "linearized") <- lin
+    if (influence) attr(rval , "influence") <- lin * wf
+    if (linearized || influence) attr(rval , "index") <- as.numeric(seq_along(w))
+    if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
+
     rval
-
   }
-
 
 #' @rdname svyrich
 #' @export
@@ -398,312 +269,138 @@ svyrich.svyrep.design <-
            linearized = FALSE ,
            return.replicates = FALSE ,
            ...) {
-    # chek for convey_prep
-    if (is.null(attr(design, "full_design")))
-      stop(
-        "you must run the ?convey_prep function on your replicate-weighted survey design object immediately after creating it with the svrepdesign() function."
+    # check the design
+    check_design(design)
+
+    # collect income data
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+
+    # thresholds given by the user
+    abs_thresh <- absolute_threshold(type_thresh , abs_thresh , design)
+
+    # collect weights of the domain and of the full sample
+    w <- as.vector(weights(design , "sampling"))
+    wf <- design$full_weights
+
+    # treat missing values: rows with a weight of zero do not count
+    if (na.rm) {
+      missings <- is.na(incvar)
+      if (length(abs_thresh) > 1) missings <- missings | is.na(abs_thresh)
+      w[missings] <- 0
+      wf[missings] <- 0
+    }
+    incvar[wf == 0] <- 0
+
+    # measure in the domain, with the threshold of the full sample
+    rep.rich <-
+      replicate_threshold_measure(
+        incvar , w , wf , design , type_thresh , abs_thresh , percent , quantiles ,
+        function(y , w , thresh) CalcRich(y , w , g , thresh , type_measure)
       )
 
-    # check for threshold type
-    if (type_thresh == "abs" &
-        is.null(abs_thresh))
-      stop("abs_thresh= must be specified when type_thresh='abs'")
+    # point estimate and replicates
+    estimate <- rep.rich$estimate
+    qq <- rep.rich$replicates
 
-    # if the class of the full_design attribute is just a TRUE, then the design is
-    # already the full design.  otherwise, pull the full_design from that attribute.
-    if ("logical" %in% class(attr(design, "full_design")))
-      full_design <-
-        design
-    else
-      full_design <- attr(design, "full_design")
+    # name of the estimate
+    labels <- income_name(formula)
 
-    # set up richness measures auxiliary functions
-    if (type_measure == "Cha") {
-      h <-
-        function(y , thresh , g)
-          ifelse(y > thresh ,  1 - (thresh / y) ^ g , 0)
-      ht <-
-        function(y , thresh , g)
-          ifelse(y > thresh ,-(g / thresh) * (thresh / y) ^ g , 0)
+    # compute variance. it is missing if a replicate cannot be computed
+    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
+    if (!anyNA(qq))
+      variance[] <-
+        survey::svrVar(
+          qq ,
+          design$scale ,
+          design$rscales ,
+          mse = design$mse ,
+          coef = as.vector(estimate)
+        )
 
-    } else if (type_measure == "FGTT1") {
-      h <-
-        function(y , thresh , g)
-          ifelse(y > thresh , (1 - thresh / y) ^ g , 0)
-      ht <-
-        function(y , thresh , g)
-          ifelse(y > thresh ,-g / y * (1 - thresh / y) ^ (g - 1) , 0)
-    } else if (type_measure == "FGTT2") {
-      h <-
-        function(y , thresh , g)
-          ifelse(y > thresh , (y  / thresh - 1) ^ g , 0)
-      ht <-
-        function(y , thresh , g)
-          ifelse(y > thresh , (-g * y / (thresh * y - thresh ^ 2)) * (y / thresh - 1) ^
-                   g , 0)
+    # linearized variable
+    if (linearized || is.character(deff) || deff) {
+      lin <- as.matrix(CalcRich_IF(
+        incvar , w , g ,
+        relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design) ,
+        type_measure
+      ))
+      lin[wf == 0 , ] <- 0
+      dimnames(lin) <- list(rownames(design$variables) , labels)
     }
-
-    # ComputeRich function
-    ComputeRich <-
-      function(y , w , thresh , g) {
-        N <- sum(w)
-        sum(w * h(y , thresh , g)) / N
-      }
-
-    ### threshold calculation
-
-    # collect full sample data
-    incvec <-
-      model.frame(formula, full_design$variables, na.action = na.pass)[[1]]
-
-    # treat missing
-    if (na.rm) {
-      nas <- is.na(incvec)
-      full_design <- full_design[!nas, ]
-      incvec <-
-        model.frame(formula, full_design$variables, na.action = na.pass)[[1]]
-    }
-
-    # collect sampling weights
-    wsf <- weights(full_design, "sampling")
-
-    # add indices
-    names(incvec) <-
-      names(wsf) <- row.names(full_design$variables)
-
-    # poverty threshold
-    if (type_thresh == 'relq')
-      th <- percent * computeQuantiles(incvec, wsf, p = quantiles)
-    if (type_thresh == 'relm')
-      th <- percent * sum(incvec * wsf) / sum(wsf)
-    if (type_thresh == 'abs')
-      th <- abs_thresh
-
-    ### domain richness measure
-
-    # collect domain sample data
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[[1]]
-
-    # treat missing values
-    if (na.rm) {
-      nas <- is.na(incvar)
-      design <- design[!nas, ]
-      incvar <-
-        model.frame(formula, design$variables, na.action = na.pass)[[1]]
-    }
-
-    # collect sampling weights
-    ws <- weights(design, "sampling")
-
-    # add indices
-    names(incvar) <- names(ws) <- row.names(design$variables)
-
-    # compute point estimate
-    rval <- ComputeRich(incvar, ws, th , g)
-
-    ### variance calculation
-
-    # collect full sample replicate weights
-    wwf <- weights(full_design, "analysis")
-
-    # create domain indices
-    ind <-
-      rownames(full_design$variables) %in% rownames(design$variables)
-
-    # compute replicates
-    qq <- apply(wwf , 2, function(wfi) {
-      # commpute replicate threshold
-      if (type_thresh == 'relq')
-        thr <- percent * computeQuantiles(incvec, wfi , p = quantiles)
-      if (type_thresh == 'relm')
-        thr <- percent * sum(incvec * wfi) / sum(wfi)
-      if (type_thresh == 'abs')
-        thr <- abs_thresh
-
-      # compute replicate domain poverty measure
-      ComputeRich(incvec[ind] ,  wfi[ind] , thr , g)
-
-    })
-
-    # treat missing
-    if (anyNA(qq)) {
-      variance <-  as.matrix(NA)
-      names(rval) <-
-        names(variance) <-
-        rownames(variance) <-
-        strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
-      class(rval) <- c("cvystat" , "svrepstat")
-      attr(rval , "var") <- variance
-      attr(rval, "statistic") <-
-        paste0(type_measure, "-" , g, "-richness measure")
-      if (thresh)
-        attr(rval, "thresh") <- th
-      if (is.character(deff) || deff)
-        attr(rval , "deff") <- NA
-      return(rval)
-    }
-
-    # calculate variance
-    variance <-
-      survey::svrVar(qq,
-                     full_design$scale ,
-                     full_design$rscales,
-                     mse = full_design$mse,
-                     coef = rval)
-    names(variance) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
 
     # compute deff
-    if (is.character(deff) || deff || linearized) {
-      # compute threshold linearized function on full sample
-      # branch on threshold type and its linearized function
-      if (type_thresh == 'relq') {
-        q_alpha <- computeQuantiles(incvec , wsf , quantiles)
-        htot <- h_fun(incvec, wsf)
-        Fprime <-
-          densfun(
-            formula ,
-            design = full_design ,
-            th ,
-            h = htot ,
-            FUN = "F",
-            na.rm = na.rm
-          )
-        Nf <- sum(wsf)
-        arptlin <-
-          -(percent / (Nf * Fprime)) * (ifelse(incvec <= q_alpha , 1 , 0) - quantiles)
-
-      }
-      if (type_thresh == 'relm') {
-        Yf <- sum(wsf * incvec)
-        Nf <- sum(wsf)
-        muf <- Yf / Nf
-        arptlin <- percent * (incvec - muf) / Nf
-        arptlin <- ifelse(wsf != 0 , arptlin , 0)
-      }
-      if (type_thresh == 'abs') {
-        arptlin <- rep(0 , sum(wsf != 0))
-      }
-      names(arptlin) <- rownames(full_design$variables)
-
-      # compute poverty measure linearized function
-      # under fixed poverty threshold
-      Nd <- sum(ws)
-      ID <-
-        1 * (rownames(full_design$variables) %in% rownames(design$variables)[ws > 0])
-      richlin1 <- ID * (h(incvec , th , g) - rval) / Nd
-      richlin1 <- ifelse(wsf != 0 , richlin1 , 0)
-
-      # combine both linearization
-      Fprime.domain <-
-        -densfun(
-          formula ,
-          design = design ,
-          th ,
-          h = NULL ,
-          FUN = "F",
-          na.rm = na.rm
-        )
-      ahat <- sum(ws * ht(incvar , th , g)) / Nd
-      ahF <- ahat + h(th , th , g) * Fprime.domain
-      if (type_thresh %in% c("relq" , "relm"))
-        richlin2 <- ahF * arptlin
-      else
-        richlin2 <- 0
-      richlin <- richlin1 + richlin2
-
-      # compute deff
-      nobs <- length(full_design$pweights)
-      npop <- sum(full_design$pweights)
-      vsrs <-
-        unclass(
-          survey::svyvar(
-            richlin ,
-            full_design,
-            na.rm = na.rm,
-            return.replicates = FALSE,
-            estimate.only = TRUE
-          )
-        ) * npop ^ 2 / nobs
-      if (deff != "replace")
-        vsrs <- vsrs * (npop - nobs) / npop
-      deff.estimate <- variance / vsrs
-
-      # add indices
-      names(richlin) <- rownames(full_design$variables)
-
-      # coerce to matrix
-      richlin <-
-        matrix(richlin ,
-               nrow = length(richlin) ,
-               dimnames = list(names(richlin) , strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]))
-
-    }
+    if (is.character(deff) || deff)
+      deff.estimate <- variance / srs_variance(lin , wf , replace = identical(deff , "replace"))
 
     # build result object
-    names(rval) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
-    class(rval) <- c("cvystat" , "svrepstat")
+    rval <- as.vector(estimate)
+    names(rval) <- labels
     attr(rval , "var") <- variance
-    attr(rval , "statistic") <-
-      paste0(type_measure, "-" , g, "-richness measure")
-    if (thresh)
-      attr(rval, "thresh") <- th
-    if (linearized)
-      attr(rval , "linearized") <- richlin
-    if (linearized)
-      attr(rval , "index") <- as.numeric(rownames(richlin))
+    attr(rval , "statistic") <- paste0(type_measure, "-" , g, "-richness measure")
+    if (thresh) attr(rval , "thresh") <- rep.rich$thresh
+    class(rval) <- c("cvystat" , "svrepstat")
+    if (linearized) attr(rval , "linearized") <- lin
+    if (linearized) attr(rval , "index") <- as.numeric(seq_along(w))
 
     # keep replicates
     if (return.replicates) {
-      attr(qq , "scale") <- full_design$scale
-      attr(qq , "rscales") <- full_design$rscales
-      attr(qq , "mse") <- full_design$mse
+      if (is.matrix(qq)) colnames(qq) <- labels
+      attr(qq , "scale") <- design$scale
+      attr(qq , "rscales") <- design$rscales
+      attr(qq , "mse") <- design$mse
       rval <- list(mean = rval , replicates = qq)
       class(rval) <- c("cvystat" , "svrepstat")
     }
 
     # add design effect estimate
-    if (is.character(deff) ||
-        deff)
-      attr(rval , "deff") <- deff.estimate
+    if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
-    # return object
     rval
-
   }
 
 #' @rdname svyrich
 #' @export
 svyrich.DBIsvydesign <-
   function (formula, design, ...) {
-    if (!("logical" %in% class(attr(design, "full_design")))) {
-      full_design <- attr(design , "full_design")
-
-      full_design$variables <-
-        getvars(
-          formula,
-          attr(design , "full_design")$db$connection,
-          attr(design , "full_design")$db$tablename,
-          updates = attr(design , "full_design")$updates,
-          subset = attr(design , "full_design")$subset
-        )
-
-      attr(design , "full_design") <- full_design
-
-      rm(full_design)
-
-    }
-
-    design$variables <-
-      getvars(
-        formula,
-        design$db$connection,
-        design$db$tablename,
-        updates = design$updates,
-        subset = design$subset
-      )
-
+    design <- load_variables(design , formula , ...)
     NextMethod("svyrich", design)
   }
+
+# estimation function. only the incomes above the threshold count.
+CalcRich <- function(y , w , g , thresh , type_measure) {
+  if ((anyNA(y) || anyNA(thresh)) && anyNA((y + thresh)[w != 0])) return(NA_real_)
+  rich <- which(y > thresh)
+  score <- CalcRich_Score(y[rich] , g , rows_of(thresh , rich) , type_measure)
+  weighted_total(score , w[rich]) / sum(w)
+}
+
+# richness of each income
+CalcRich_Score <- function(y , g , thresh , type_measure)
+  switch(
+    type_measure ,
+    Cha = ifelse(y > thresh ,  1 - (thresh / y) ^ g , 0) ,
+    FGTT1 = ifelse(y > thresh , (1 - thresh / y) ^ g , 0) ,
+    FGTT2 = ifelse(y > thresh , (y  / thresh - 1) ^ g , 0)
+  )
+
+# linearized function. threshold is a list with the value and the linearized
+# variable of the threshold.
+CalcRich_IF <- function(y , w , g , threshold , type_measure)
+  threshold_mean_linearized(
+    y ,
+    w ,
+    CalcRich(y , w , g , threshold$value , type_measure) ,
+    threshold ,
+    h = function(y , thresh) CalcRich_Score(y , g , thresh , type_measure) ,
+    dh = function(y , thresh)
+      switch(
+        type_measure ,
+        Cha = ifelse(y > thresh , -(g / thresh) * (thresh / y) ^ g , 0) ,
+        FGTT1 = ifelse(y > thresh , -g / y * (1 - thresh / y) ^ (g - 1) , 0) ,
+        FGTT2 = ifelse(y > thresh ,
+                       (-g * y / (thresh * y - thresh ^ 2)) * (y / thresh - 1) ^ g ,
+                       0)
+      ) ,
+    # with g = 0, FGTT1 is the proportion of people above the threshold
+    jump = if (type_measure == "FGTT1" && g == 0) -1 else 0
+  )

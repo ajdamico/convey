@@ -6,9 +6,11 @@ library(laeken)
 library(survey)
 
 data(api)
-dstrat1<-convey_prep(svydesign(id=~1,data=apistrat))
+dstrat1 <-
+  suppressWarnings(convey_prep(svydesign(id=~1,data=apistrat)))
 test_that("svyrmir works on unweighted designs",{
-	svyrmir(~api00, design=dstrat1, age = ~emer)
+	res <- svyrmir(~api00, design=dstrat1, age = ~emer)
+	expect_false(anyNA(c(coef(res) , SE(res))))
 })
 
 

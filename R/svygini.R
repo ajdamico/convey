@@ -6,12 +6,12 @@
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
 #' @param na.rm Should cases with missing values be dropped?
 #' @param deff Return the design effect (see \code{survey::svymean})
-#' @param linearized Should a matrix of linearized variables be returned
-#' @param influence Should a matrix of (weighted) influence functions be returned? (for compatibility with \code{\link[survey]{svyby}})
+#' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
+#' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
 #' @param return.replicates Return the replicate estimates?
 #' @param ... future expansion
 #'
-#' @details you must run the \code{convey_prep} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function.
+#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
 #' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
 #'
@@ -86,15 +86,9 @@
 #' @export
 svygini <-
   function(formula, design, ...) {
-    if (length(attr(terms.formula(formula) , "term.labels")) > 1)
-      stop(
-        "convey package functions currently only support one variable in the `formula=` argument"
-      )
-
+    check_one_variable(formula)
     UseMethod("svygini", design)
-
   }
-
 
 #' @rdname svygini
 #' @export
@@ -106,95 +100,62 @@ svygini.survey.design <-
            linearized = FALSE ,
            influence = FALSE ,
            ...) {
+    # check the design
+    check_design(design , prepared = FALSE)
+
     # collect income data
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[[1]]
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
 
-    # treat missing values
-    if (na.rm) {
-      nas <- is.na(incvar)
-      design <- design[nas == 0,]
-      if (length(nas) > length(design$prob))
-        incvar <- incvar[nas == 0]
-      else
-        incvar[nas > 0] <- 0
-    }
+    # collect weights of the domain
+    w <- as.vector(weights(design , "sampling"))
 
-    # collect sampling weights
-    w <- 1 / design$prob
+    # treat missing values: rows with a weight of zero do not count
+    if (na.rm) w[is.na(incvar)] <- 0
+    incvar[w == 0] <- 0
 
-    # compute point estimate
+    # point estimate
     estimate <- CalcGini(incvar , w)
 
-    # compute linearized function
-    lin <- CalcGini_IF(incvar , w)
+    # name of the estimate
+    labels <- income_name(formula)
 
-    # ensure length
-    if (length(lin) != length(design$prob)) {
-      tmplin <- rep(0 , nrow(design$variables))
-      tmplin[w > 0] <- lin
-      lin <- tmplin
-      rm(tmplin)
-      names(lin) <- rownames(design$variables)
-    }
+    # linearized variable
+    lin <- as.matrix(CalcGini_IF(incvar , w))
+    lin[w == 0 , ] <- 0
+    dimnames(lin) <- list(rownames(design$variables) , labels)
 
-    # compute variance
-    variance <-
-      survey::svyrecvar(
-        lin / design$prob,
-        design$cluster,
-        design$strata,
-        design$fpc,
-        postStrata = design$postStrata
-      )
-    variance[which(is.nan(variance))] <- NA
-    colnames(variance) <-
-      rownames(variance) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
+    # compute variance. it is missing if the estimate cannot be computed
+    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
+    if (all(is.finite(lin * w)) && !is.na(estimate))
+      variance[] <-
+        survey::svyrecvar(
+          lin * w ,
+          design$cluster ,
+          design$strata ,
+          design$fpc ,
+          postStrata = design$postStrata
+        )
+    variance[is.nan(variance)] <- NA
 
     # compute deff
-    if (is.character(deff) || deff) {
-      nobs <- sum(weights(design) != 0)
-      npop <- sum(weights(design))
-      if (deff == "replace")
-        vsrs <-
-        survey::svyvar(lin , design, na.rm = na.rm) * npop ^ 2 / nobs
-      else
-        vsrs <-
-        survey::svyvar(lin , design , na.rm = na.rm) * npop ^ 2 * (npop - nobs) /
-        (npop * nobs)
-      deff.estimate <- variance / vsrs
-    }
-
-    # # keep necessary linearized functions
-    # lin <- lin[1 / design$prob > 0]
-
-    # coerce to matrix
-    lin <-
-      matrix(lin ,
-             nrow = length(lin) ,
-             dimnames = list(names(lin) , strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]))
+    if (is.character(deff) || deff)
+      deff.estimate <- variance / srs_variance(lin , w , replace = identical(deff , "replace"))
 
     # build result object
-    rval <- estimate
-    names(rval) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
+    rval <- as.vector(estimate)
+    names(rval) <- labels
+    attr(rval , "var") <- variance
+    attr(rval , "statistic") <- "gini"
     class(rval) <- c("cvystat" , "svystat")
-    attr(rval, "var") <- variance
-    attr(rval, "statistic") <- "gini"
-    if (linearized)
-      attr(rval, "linearized") <- lin
-    if (influence)
-      attr(rval , "influence")  <-
-      sweep(lin , 1 , design$prob , "/")
-    if (linearized |
-        influence)
-      attr(rval , "index") <- as.numeric(rownames(lin))
-    if (is.character(deff) ||
-        deff)
-      attr(rval , "deff") <- deff.estimate
-    rval
+    if (linearized) attr(rval , "linearized") <- lin
+    if (influence) attr(rval , "influence") <- lin * w
+    if (linearized || influence)
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(seq_along(w))
+    if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
+    rval
   }
 
 #' @rdname svygini
@@ -207,148 +168,113 @@ svygini.svyrep.design <-
            linearized = FALSE ,
            return.replicates = FALSE ,
            ...) {
-    # collect data
-    df <- model.frame(design)
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[[1]]
+    # check the design
+    check_design(design , prepared = FALSE)
 
-    # treat missing values
-    if (na.rm) {
-      nas <- is.na(incvar)
-      design <- design[!nas, ]
-      df <- model.frame(design)
-      incvar <- incvar[!nas]
+    # collect income data
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+
+    # collect weights of the domain
+    w <- as.vector(weights(design , "sampling"))
+
+    # treat missing values: rows with a weight of zero do not count
+    missings <- na.rm & is.na(incvar)
+    w[missings] <- 0
+
+    # rows used by the replicates. without convey_prep, a row can have replicate
+    # weights and a sampling weight of zero
+    rows <- if (is.null(design$full_weights)) which(!missings) else which(w != 0)
+    rows <- rows[order(incvar[rows])]
+    y <- incvar[rows]
+    incvar[w == 0] <- 0
+
+    # compute point estimate and replicates
+    estimate <- CalcGini(y , w[rows])
+    qq <- replicate_estimates(design , w , rows , function(wi) CalcGini(y , wi))
+
+    # name of the estimate
+    labels <- income_name(formula)
+
+    # compute variance. it is missing if a replicate cannot be computed
+    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
+    if (!anyNA(qq))
+      variance[] <-
+        survey::svrVar(
+          qq ,
+          design$scale ,
+          design$rscales ,
+          mse = design$mse ,
+          coef = as.vector(estimate)
+        )
+
+    # linearized variable
+    if (linearized || is.character(deff) || deff) {
+      lin <- as.matrix(CalcGini_IF(incvar , w))
+      lin[w == 0 , ] <- 0
+      dimnames(lin) <- list(rownames(design$variables) , labels)
     }
-
-    # colelct sampling weights
-    ws <- weights(design, "sampling")
-
-    # compute point estimate
-    estimate <- CalcGini(incvar, ws)
-
-    # collect analysis weights
-    ww <- weights(design, "analysis")
-
-    # compute replicates
-    qq <- apply(ww, 2, function(wi)
-      CalcGini(incvar, wi))
-
-    # compute variance
-    if (any(is.na(qq)))
-      variance <- as.matrix(NA)
-    else {
-      variance <-
-        survey::svrVar(qq ,
-                       design$scale ,
-                       design$rscales ,
-                       mse = design$mse ,
-                       coef = estimate)
-      this.mean <- attr(variance , "means")
-      variance <- as.matrix(variance)
-      attr(variance , "means") <- this.mean
-    }
-    colnames(variance) <-
-      rownames(variance) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
 
     # compute deff
-    if (is.character(deff) || deff || linearized) {
-      # compute linearized function
-      lin <- CalcGini_IF(incvar , ws)
-
-      # compute deff
-      nobs <- length(design$pweights)
-      npop <- sum(design$pweights)
-      vsrs <-
-        unclass(
-          survey::svyvar(
-            lin ,
-            design,
-            na.rm = na.rm,
-            return.replicates = FALSE,
-            estimate.only = TRUE
-          )
-        ) * npop ^ 2 / nobs
-      if (deff != "replace")
-        vsrs <- vsrs * (npop - nobs) / npop
-      deff.estimate <- variance / vsrs
-
-      # filter observation
-      names(lin) <- rownames(design$variables)
-
-      # coerce to matrix
-      lin <-
-        matrix(lin ,
-               nrow = length(lin) ,
-               dimnames = list(names(lin) , strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]))
-
-    }
+    if (is.character(deff) || deff)
+      deff.estimate <- variance / srs_variance(lin , w , replace = identical(deff , "replace"))
 
     # build result object
-    rval <- estimate
-    names(rval) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
-    attr(rval, "var") <- variance
-    attr(rval, "statistic") <- "gini"
+    rval <- as.vector(estimate)
+    names(rval) <- labels
+    attr(rval , "var") <- variance
+    attr(rval , "statistic") <- "gini"
+    class(rval) <- c("cvystat" , "svrepstat")
+    if (linearized) attr(rval , "linearized") <- lin
     if (linearized)
-      attr(rval , "linearized") <- lin
-    if (linearized)
-      attr(rval , "index") <- as.numeric(rownames(lin))
+      attr(rval , "index") <-
+        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        else as.numeric(seq_along(w))
 
     # keep replicates
     if (return.replicates) {
+      if (is.matrix(qq)) colnames(qq) <- labels
       attr(qq , "scale") <- design$scale
       attr(qq , "rscales") <- design$rscales
       attr(qq , "mse") <- design$mse
       rval <- list(mean = rval , replicates = qq)
+      class(rval) <- c("cvystat" , "svrepstat")
     }
 
     # add design effect estimate
-    if (is.character(deff) ||
-        deff)
-      attr(rval , "deff") <- deff.estimate
+    if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
-    # return object
-    class(rval) <- c("cvystat" , "svrepstat")
     rval
-
   }
-
 
 #' @rdname svygini
 #' @export
 svygini.DBIsvydesign <-
   function (formula, design, ...) {
-    design$variables <-
-      getvars(
-        formula,
-        design$db$connection,
-        design$db$tablename,
-        updates = design$updates,
-        subset = design$subset
-      )
-
+    design <- load_variables(design , formula , ...)
     NextMethod("svygini", design)
   }
 
 
 # gini estimate function
 CalcGini <-
-  function(x, pw) {
+  function(y, w) {
     # filter observations
-    x <- x[pw > 0]
-    pw <- pw[pw > 0]
+    y <- y[w > 0]
+    w <- w[w > 0]
 
-    # reorder
-    pw <- pw[order(x)]
-    x <- x[order(x)]
+    # reorder, unless the incomes are already sorted
+    if (!isFALSE(is.unsorted(y))) {
+      ordx <- order(y)
+      w <- w[ordx]
+      y <- y[ordx]
+    }
 
     # intermediate estimates
-    N <- sum(pw)
-    n <- length(x)
-    big_t <- sum(x * pw)
-    r <- cumsum(pw)
-    Num <- sum((2 * r - 1) * x * pw)
+    N <- sum(w)
+    n <- length(y)
+    big_t <- sum(y * w)
+    r <- cumsum(w)
+    Num <- sum((2 * r - 1) * y * w)
     Den <- N * big_t
 
     # gini estimate
@@ -357,34 +283,32 @@ CalcGini <-
   }
 
 # gini linearized function
-CalcGini_IF <- function(x , pw) {
+CalcGini_IF <- function(y , w) {
   # filter observations
-  x <- x[pw > 0]
-  pw <- pw[pw > 0]
-
-  # collect indices
-  ind <- names(pw)
+  w.all <- w
+  y <- y[w > 0]
+  w <- w[w > 0]
 
   # reorder observations
-  ordx <- order(x)
-  pw <- pw[ordx]
-  x <- x[ordx]
+  ordx <- order(y)
+  w <- w[ordx]
+  y <- y[ordx]
 
   # population size
-  N <- sum(pw)
+  N <- sum(w)
 
   # total income
-  Y <- sum(x * pw)
+  Y <- sum(y * w)
 
   # cumulative weight
-  r <- cumsum(pw)
+  r <- cumsum(w)
 
   # partial weighted function
-  G <- cumsum(x * pw)
+  G <- cumsum(y * w)
   T1 <-
-    list(value = sum(r * x * pw) , lin = (Y - G + x * pw + r * x))
-  T2 <- list(value = sum(x * pw), lin = x)
-  T3 <- list(value = sum(pw) , lin = rep(1 , length(x)))
+    list(value = sum(r * y * w) , lin = (Y - G + y * w + r * y))
+  T2 <- list(value = sum(y * w), lin = y)
+  T3 <- list(value = sum(w) , lin = rep(1 , length(y)))
 
   # get T1
   list_all <- list(T1 = T1, T2 = T2, T3 = T3)
@@ -393,12 +317,11 @@ CalcGini_IF <- function(x , pw) {
   lingini <- as.numeric(GINI$lin)
 
   # flip back to original order
-  lingini <- lingini[order(ordx)]
+  lingini[ordx] <- lingini
 
-  # add indices
-  names(lingini) <- ind
-
-  # return object
-  return(lingini)
+  # return object, with zeros in the rows with zero weight
+  lin <- rep(0 , length(w.all))
+  lin[w.all > 0] <- lingini
+  lin
 
 }

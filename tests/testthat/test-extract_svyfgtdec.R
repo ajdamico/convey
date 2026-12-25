@@ -8,19 +8,22 @@ library(survey)
 data(api)
 apistrat[, sapply(apistrat, is.integer)] <-
   apply(apistrat[, sapply(apistrat, is.integer)], 2, as.numeric)
-dstrat1 <- convey_prep(svydesign(id =  ~ 1, data = apistrat))
+dstrat1 <-
+  suppressWarnings(convey_prep(svydesign(id =  ~ 1, data = apistrat)))
 for (this_thresh in c("abs" , "relm" , "relq")) {
   for (this_g in 2:3) {
     test_that("svyfgtdec works on unweighted designs", {
-      svyfgtdec(
-        ~ api00,
-        design = dstrat1,
-        g = this_g,
-        type_thresh = this_thresh,
-        percent = 1,
-        abs_thresh = 600 ,
-        na.rm  = FALSE
-      )
+      res <-
+        svyfgtdec(
+          ~ api00,
+          design = dstrat1,
+          g = this_g,
+          type_thresh = this_thresh,
+          percent = 1,
+          abs_thresh = 600 ,
+          na.rm  = FALSE
+        )
+      expect_false(anyNA(c(coef(res) , SE(res))))
     })
   }
 }

@@ -1,7 +1,7 @@
 Package: convey
 Title: Income Concentration Analysis with Complex Survey Samples
-Version: 1.0.1
-Date: 2024-10-16
+Version: 1.2.1
+Date: 2026-12-23
 Authors@R: c(person("Djalma", "Pessoa", role = "aut"),
             person("Anthony", "Damico", email= "ajdamico@gmail.com", role= c("aut","cre")),
             person("Guilherme", "Jacob", email= "guilhermejacob91@gmail.com", role= "aut"))
@@ -16,6 +16,7 @@ Imports:
     survey (>= 4.2-1),
     methods
 License: GPL-3
+Encoding: UTF-8
 Suggests:
     testthat,
     knitr,
@@ -23,6 +24,7 @@ Suggests:
     vardpoor,
 	laeken,
     DBI,
-    RSQLite
+    RSQLite,
+    srvyr
 RoxygenNote: 7.3.2
 

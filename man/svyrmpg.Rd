@@ -17,6 +17,8 @@ svyrmpg(formula, design, ...)
   na.rm = FALSE,
   thresh = FALSE,
   poor_median = FALSE,
+  linearized = FALSE,
+  influence = FALSE,
   ...
 )
 
@@ -28,6 +30,7 @@ svyrmpg(formula, design, ...)
   na.rm = FALSE,
   thresh = FALSE,
   poor_median = FALSE,
+  return.replicates = FALSE,
   ...
 )
 
@@ -49,6 +52,12 @@ svyrmpg(formula, design, ...)
 \item{thresh}{return the poverty poverty threshold}
 
 \item{poor_median}{return the median income of poor people}
+
+\item{linearized}{Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation has no effect on the estimate.}
+
+\item{influence}{Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.}
+
+\item{return.replicates}{Return the replicate estimates?}
 }
 \value{
 Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
@@ -57,7 +66,7 @@ Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribut
 Estimate the difference between the at-risk-of-poverty threshold (\code{arpt}) and the median of incomes less than the \code{arpt} relative to the \code{arpt}.
 }
 \details{
-you must run the \code{convey_prep} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function.
+you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 }
 \examples{
 

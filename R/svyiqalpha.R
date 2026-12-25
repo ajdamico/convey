@@ -7,9 +7,12 @@
 #' @param alpha the order of the quantile
 #' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
 #' @param na.rm Should cases with missing values be dropped?
+#' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
+#' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
+#' @param return.replicates Return the replicate estimates?
 #' @param ... arguments passed on to `survey::oldsvyquantile`
 #'
-#' @details you must run the \code{convey_prep} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function.
+#' @details you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
 #' @author Djalma Pessoa and Anthony Damico
 #'
@@ -82,177 +85,135 @@
 #' @export
 svyiqalpha <-
   function(formula, design, ...) {
-    if (length(attr(terms.formula(formula) , "term.labels")) > 1)
-      stop(
-        "convey package functions currently only support one variable in the `formula=` argument"
-      )
-
+    check_one_variable(formula)
     UseMethod("svyiqalpha", design)
-
   }
 
 #' @rdname svyiqalpha
 #' @export
 svyiqalpha.survey.design <-
-  function(formula, design, alpha, na.rm = FALSE, ...) {
-    if (is.null(attr(design, "full_design")))
-      stop(
-        "you must run the ?convey_prep function on your linearized survey design object immediately after creating it with the svydesign() function."
-      )
+  function(formula, design, alpha, na.rm = FALSE,
+           linearized = FALSE, influence = FALSE, ...) {
+    # check the design
+    check_design(design)
 
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[[1]]
+    # collect income data
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
 
-    if (na.rm) {
-      nas <- is.na(incvar)
-      design <- design[!nas, ]
+    # collect weights of the domain
+    w <- as.vector(weights(design , "sampling"))
 
-      if (length(nas) > length(design$prob))
-        incvar <- incvar[!nas]
-      else
-        incvar[nas] <- 0
+    # treat missing values: rows with a weight of zero do not count
+    if (na.rm) w[is.na(incvar)] <- 0
+    incvar[w == 0] <- 0
 
-    }
+    # quantile and its linearized variable
+    q_alpha <- domain_quantile(incvar , w , design , alpha , ...)
+    iq <- quantile_linearized(incvar , w , alpha , q_alpha)
 
-    ind <- names(design$prob)
-    w <- 1 / design$prob
-    N <- sum(w)
+    # point estimate
+    estimate <- q_alpha
 
-    q_alpha <-
-      survey::oldsvyquantile(
-        x = formula,
-        design = design,
-        quantiles = alpha,
-        method = "constant",
-        na.rm = na.rm,
-        ...
-      )
+    # name of the estimate
+    labels <- income_name(formula)
 
-    q_alpha <- as.vector(q_alpha)
+    # linearized variable
+    lin <- as.matrix(iq)
+    lin[w == 0 , ] <- 0
+    dimnames(lin) <- list(rownames(design$variables) , labels)
 
-    rval <- q_alpha
+    # compute variance. it is missing if the estimate cannot be computed
+    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
+    if (all(is.finite(lin * w)) && !is.na(estimate))
+      variance[] <-
+        survey::svyrecvar(
+          lin * w ,
+          design$cluster ,
+          design$strata ,
+          design$fpc ,
+          postStrata = design$postStrata
+        )
+    variance[is.nan(variance)] <- NA
 
-    h <- h_fun(incvar, w)
-
-    Fprime <-
-      densfun(
-        formula = formula,
-        design = design,
-        q_alpha,
-        h = h,
-        FUN = "F",
-        na.rm = na.rm
-      )
-
-    iq <- -(1 / (N * Fprime)) * ((incvar <= q_alpha) - alpha)
-
-    variance <-
-      survey::svyrecvar(
-        iq / design$prob,
-        design$cluster,
-        design$strata,
-        design$fpc,
-        postStrata = design$postStrata
-      )
-
-    colnames(variance) <-
-      rownames(variance) <-
-      names(rval) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
-
+    # build result object
+    rval <- as.vector(estimate)
+    names(rval) <- labels
+    attr(rval , "var") <- variance
+    attr(rval , "statistic") <- "quantile"
     class(rval) <- c("cvystat" , "svystat")
-    attr(rval, "lin") <- iq
-    attr(rval, "var") <- variance
-    attr(rval, "statistic") <- "quantile"
+    attr(rval , "lin") <- drop(lin)
+    if (linearized) attr(rval , "linearized") <- lin
+    if (influence) attr(rval , "influence") <- lin * w
+    if (linearized || influence) attr(rval , "index") <- as.numeric(seq_along(w))
 
     rval
   }
 
 #' @rdname svyiqalpha
 #' @export
-#'
 svyiqalpha.svyrep.design <-
-  function(formula, design, alpha, na.rm = FALSE, ...) {
-    if (is.null(attr(design, "full_design")))
-      stop(
-        "you must run the ?convey_prep function on your replicate-weighted survey design object immediately after creating it with the svrepdesign() function."
-      )
+  function(formula, design, alpha, na.rm = FALSE, return.replicates = FALSE, ...) {
+    # check the design
+    check_design(design)
 
-    incvar <-
-      model.frame(formula, design$variables, na.action = na.pass)[[1]]
+    # collect income data
+    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
 
-    if (na.rm) {
-      nas <- is.na(incvar)
-      design <- design[!nas, ]
-      if (length(nas) > length(design$prob))
-        incvar <- incvar[!nas]
-      else
-        incvar[nas] <- 0
-    }
+    # collect weights of the domain
+    w <- as.vector(weights(design , "sampling"))
 
-    w <- weights(design, "sampling")
-    quant_val <- computeQuantiles(incvar, w, p = alpha)
-    quant_val <- as.vector(quant_val)
-    rval <- quant_val
-    ww <- weights(design, "analysis")
-    qq <-
-      apply(ww, 2, function(wi)
-        computeQuantiles(incvar, wi, p = alpha))
+    # treat missing values: rows with a weight of zero do not count
+    if (na.rm) w[is.na(incvar)] <- 0
+    incvar[w == 0] <- 0
 
-    if (anyNA(qq))
-      variance <- NA
-    else
-      variance <-
-      survey::svrVar(qq,
-                     design$scale,
-                     design$rscales,
-                     mse = design$mse,
-                     coef = rval)
+    # rows used by the replicates
+    rows <- which(w != 0)
+    y <- incvar[rows]
 
-    variance <- as.matrix(variance)
+    # compute point estimate and replicates
+    qfun <- quantile_function(y)
+    estimate <- qfun(w[rows] , alpha)
+    qq <- replicate_estimates(design , w , rows , function(wi) qfun(wi , alpha))
 
-    colnames(variance) <-
-      rownames(variance) <-
-      names(rval) <-
-      strsplit(as.character(formula)[[2]] , ' \\+ ')[[1]]
+    # name of the estimate
+    labels <- income_name(formula)
+
+    # compute variance. it is missing if a replicate cannot be computed
+    variance <- matrix(NA_real_ , 1 , 1 , dimnames = list(labels , labels))
+    if (!anyNA(qq))
+      variance[] <-
+        survey::svrVar(
+          qq ,
+          design$scale ,
+          design$rscales ,
+          mse = design$mse ,
+          coef = as.vector(estimate)
+        )
+
+    # build result object
+    rval <- as.vector(estimate)
+    names(rval) <- labels
+    attr(rval , "var") <- variance
+    attr(rval , "statistic") <- "quantile"
     class(rval) <- c("cvystat" , "svrepstat")
-    attr(rval, "var") <- variance
-    attr(rval, "statistic") <- "quantile"
+
+    # keep replicates
+    if (return.replicates) {
+      if (is.matrix(qq)) colnames(qq) <- labels
+      attr(qq , "scale") <- design$scale
+      attr(qq , "rscales") <- design$rscales
+      attr(qq , "mse") <- design$mse
+      rval <- list(mean = rval , replicates = qq)
+      class(rval) <- c("cvystat" , "svrepstat")
+    }
 
     rval
   }
-
 
 #' @rdname svyiqalpha
 #' @export
 svyiqalpha.DBIsvydesign <-
   function (formula, design, ...) {
-    if (!("logical" %in% class(attr(design, "full_design")))) {
-      full_design <- attr(design , "full_design")
-
-      full_design$variables <-
-        getvars(
-          formula,
-          attr(design , "full_design")$db$connection,
-          attr(design , "full_design")$db$tablename,
-          updates = attr(design , "full_design")$updates,
-          subset = attr(design , "full_design")$subset
-        )
-
-      attr(design , "full_design") <- full_design
-
-      rm(full_design)
-
-    }
-
-    design$variables <-
-      getvars(
-        formula,
-        design$db$connection,
-        design$db$tablename,
-        updates = design$updates,
-        subset = design$subset
-      )
-
+    design <- load_variables(design , formula , ...)
     NextMethod("svyiqalpha", design)
   }
