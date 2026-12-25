@@ -7,7 +7,8 @@ library(survey)
 
 
 data(api)
-dstrat1 <- convey_prep(svydesign(id =  ~ 1, data = apistrat))
+dstrat1 <-
+  suppressWarnings(convey_prep(svydesign(id =  ~ 1, data = apistrat)))
 for (this_measure in c("Cha" , "FGTT1" , "FGTT2")) {
   for (this_thresh in c("abs" , "relm" , "relq")) {
     for (this_g in c(0 , 1)) {
@@ -23,14 +24,19 @@ for (this_measure in c("Cha" , "FGTT1" , "FGTT2")) {
         "-svyrich works on unweighted designs"
       ),
       {
-        svyrich(
-          ~ api00,
-          design = dstrat1,
-          type_measure = this_measure ,
-          g = this_g,
-          type_thresh = this_thresh,
-          abs_thresh = 500
-        )
+        res <-
+          expect_convex_warning(
+            svyrich(
+              ~ api00,
+              design = dstrat1,
+              type_measure = this_measure ,
+              g = this_g,
+              type_thresh = this_thresh,
+              abs_thresh = 500
+            ) ,
+            this_measure
+          )
+        expect_false(anyNA(c(coef(res) , SE(res))))
       })
     }
   }
@@ -102,65 +108,80 @@ test_that("output svyrich" , {
           this_g = this_g + 2
 
         a1 <-
-          svyrich(
-            ~ eqincome,
-            design = des_eusilc,
-            type_measure = this_measure,
-            g = this_g,
-            type_thresh = this_thresh,
-            abs_thresh = 10000
+          expect_convex_warning(
+            svyrich(
+              ~ eqincome,
+              design = des_eusilc,
+              type_measure = this_measure,
+              g = this_g,
+              type_thresh = this_thresh,
+              abs_thresh = 10000
+            ) ,
+            this_measure
           )
 
         a2 <-
-          svyby(
-            ~ eqincome,
-            by = ~ hsize,
-            design = des_eusilc,
-            FUN = svyrich,
-            type_measure = this_measure,
-            g = this_g,
-            type_thresh = this_thresh,
-            abs_thresh = 10000,
-            deff = FALSE
+          expect_convex_warning(
+            svyby(
+              ~ eqincome,
+              by = ~ hsize,
+              design = des_eusilc,
+              FUN = svyrich,
+              type_measure = this_measure,
+              g = this_g,
+              type_thresh = this_thresh,
+              abs_thresh = 10000,
+              deff = FALSE
+            ) ,
+            this_measure
           )
 
         b1 <-
-          svyrich(
-            ~ eqincome,
-            design = des_eusilc_rep,
-            type_measure = this_measure ,
-            g = this_g,
-            type_thresh = this_thresh,
-            abs_thresh = 10000
+          expect_convex_warning(
+            svyrich(
+              ~ eqincome,
+              design = des_eusilc_rep,
+              type_measure = this_measure ,
+              g = this_g,
+              type_thresh = this_thresh,
+              abs_thresh = 10000
+            ) ,
+            this_measure
           )
 
         b2 <-
-          svyby(
-            ~ eqincome,
-            by = ~ hsize,
-            design = des_eusilc_rep,
-            FUN = svyrich,
-            type_measure = this_measure,
-            g = this_g,
-            type_thresh = this_thresh,
-            abs_thresh = 10000,
-            deff = FALSE
+          expect_convex_warning(
+            svyby(
+              ~ eqincome,
+              by = ~ hsize,
+              design = des_eusilc_rep,
+              FUN = svyrich,
+              type_measure = this_measure,
+              g = this_g,
+              type_thresh = this_thresh,
+              abs_thresh = 10000,
+              deff = FALSE
+            ) ,
+            this_measure
           )
 
 
         # the same domains with the bandwidth "N", the default before version 1.3.0
         a2.bandwidth <-
-          svyby(
-            ~ eqincome,
-            by = ~ hsize,
-            design = des_eusilc,
-            FUN = svyrich,
-            type_measure = this_measure,
-            g = this_g,
-            type_thresh = this_thresh,
-            abs_thresh = 10000,
-            bandwidth = "N",
-            deff = FALSE
+          expect_convex_warning(
+            svyby(
+              ~ eqincome,
+              by = ~ hsize,
+              design = des_eusilc,
+              FUN = svyrich,
+              type_measure = this_measure,
+              g = this_g,
+              type_thresh = this_thresh,
+              abs_thresh = 10000,
+              bandwidth = "N",
+              deff = FALSE
+            ) ,
+            this_measure
           )
 
         # hsize == 9 has 18 people in 2 households, too few to estimate a density
@@ -194,25 +215,31 @@ test_that("output svyrich" , {
 
 
         c1 <-
-          svyrich(
-            ~ eqincome,
-            design = dbd_eusilc,
-            type_measure = this_measure,
-            g = this_g,
-            type_thresh = this_thresh,
-            abs_thresh = 10000
+          expect_convex_warning(
+            svyrich(
+              ~ eqincome,
+              design = dbd_eusilc,
+              type_measure = this_measure,
+              g = this_g,
+              type_thresh = this_thresh,
+              abs_thresh = 10000
+            ) ,
+            this_measure
           )
         c2 <-
-          svyby(
-            ~ eqincome,
-            by = ~ hsize,
-            design = dbd_eusilc,
-            FUN = svyrich,
-            type_measure = this_measure,
-            g = this_g,
-            type_thresh = this_thresh,
-            abs_thresh = 10000,
-            deff = FALSE
+          expect_convex_warning(
+            svyby(
+              ~ eqincome,
+              by = ~ hsize,
+              design = dbd_eusilc,
+              FUN = svyrich,
+              type_measure = this_measure,
+              g = this_g,
+              type_thresh = this_thresh,
+              abs_thresh = 10000,
+              deff = FALSE
+            ) ,
+            this_measure
           )
 
 
@@ -225,44 +252,56 @@ test_that("output svyrich" , {
 
         # compare subsetted objects to svyby objects
         sub_des <-
-          svyrich(
-            ~ eqincome ,
-            design = subset(des_eusilc , hsize == 1),
-            type_measure = this_measure,
-            g = this_g,
-            type_thresh = this_thresh,
-            abs_thresh = 10000
+          expect_convex_warning(
+            svyrich(
+              ~ eqincome ,
+              design = subset(des_eusilc , hsize == 1),
+              type_measure = this_measure,
+              g = this_g,
+              type_thresh = this_thresh,
+              abs_thresh = 10000
+            ) ,
+            this_measure
           )
         sby_des <-
-          svyby(
-            ~ eqincome,
-            by = ~ hsize,
-            design = des_eusilc,
-            FUN = svyrich ,
-            type_measure = this_measure,
-            g = this_g,
-            type_thresh = this_thresh,
-            abs_thresh = 10000
+          expect_convex_warning(
+            svyby(
+              ~ eqincome,
+              by = ~ hsize,
+              design = des_eusilc,
+              FUN = svyrich ,
+              type_measure = this_measure,
+              g = this_g,
+              type_thresh = this_thresh,
+              abs_thresh = 10000
+            ) ,
+            this_measure
           )
         sub_rep <-
-          svyrich(
-            ~ eqincome ,
-            design = subset(des_eusilc_rep , hsize == 1),
-            type_measure = this_measure,
-            g = this_g,
-            type_thresh = this_thresh,
-            abs_thresh = 10000
+          expect_convex_warning(
+            svyrich(
+              ~ eqincome ,
+              design = subset(des_eusilc_rep , hsize == 1),
+              type_measure = this_measure,
+              g = this_g,
+              type_thresh = this_thresh,
+              abs_thresh = 10000
+            ) ,
+            this_measure
           )
         sby_rep <-
-          svyby(
-            ~ eqincome,
-            by = ~ hsize,
-            design = des_eusilc_rep,
-            FUN = svyrich,
-            type_measure = this_measure,
-            g = this_g,
-            type_thresh = this_thresh,
-            abs_thresh = 10000
+          expect_convex_warning(
+            svyby(
+              ~ eqincome,
+              by = ~ hsize,
+              design = des_eusilc_rep,
+              FUN = svyrich,
+              type_measure = this_measure,
+              g = this_g,
+              type_thresh = this_thresh,
+              abs_thresh = 10000
+            ) ,
+            this_measure
           )
 
         # subsets equal svyby
@@ -281,44 +320,56 @@ test_that("output svyrich" , {
 
 
         sub_dbd <-
-          svyrich(
-            ~ eqincome ,
-            design = subset(dbd_eusilc , hsize == 1),
-            type_measure = this_measure,
-            g = this_g,
-            type_thresh = this_thresh,
-            abs_thresh = 10000
+          expect_convex_warning(
+            svyrich(
+              ~ eqincome ,
+              design = subset(dbd_eusilc , hsize == 1),
+              type_measure = this_measure,
+              g = this_g,
+              type_thresh = this_thresh,
+              abs_thresh = 10000
+            ) ,
+            this_measure
           )
         sby_dbd <-
-          svyby(
-            ~ eqincome,
-            by = ~ hsize,
-            design = dbd_eusilc,
-            FUN = svyrich ,
-            type_measure = this_measure,
-            g = this_g,
-            type_thresh = this_thresh,
-            abs_thresh = 10000
+          expect_convex_warning(
+            svyby(
+              ~ eqincome,
+              by = ~ hsize,
+              design = dbd_eusilc,
+              FUN = svyrich ,
+              type_measure = this_measure,
+              g = this_g,
+              type_thresh = this_thresh,
+              abs_thresh = 10000
+            ) ,
+            this_measure
           )
         sub_dbr <-
-          svyrich(
-            ~ eqincome ,
-            design = subset(dbd_eusilc_rep , hsize == 1),
-            type_measure = this_measure,
-            g = this_g,
-            type_thresh = this_thresh,
-            abs_thresh = 10000
+          expect_convex_warning(
+            svyrich(
+              ~ eqincome ,
+              design = subset(dbd_eusilc_rep , hsize == 1),
+              type_measure = this_measure,
+              g = this_g,
+              type_thresh = this_thresh,
+              abs_thresh = 10000
+            ) ,
+            this_measure
           )
         sby_dbr <-
-          svyby(
-            ~ eqincome,
-            by = ~ hsize,
-            design = dbd_eusilc_rep,
-            FUN = svyrich ,
-            type_measure = this_measure,
-            g = this_g,
-            type_thresh = this_thresh,
-            abs_thresh = 10000
+          expect_convex_warning(
+            svyby(
+              ~ eqincome,
+              by = ~ hsize,
+              design = dbd_eusilc_rep,
+              FUN = svyrich ,
+              type_measure = this_measure,
+              g = this_g,
+              type_thresh = this_thresh,
+              abs_thresh = 10000
+            ) ,
+            this_measure
           )
 
 

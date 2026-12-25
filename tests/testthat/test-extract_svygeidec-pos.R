@@ -9,9 +9,11 @@ library(laeken)
 library(survey)
 
 data(api)
-dstrat1 <- convey_prep(svydesign(id =  ~ 1, data = apistrat))
+dstrat1 <-
+  suppressWarnings(convey_prep(svydesign(id =  ~ 1, data = apistrat)))
 test_that("svygeidec works on unweighted designs", {
-  svygei(~ api00, design = dstrat1)
+  res <- svygeidec(~ api00, ~ stype, design = dstrat1)
+  expect_false(anyNA(c(coef(res) , SE(res))))
 })
 
 

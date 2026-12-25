@@ -7,11 +7,13 @@ library(survey)
 
 
 data(api)
-dstrat1 <- convey_prep(svydesign(id =  ~ 1, data = apistrat))
+dstrat1 <-
+  suppressWarnings(convey_prep(svydesign(id =  ~ 1, data = apistrat)))
 dstrat1 <-
   update(dstrat1 , sex = ifelse(both == 'Yes' , 'male' , 'female'))
 test_that("svygpg works on unweighted designs", {
-  svygpg( ~ api00, design = dstrat1, ~ sex)
+  res <- svygpg( ~ api00, design = dstrat1, ~ sex)
+  expect_false(anyNA(c(coef(res) , SE(res))))
 })
 
 

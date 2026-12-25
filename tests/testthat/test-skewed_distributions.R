@@ -192,9 +192,13 @@ test_that("functions work on weird distributions" , {
                (coef(
                  svyarpt(this_formula , lin_des)
                ) < min(dist_frame[wt_vec , as.character(this_formula)[2]])))) {
-            expect_equal(as.numeric(coef(
-              do.call(FUN , lin_params_list)
-            )), NA_real_)
+            # without poor people, the measures are missing, with a warning
+            expect_warning(
+              lin_res <- do.call(FUN , lin_params_list) ,
+              "zero records in the set of poor people" ,
+              all = TRUE
+            )
+            expect_equal(as.numeric(coef(lin_res)), NA_real_)
           } else if (((identical(svyrmpg , FUN)) &
                       coef(svyarpt(this_formula , lin_des)) < min(dist_frame[wt_vec , as.character(this_formula)[2]])) |
                      ((identical(svywatts , FUN) | identical(svyqsr , FUN)) &

@@ -31,28 +31,20 @@ for (this.threshold in c("abs", "relq", "relm"))
 
     # perform tests
     test_that(paste0("svyrich g=", this.g , " works on unweighted designs"), {
-      expect_false(is.na (coef(
-        svyrich(
-          ~ api00,
-          design = dstrat1 ,
-          g = this.g ,
-          abs_thresh = 600 ,
-          type_thresh = this.threshold ,
-          type_measure = "FGTT2" ,
-          deff = TRUE
+      res <-
+        expect_convex_warning(
+          svyrich(
+            ~ api00,
+            design = dstrat1 ,
+            g = this.g ,
+            abs_thresh = 600 ,
+            type_thresh = this.threshold ,
+            type_measure = "FGTT2" ,
+            deff = TRUE
+          )
         )
-      )))
-      expect_false(is.na (SE(
-        svyrich(
-          ~ api00,
-          design = dstrat1 ,
-          g = this.g ,
-          abs_thresh = 600 ,
-          type_thresh = this.threshold ,
-          type_measure = "FGTT2" ,
-          deff = TRUE
-        )
-      )))
+      expect_false(is.na(coef(res)))
+      expect_false(is.na(SE(res)))
     })
 
     ### test 2: income data from eusilc --- data.frame-backed design object
@@ -78,48 +70,56 @@ for (this.threshold in c("abs", "relq", "relm"))
 
     # calculate estimates
     a1 <-
-      svyrich(
-        ~ eqincome ,
-        des_eusilc ,
-        g = this.g ,
-        abs_thresh = 20000 ,
-        type_thresh = this.threshold ,
-        type_measure = "FGTT2" ,
-        deff = TRUE
+      expect_convex_warning(
+        svyrich(
+          ~ eqincome ,
+          des_eusilc ,
+          g = this.g ,
+          abs_thresh = 20000 ,
+          type_thresh = this.threshold ,
+          type_measure = "FGTT2" ,
+          deff = TRUE
+        )
       )
     a2 <-
-      svyby(
-        ~ eqincome ,
-        ~ hsize,
-        des_eusilc ,
-        svyrich ,
-        g = this.g ,
-        abs_thresh = 20000 ,
-        type_thresh = this.threshold ,
-        type_measure = "FGTT2" ,
-        deff = TRUE
+      expect_convex_warning(
+        svyby(
+          ~ eqincome ,
+          ~ hsize,
+          des_eusilc ,
+          svyrich ,
+          g = this.g ,
+          abs_thresh = 20000 ,
+          type_thresh = this.threshold ,
+          type_measure = "FGTT2" ,
+          deff = TRUE
+        )
       )
     b1 <-
-      svyrich(
-        ~ eqincome ,
-        des_eusilc_rep ,
-        g = this.g ,
-        abs_thresh = 20000 ,
-        type_thresh = this.threshold ,
-        type_measure = "FGTT2" ,
-        deff = TRUE
+      expect_convex_warning(
+        svyrich(
+          ~ eqincome ,
+          des_eusilc_rep ,
+          g = this.g ,
+          abs_thresh = 20000 ,
+          type_thresh = this.threshold ,
+          type_measure = "FGTT2" ,
+          deff = TRUE
+        )
       )
     b2 <-
-      svyby(
-        ~ eqincome ,
-        ~ hsize,
-        des_eusilc_rep ,
-        svyrich ,
-        g = this.g ,
-        abs_thresh = 20000 ,
-        type_thresh = this.threshold ,
-        type_measure = "FGTT2" ,
-        deff = TRUE
+      expect_convex_warning(
+        svyby(
+          ~ eqincome ,
+          ~ hsize,
+          des_eusilc_rep ,
+          svyrich ,
+          g = this.g ,
+          abs_thresh = 20000 ,
+          type_thresh = this.threshold ,
+          type_measure = "FGTT2" ,
+          deff = TRUE
+        )
       )
 
     # calculate auxilliary tests statistics
@@ -183,27 +183,31 @@ for (this.threshold in c("abs", "relq", "relm"))
 
       # calculate estimates
       c1 <-
-        svyrich(
-          ~ eqincome ,
-          dbd_eusilc ,
-          g = this.g ,
-          abs_thresh = 20000 ,
-          type_thresh = this.threshold ,
-          type_measure = "FGTT2" ,
-          deff = TRUE
+        expect_convex_warning(
+          svyrich(
+            ~ eqincome ,
+            dbd_eusilc ,
+            g = this.g ,
+            abs_thresh = 20000 ,
+            type_thresh = this.threshold ,
+            type_measure = "FGTT2" ,
+            deff = TRUE
+          )
         )
       c2 <-
-        svyby(
-          ~ eqincome ,
-          ~ hsize,
-          dbd_eusilc ,
-          svyrich ,
-          g = this.g ,
-          abs_thresh = 20000 ,
-          type_thresh = this.threshold ,
-          type_measure = "FGTT2" ,
-          deff = TRUE ,
-          comvat = TRUE
+        expect_convex_warning(
+          svyby(
+            ~ eqincome ,
+            ~ hsize,
+            dbd_eusilc ,
+            svyrich ,
+            g = this.g ,
+            abs_thresh = 20000 ,
+            type_thresh = this.threshold ,
+            type_measure = "FGTT2" ,
+            deff = TRUE ,
+            covmat = TRUE
+          )
         )
 
       # remove table and close connection to database
@@ -225,48 +229,56 @@ for (this.threshold in c("abs", "relq", "relm"))
 
     # calculate estimates
     sub_des <-
-      svyrich(
-        ~ eqincome ,
-        design = subset(des_eusilc , hsize == 1) ,
-        g = this.g ,
-        abs_thresh = 20000 ,
-        type_thresh = this.threshold ,
-        type_measure = "FGTT2" ,
-        deff = TRUE
+      expect_convex_warning(
+        svyrich(
+          ~ eqincome ,
+          design = subset(des_eusilc , hsize == 1) ,
+          g = this.g ,
+          abs_thresh = 20000 ,
+          type_thresh = this.threshold ,
+          type_measure = "FGTT2" ,
+          deff = TRUE
+        )
       )
     sby_des <-
-      svyby(
-        ~ eqincome,
-        by = ~ hsize,
-        design = des_eusilc,
-        FUN = svyrich ,
-        g = this.g ,
-        abs_thresh = 20000 ,
-        type_thresh = this.threshold ,
-        type_measure = "FGTT2" ,
-        deff = TRUE
+      expect_convex_warning(
+        svyby(
+          ~ eqincome,
+          by = ~ hsize,
+          design = des_eusilc,
+          FUN = svyrich ,
+          g = this.g ,
+          abs_thresh = 20000 ,
+          type_thresh = this.threshold ,
+          type_measure = "FGTT2" ,
+          deff = TRUE
+        )
       )
     sub_rep <-
-      svyrich(
-        ~ eqincome ,
-        design = subset(des_eusilc_rep , hsize == 1) ,
-        g = this.g ,
-        abs_thresh = 20000 ,
-        type_thresh = this.threshold ,
-        type_measure = "FGTT2" ,
-        deff = TRUE
+      expect_convex_warning(
+        svyrich(
+          ~ eqincome ,
+          design = subset(des_eusilc_rep , hsize == 1) ,
+          g = this.g ,
+          abs_thresh = 20000 ,
+          type_thresh = this.threshold ,
+          type_measure = "FGTT2" ,
+          deff = TRUE
+        )
       )
     sby_rep <-
-      svyby(
-        ~ eqincome,
-        by = ~ hsize,
-        design = des_eusilc_rep,
-        FUN = svyrich ,
-        g = this.g ,
-        abs_thresh = 20000 ,
-        type_thresh = this.threshold ,
-        type_measure = "FGTT2" ,
-        deff = TRUE
+      expect_convex_warning(
+        svyby(
+          ~ eqincome,
+          by = ~ hsize,
+          design = des_eusilc_rep,
+          FUN = svyrich ,
+          g = this.g ,
+          abs_thresh = 20000 ,
+          type_thresh = this.threshold ,
+          type_measure = "FGTT2" ,
+          deff = TRUE
+        )
       )
 
     # perform tests
@@ -343,48 +355,56 @@ for (this.threshold in c("abs", "relq", "relm"))
 
       # calculate estimates
       sub_dbd <-
-        svyrich(
-          ~ eqincome ,
-          design = subset(dbd_eusilc , hsize == 1) ,
-          g = this.g ,
-          abs_thresh = 20000 ,
-          type_thresh = this.threshold ,
-          type_measure = "FGTT2" ,
-          deff = TRUE
+        expect_convex_warning(
+          svyrich(
+            ~ eqincome ,
+            design = subset(dbd_eusilc , hsize == 1) ,
+            g = this.g ,
+            abs_thresh = 20000 ,
+            type_thresh = this.threshold ,
+            type_measure = "FGTT2" ,
+            deff = TRUE
+          )
         )
       sby_dbd <-
-        svyby(
-          ~ eqincome,
-          by = ~ hsize,
-          design = dbd_eusilc,
-          FUN = svyrich ,
-          g = this.g ,
-          abs_thresh = 20000 ,
-          type_thresh = this.threshold ,
-          type_measure = "FGTT2" ,
-          deff = TRUE
+        expect_convex_warning(
+          svyby(
+            ~ eqincome,
+            by = ~ hsize,
+            design = dbd_eusilc,
+            FUN = svyrich ,
+            g = this.g ,
+            abs_thresh = 20000 ,
+            type_thresh = this.threshold ,
+            type_measure = "FGTT2" ,
+            deff = TRUE
+          )
         )
       sub_dbr <-
-        svyrich(
-          ~ eqincome ,
-          design = subset(dbd_eusilc_rep , hsize == 1) ,
-          g = this.g ,
-          abs_thresh = 20000 ,
-          type_thresh = this.threshold ,
-          type_measure = "FGTT2" ,
-          deff = TRUE
+        expect_convex_warning(
+          svyrich(
+            ~ eqincome ,
+            design = subset(dbd_eusilc_rep , hsize == 1) ,
+            g = this.g ,
+            abs_thresh = 20000 ,
+            type_thresh = this.threshold ,
+            type_measure = "FGTT2" ,
+            deff = TRUE
+          )
         )
       sby_dbr <-
-        svyby(
-          ~ eqincome,
-          by = ~ hsize,
-          design = dbd_eusilc_rep,
-          FUN = svyrich ,
-          g = this.g ,
-          abs_thresh = 20000 ,
-          type_thresh = this.threshold ,
-          type_measure = "FGTT2" ,
-          deff = TRUE
+        expect_convex_warning(
+          svyby(
+            ~ eqincome,
+            by = ~ hsize,
+            design = dbd_eusilc_rep,
+            FUN = svyrich ,
+            g = this.g ,
+            abs_thresh = 20000 ,
+            type_thresh = this.threshold ,
+            type_measure = "FGTT2" ,
+            deff = TRUE
+          )
         )
 
       # remove table and disconnect from database

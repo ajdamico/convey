@@ -9,7 +9,8 @@ library(vardpoor)
 data("api")
 suppressWarnings(dstrat1<-convey_prep(svydesign(id=~1,data=apistrat)))
 test_that("svyarpr works on unweighted designs",{
-	svyarpr(~api00, design=dstrat1)
+	res <- svyarpr(~api00, design=dstrat1)
+	expect_false(anyNA(c(coef(res) , SE(res))))
 })
 
 
