@@ -1,6 +1,6 @@
-# convey 1.3.1.9000
+# convey 2.0.0
 
-Development version of the multidimensional measures. The results of the other functions do not change.
+This version brings the multidimensional poverty measures. The results of the other functions do not change, except for the covariances described below.
 
 ## New
 
