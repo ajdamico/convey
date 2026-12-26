@@ -4,7 +4,7 @@
 #'
 #' @param dimensions a named list with one element for each dimension. The names are the variables of the design, and each element says who is deprived (see the section \emph{Thresholds}).
 #' @param weights positive numbers: one for each dimension or, with \code{blocks}, one for each block. The names tell which. Without names, there must be one for each dimension, in the order of the list. They do not have to add up to 1. By default, each dimension weighs 1 or, with \code{blocks}, each block weighs 1, split equally among its dimensions.
-#' @param blocks optional groups of dimensions, used to set weights and to report results: a character vector with the block of each dimension, with the dimensions as names, such as \code{c(income = "money", school = "education")}. Without names, it follows the order of the list.
+#' @param blocks optional groups of dimensions, used to set weights and to report results: a list with the dimensions of each block, such as \code{list(money = "income", housing = c("nowater", "water"))}. It can also be a character vector with the block of each dimension, with the dimensions as names, such as \code{c(income = "money", nowater = "housing", water = "housing")}. Without names, the vector follows the order of the dimensions. Every dimension must be in one block, and only in one.
 #' @param k the poverty cutoff, in the same unit as the weights: a person is poor if the weights of the dimensions in which they are deprived add up to \code{k} or more. With \code{k = 0}, a person is poor if deprived in at least one dimension. \code{NA}, the default, means that it is not set. It can also be given to \code{\link{svyafc}}.
 #' @param na.rm what to do with people with a missing dimension: \code{"keep"}, the same as \code{FALSE} and the default, leaves them in, and the result is \code{NA}; \code{"omit"}, the same as \code{TRUE}, leaves them out; \code{"not deprived"} takes a missing dimension as no deprivation. It can also be given to \code{\link{svyafc}}.
 #' @param x,object an object created by \code{multidimensional}
@@ -55,7 +55,7 @@
 #'       water = list( deprived = c( "well" , "river" ) )
 #'     ) ,
 #'     blocks =
-#'       c( income = "money" , school = "education" , nowater = "housing" , water = "housing" ) ,
+#'       list( money = "income" , education = "school" , housing = c( "nowater" , "water" ) ) ,
 #'     k = 1
 #'   )
 #' md
@@ -184,16 +184,39 @@ absolute_dimension <- function(x , strict = TRUE) {
 
 is_relative <- function(md) vapply(unclass(md) , function(s) s$type == "relative" , NA)
 
-# the block of each dimension, in the order of the dimensions
+# the block of each dimension, in the order of the dimensions. a list has the dimensions of each block
 dimension_blocks <- function(blocks , labels) {
   if (is.null(blocks)) return(NULL)
-  blocks <- stats::setNames(as.character(unlist(blocks)) , names(blocks))
+  if (is.list(blocks)) {
+    if (is.null(names(blocks)) || anyNA(names(blocks)) || any(names(blocks) == ""))
+      stop("all the elements of blocks= must have the name of a block, such as list( housing = c( \"water\" , \"sewage\" ) )." , call. = FALSE)
+    if (anyDuplicated(names(blocks)))
+      stop("these blocks are repeated: " , quoted(unique(names(blocks)[duplicated(names(blocks))])) , "." , call. = FALSE)
+    if (!all(vapply(blocks , function(b) is.character(b) && length(b) > 0 && !anyNA(b) , NA)))
+      stop("each block of blocks= must have the names of one or more dimensions." , call. = FALSE)
+    blocks <- stats::setNames(rep(names(blocks) , lengths(blocks)) , unlist(blocks , use.names = FALSE))
+  } else {
+    # c( housing = c( "water" , "sewage" ) ) loses the names of the blocks
+    if (!is.null(names(blocks)) && !any(names(blocks) %in% labels) && all(blocks %in% labels))
+      stop("to give the dimensions of each block, use a list in blocks=, such as list( housing = c( \"water\" , \"sewage\" ) )." , call. = FALSE)
+    blocks <- stats::setNames(as.character(blocks) , names(blocks))
+  }
   if (is.null(names(blocks))) {
     if (length(blocks) != length(labels))
       stop("blocks= must have one block for each dimension." , call. = FALSE)
     names(blocks) <- labels
   }
-  check_names(names(blocks) , labels , "blocks")
+  # every dimension must be in one block, and only in one
+  given <- names(blocks)
+  problems <-
+    list(
+      "these dimensions are not in any block: " = setdiff(labels , given) ,
+      "these dimensions are in blocks= more than once: " = unique(given[duplicated(given)]) ,
+      "blocks= has names that are not dimensions: " = setdiff(given , labels)
+    )
+  problems <- problems[lengths(problems) > 0]
+  if (length(problems) > 0)
+    stop(paste0(names(problems) , vapply(problems , quoted , "") , "." , collapse = " ") , call. = FALSE)
   if (anyNA(blocks) || any(blocks == "")) stop("blocks= cannot have missing or empty names." , call. = FALSE)
   blocks[labels]
 }

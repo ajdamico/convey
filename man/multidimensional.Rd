@@ -39,7 +39,7 @@ multidimensional(
 
 \item{weights}{positive numbers: one for each dimension or, with \code{blocks}, one for each block. The names tell which. Without names, there must be one for each dimension, in the order of the list. They do not have to add up to 1. By default, each dimension weighs 1 or, with \code{blocks}, each block weighs 1, split equally among its dimensions.}
 
-\item{blocks}{optional groups of dimensions, used to set weights and to report results: a character vector with the block of each dimension, with the dimensions as names, such as \code{c(income = "money", school = "education")}. Without names, it follows the order of the list.}
+\item{blocks}{optional groups of dimensions, used to set weights and to report results: a list with the dimensions of each block, such as \code{list(money = "income", housing = c("nowater", "water"))}. It can also be a character vector with the block of each dimension, with the dimensions as names, such as \code{c(income = "money", nowater = "housing", water = "housing")}. Without names, the vector follows the order of the dimensions. Every dimension must be in one block, and only in one.}
 
 \item{k}{the poverty cutoff, in the same unit as the weights: a person is poor if the weights of the dimensions in which they are deprived add up to \code{k} or more. With \code{k = 0}, a person is poor if deprived in at least one dimension. \code{NA}, the default, means that it is not set. It can also be given to \code{\link{svyafc}}.}
 
@@ -93,7 +93,7 @@ md <-
       water = list( deprived = c( "well" , "river" ) )
     ) ,
     blocks =
-      c( income = "money" , school = "education" , nowater = "housing" , water = "housing" ) ,
+      list( money = "income" , education = "school" , housing = c( "nowater" , "water" ) ) ,
     k = 1
   )
 md

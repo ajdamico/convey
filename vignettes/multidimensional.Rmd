@@ -45,7 +45,7 @@ md <- multidimensional(
     pl030 = list(deprived = c("3", "6")),  # unemployed, or unable to work
     allowance = TRUE
   ),
-  blocks = c(eqincome = "money", hy090n = "money", pl030 = "work", allowance = "housing")
+  blocks = list(money = c("eqincome", "hy090n"), work = "pl030", housing = "allowance")
 )
 md
 ```

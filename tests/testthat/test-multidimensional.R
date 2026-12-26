@@ -49,6 +49,29 @@ test_that("all the problems of the thresholds are in one error" , {
   expect_error(multidimensional(list(a = relq(strict = NA))) , "strict")
 })
 
+test_that("blocks as a list" , {
+  a <- example_object(blocks = c(income = "money" , school = "education" , nowater = "housing" , water = "housing") , k = 1)
+  by.block <- list(housing = c("water" , "nowater") , money = "income" , education = "school")
+  # the order of the list does not matter
+  expect_identical(example_object(blocks = by.block , k = 1) , a)
+  expect_identical(update(example_object(k = 1) , blocks = by.block) , a)
+  expect_equal(weights(example_object(blocks = by.block , weights = c(money = 2 , education = 1 , housing = 1))) ,
+    c(income = 2 , school = 1 , nowater = 0.5 , water = 0.5))
+  # a block can have the name of its dimension
+  expect_equal(weights(example_object(blocks = list(income = "income" , other = c("school" , "nowater" , "water"))) , by = "block") , c(income = 1 , other = 1))
+
+  expect_error(example_object(blocks = by.block[-1]) , "not in any block: `nowater`, `water`\\.")
+  expect_error(example_object(blocks = blocks[-1]) , "not in any block: `income`")
+  expect_error(example_object(blocks = c(by.block , list(more = "income"))) , "more than once: `income`")
+  expect_error(example_object(blocks = c(by.block , list(more = "wages"))) , "not dimensions: `wages`")
+  # a wrong name gives both problems
+  expect_error(example_object(blocks = list(money = "wages" , education = "school" , housing = c("nowater" , "water"))) , "any block: `income`.*not dimensions: `wages`")
+  expect_error(example_object(blocks = c(by.block , list(money = "income"))) , "blocks are repeated: `money`")
+  expect_error(example_object(blocks = c(by.block , list(more = character(0)))) , "one or more dimensions")
+  expect_error(example_object(blocks = unname(by.block)) , "name of a block")
+  expect_error(example_object(blocks = unlist(by.block)) , "use a list in blocks=")
+})
+
 test_that("k and na.rm" , {
   expect_error(example_object(k = 5) , "k = 5 is above 4.*a number between 0 and 4")
   expect_error(example_object(k = -1) , "between")
