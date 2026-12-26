@@ -45,6 +45,7 @@ test_that("the parts are the means and the ratios of survey" , {
       }
       same(svyafcdec(md , s , type = "raw") , svymean(~ a + b + c + e , s))
       same(svyafcdec(md , s , type = "censored") , svymean(~ ca + cb + cc + ce , s))
+      same(svyafcdec(md , s , type = "poor") , svyratio(~ ca + cb + cc + ce , ~ poor , s , covmat = TRUE))
       ratio <- function(f) svyratio(f , ~ index , s , covmat = TRUE)
       same(svyafcdec(md , s) , ratio(~ wa + wb + wc + we))
       same(svyafcdec(md , s , level = "block") , ratio(~ wa + wb + w2))
@@ -86,6 +87,7 @@ test_that("relative thresholds: linearized and replicate designs, and one dimens
   calls <- list(
     raw = function(d) svyafcdec(md , d , type = "raw") ,
     censored = function(d) svyafcdec(md , d , type = "censored") ,
+    poor = function(d) svyafcdec(md , d , type = "poor") ,
     contribution = function(d) svyafcdec(md , d) ,
     subgroup = function(d) svyafcdec(md , d , type = "subgroup" , subgroup = ~ ag) ,
     gaps = function(d) svyafcdec(md[1:2] , d , g = 1) ,
@@ -108,6 +110,9 @@ test_that("relative thresholds: linearized and replicate designs, and one dimens
     a <- svycontrast(quietly(svyafcdec(md , s , type = "censored")) , c(2 , 1 , 1) / 4)
     b <- quietly(svyafc(md , s))
     expect_equal(c(coef(a)[[1]] , SE(a)[[1]]) , c(coef(b)[["M0"]] , SE(b)[["M0"]]))
+    # and the intensity is the one of the shares of the poor
+    a <- svycontrast(quietly(svyafcdec(md , s , type = "poor")) , c(2 , 1 , 1) / 4)
+    expect_equal(c(coef(a)[[1]] , SE(a)[[1]]) , c(coef(b)[["A"]] , SE(b)[["A"]]))
   }
 })
 
@@ -148,7 +153,7 @@ test_that("relative thresholds with gaps, against numerical derivatives" , {
 test_that("svyby() gives the results of the domains" , {
   md <- multidimensional(list(y = relq() , school.na = "secondary" , nowater = TRUE) , blocks = c("a" , "b" , "b") , k = 1 , na.rm = TRUE)
   for (d in afc_designs())
-    for (call in list(list(type = "contribution") , list(type = "contribution" , level = "block") , list(type = "censored"))) {
+    for (call in list(list(type = "contribution") , list(type = "contribution" , level = "block") , list(type = "censored") , list(type = "poor"))) {
       a <- quietly(do.call(svyby , c(list(formula(md) , ~ ag , d , svyafcdec , md = md , covmat = TRUE) , call)))
       n <- length(coef(a)) / 2
       for (g in 1:2) {
@@ -168,6 +173,8 @@ test_that("domains and replicates with an index of 0" , {
     expect_warning(a <- svyafcdec(md , s) , "the index is 0")
     expect_true(all(is.na(numbers(a))))
     expect_equal(unname(coef(svyafcdec(md , s , type = "censored"))) , c(0 , 0 , 0))
+    expect_warning(a <- svyafcdec(md , s , type = "poor") , "nobody is poor")
+    expect_true(all(is.na(numbers(a))))
     expect_warning(b <- svyby(formula(md) , ~ group , d , svyafcdec , md = md , covmat = TRUE) , "the index is 0")
     expect_equal(unname(is.na(diag(vcov(b)))) , rep(c(TRUE , FALSE) , 3))
     expect_equal(unname(vcov(b)[c(2 , 4 , 6) , c(2 , 4 , 6)]) , unname(vcov(svyafcdec(md , subset(d , group == "some")))))
@@ -179,6 +186,8 @@ test_that("domains and replicates with an index of 0" , {
   expect_message(a <- svyafcdec(md , s , return.replicates = TRUE) , "the index is 0 in")
   expect_false(anyNA(a$replicates))
   expect_equal(unname(rowSums(a$replicates)) , rep(1 , nrow(a$replicates)))
+  expect_message(a <- svyafcdec(md , s , type = "poor" , return.replicates = TRUE) , "nobody is poor in .* use the shares")
+  expect_false(anyNA(a$replicates))
 })
 
 test_that("missing values, also in the subgroup" , {
@@ -213,6 +222,13 @@ test_that("arguments, warnings, printed output and linearized variables" , {
 
   expect_output(print(svyafcdec(md , d)) , "Contribution of each dimension to M0, poor: at least 2 of 4")
   expect_output(print(svyafcdec(md , d , type = "raw")) , "People deprived in each dimension\n")
+  expect_output(print(svyafcdec(md , d , type = "poor")) , "Share of the poor deprived in each dimension, poor: at least 2 of 4")
+  expect_equal(svyafcdec(md , d , type = "poor" , g = 1) , svyafcdec(md , d , type = "poor"))
+  # the raw rates are printed with the censored ones, and not with the others
+  a <- svyafcdec(md , d , type = "censored")
+  expect_equal(attr(a , "extra")$raw , coef(svyafcdec(md , d , type = "raw")))
+  expect_output(print(a) , "coef +SE +raw.*raw: everyone deprived")
+  expect_no_match(capture.output(print(svyafcdec(md , d , type = "poor"))) , "raw")
   for (s in afc_designs()) {
     a <- svyafcdec(md , subset(s , ag == "old") , linearized = TRUE , deff = TRUE)
     expect_equal(dim(attr(a , "linearized")) , c(nrow(s) , 4))
@@ -259,7 +275,7 @@ test_that("the graphs run, and leave the margins as they were" , {
   old <- graphics::par("mar")
   expect_silent(plot(svyafc(md , d)))
   expect_silent(plot(suppressWarnings(svyafc(md , d , k = seq(0.5 , 3 , 0.5)))))
-  for (type in c("contribution" , "raw" , "censored")) expect_silent(plot(svyafcdec(md , d , type = type)))
+  for (type in c("contribution" , "raw" , "censored" , "poor")) expect_silent(plot(svyafcdec(md , d , type = type)))
   expect_silent(plot(svyafcdec(md , d , level = "block")))
   expect_silent(plot(svyafcdec(md , d , type = "subgroup" , subgroup = ~ ag)))
   expect_silent(plot(svyafcdec(md , afc_designs()$replicates , return.replicates = TRUE)))

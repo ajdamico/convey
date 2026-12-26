@@ -3,11 +3,11 @@
 #' Estimates the contribution of each dimension, or of each block of dimensions, to the index of \code{\link{svyafc}}, the deprivation rates of the dimensions, or the contribution of each subgroup.
 #'
 #' @param formula a formula with the dimensions, as given by \code{formula(md)}, which \code{\link{svyby.convey.design}} needs. In other calls, the object created by \code{\link{multidimensional}} can take its place, such as in \code{svyafcdec(md, design)}. The formula is optional if \code{md} is given by name.
-#' @param type the decomposition: \code{"contribution"}, the share of each dimension in the index; \code{"raw"}, the share of people deprived in each dimension; \code{"censored"}, the share of people that are poor and deprived in each dimension; or \code{"subgroup"}, the share of each subgroup in the index.
+#' @param type the decomposition: \code{"contribution"}, the share of each dimension in the index; \code{"raw"}, the share of people deprived in each dimension; \code{"censored"}, the share of people that are poor and deprived in each dimension; \code{"poor"}, the share of the poor that are deprived in each dimension; or \code{"subgroup"}, the share of each subgroup in the index.
 #' @param level with \code{type = "contribution"}, \code{"dimension"} or \code{"block"}, which adds up the dimensions of each block
 #' @param subgroup with \code{type = "subgroup"}, a formula with the variable that defines the subgroups, such as \code{~ region}
 #' @param k the poverty cutoff, as in \code{\link{svyafc}}, but only one. Not used with \code{type = "raw"}.
-#' @param g the power of the normalized gaps in the index, as in \code{\link{svyafc}}. Not used with \code{type = "raw"} or \code{"censored"}.
+#' @param g the power of the normalized gaps in the index, as in \code{\link{svyafc}}. Not used with \code{type = "raw"}, \code{"censored"} or \code{"poor"}.
 #' @param count_fun a function of the count of deprivations, as in \code{\link{svyafc}}. Only with \code{type = "subgroup"}.
 #' @inheritParams svyafc
 #' @param x an object returned by \code{svyafcdec}
@@ -19,7 +19,7 @@
 #'
 #' The contributions add up to 1. If the index is close to zero, they are ratios of small numbers and need care: a dimension can have a large contribution only because the others have almost no poor people deprived in them.
 #'
-#' If the index is 0 in the domain, the contributions do not exist: they are \code{NA}, with a warning. In a replicate-weighted design, the index can be 0 in some of the replicates. These use the contributions of the sample, and a message says how many they are.
+#' If the index is 0 in the domain, the contributions do not exist: they are \code{NA}, with a warning. In a replicate-weighted design, the index can be 0 in some of the replicates. These use the contributions of the sample, and a message says how many they are. The same happens with \code{type = "poor"} if nobody is poor.
 #'
 #' With \code{type = "subgroup"}, people of the domain with a missing subgroup are left out, and a message says how many they are. With \code{na.rm = "keep"}, the result is \code{NA} instead.
 #'
@@ -28,11 +28,11 @@
 #' @section Formulas:
 #' With the notation of \code{\link{svyafc}}, let \eqn{s_{ij}} be \eqn{d_{ij}} if \code{g = 0} and \eqn{d_{ij} [ ( t_j - y_{ij} ) / t_j ]^g} otherwise. The raw and the censored rates of dimension \eqn{j} and its contribution are
 #' \deqn{\hat{h}_j = \frac{1}{\hat{N}} \sum_i w_i d_{ij} , \qquad \hat{h}_j ( k ) = \frac{1}{\hat{N}} \sum_i w_i \rho_i d_{ij} , \qquad \hat{\phi}_j = \frac{\omega_j}{\Omega} \, \frac{\sum_i w_i \rho_i s_{ij}}{\sum_i w_i \rho_i s_i}}
-#' With \code{g = 0}, the contribution is \eqn{( \omega_j / \Omega ) \hat{h}_j ( k ) / \hat{M}_0} (Alkire and others, 2015, equation 5.10). The contribution of subgroup \eqn{l}, with the indicator \eqn{G_{il}}, is
+#' With \code{g = 0}, the contribution is \eqn{( \omega_j / \Omega ) \hat{h}_j ( k ) / \hat{M}_0} (Alkire and others, 2015, equation 5.10). With \code{type = "poor"}, the estimate is the censored rate divided by the poverty rate, \eqn{\hat{h}_j ( k ) / \hat{H}}. The mean of these shares, weighted by \eqn{\omega_j / \Omega}, is the intensity \eqn{\hat{A}} of \code{g = 0}. The contribution of subgroup \eqn{l}, with the indicator \eqn{G_{il}}, is
 #' \deqn{\hat{\phi}_l = \frac{\sum_i w_i G_{il} \rho_i s_i}{\sum_i w_i \rho_i s_i}}
 #' which is its share of the population multiplied by its index and divided by the index of the total (equation 5.8).
 #'
-#' The rates are means and the contributions are ratios of means, and so are their linearized variables. Relative thresholds add the terms described in \code{\link{svyafc}}.
+#' The raw and the censored rates are means, the other estimates are ratios of means, and so are their linearized variables. Relative thresholds add the terms described in \code{\link{svyafc}}.
 #'
 #' @section Experimental features:
 #' The ones of \code{\link{svyafc}}. The other estimators reproduce the examples of Alkire and others (2015, tables 5.3, 5.4 and 5.6).
@@ -80,6 +80,9 @@
 #' # with the raw rates in gray
 #' plot( censored )
 #'
+#' # deprivations of the poor, as a share of the poor
+#' svyafcdec( md , des_eusilc , type = "poor" )
+#'
 #' # contribution of men and women
 #' svyafcdec( md , des_eusilc , type = "subgroup" , subgroup = ~ rb090 )
 #'
@@ -108,7 +111,7 @@ svyafcdec.survey.design <-
   function(formula ,
            design ,
            md ,
-           type = c("contribution" , "raw" , "censored" , "subgroup") ,
+           type = c("contribution" , "raw" , "censored" , "poor" , "subgroup") ,
            level = c("dimension" , "block") ,
            subgroup = NULL ,
            k = NA ,
@@ -167,7 +170,7 @@ svyafcdec.svyrep.design <-
   function(formula ,
            design ,
            md ,
-           type = c("contribution" , "raw" , "censored" , "subgroup") ,
+           type = c("contribution" , "raw" , "censored" , "poor" , "subgroup") ,
            level = c("dimension" , "block") ,
            subgroup = NULL ,
            k = NA ,
@@ -253,7 +256,8 @@ svyafcdec.DBIsvydesign <-
 #   type     the decomposition
 #   groups   matrix with one indicator for each subgroup, or NULL
 #   blocks   matrix that adds up the dimensions of each block, or NULL
-#   ratio    are the estimates divided by the index, in the last column of the values?
+#   ratio    are the estimates divided by the last column of the values? it is the index or, with
+#            type = "poor", the poverty rate
 #   values   matrix with one column for each part (see afcdec_values)
 afcdec_setup <- function(md , design , type , level , subgroup , k , g , na.rm , count_fun , bandwidth) {
   if (length(k) != 1) stop("the decompositions accept only one value of k=." , call. = FALSE)
@@ -267,7 +271,7 @@ afcdec_setup <- function(md , design , type , level , subgroup , k , g , na.rm ,
     stop('subgroup= is needed with type = "subgroup", and is only for it.' , call. = FALSE)
 
   # the rates do not use the gaps, and the raw ones do not depend on who is poor
-  if (type %in% c("raw" , "censored")) g <- 0
+  if (type %in% c("raw" , "censored" , "poor")) g <- 0
   if (type == "raw") k <- 0
 
   exclude <- group <- NULL
@@ -288,7 +292,7 @@ afcdec_setup <- function(md , design , type , level , subgroup , k , g , na.rm ,
   if (unknown.group) dec$unknown <- TRUE
   dec$type <- type
   dec$level <- level
-  dec$ratio <- type %in% c("contribution" , "subgroup")
+  dec$ratio <- type %in% c("contribution" , "poor" , "subgroup")
   if (type == "subgroup") {
     groups <- group_indicators(group , dec$w)
     dec$groups <- groups[dec$rows , , drop = FALSE]
@@ -307,13 +311,15 @@ afcdec_setup <- function(md , design , type , level , subgroup , k , g , na.rm ,
 }
 
 # the values whose means give the parts, for all the rows of the domain. in the
-# contributions, the last column is the score, whose mean is the index
+# contributions, the last column is the score, whose mean is the index. with type = "poor", it
+# says who is poor
 afcdec_values <- function(dec , dep , gaps) {
   if (dec$type == "raw") return(1 * dep)
   parts <- afc_parts(dec , dep , gaps)
   index <- afc_values(dec , parts$count , parts$score)
   poor <- index[, 1]
   if (dec$type == "censored") return(poor * dep)
+  if (dec$type == "poor") return(cbind(poor * dep , poor))
   if (dec$type == "subgroup") return(cbind(index[, 3] * dec$groups , index[, 3]))
   each <- if (dec$g > 0) gaps else 1 * dep
   cbind(poor * sweep(each , 2 , dec$omega , "*") , index[, 3])
@@ -324,7 +330,11 @@ afcdec_estimates <- function(means , dec) {
   if (dec$ratio) {
     total <- means[length(means)]
     if (!is.na(total) && total == 0)
-      warning("the index is 0 in this domain, so the contributions do not exist and are NA." , call. = FALSE)
+      warning(
+        if (dec$type == "poor") "nobody is poor in this domain, so the shares of the poor do not exist and are NA."
+        else "the index is 0 in this domain, so the contributions do not exist and are NA." ,
+        call. = FALSE
+      )
     means <- means[-length(means)] / total
   }
   means[is.nan(means)] <- NA
@@ -432,7 +442,10 @@ afcdec_replicates <- function(dec , design , estimate) {
     means[zero ,] <- rep(if (exists) estimate else 0 * estimate , each = sum(zero))
     if (!exists) means[zero ,] <- 0
     if (exists && any(zero))
-      message("the index is 0 in " , sum(zero) , " of " , length(zero) , " replicates, which use the contributions of the sample.")
+      message(
+        if (dec$type == "poor") "nobody is poor in " else "the index is 0 in " , sum(zero) , " of " , length(zero) ,
+        " replicates, which use the " , if (dec$type == "poor") "shares" else "contributions" , " of the sample."
+      )
   }
   colnames(means) <- names(estimate)
   means
@@ -461,6 +474,7 @@ print.cvyafcdec <- function(x , digits = 4 , ...) {
       contribution = paste0("Contribution of each " , p$level , " to " , index) ,
       raw = "People deprived in each dimension" ,
       censored = "People poor and deprived in each dimension" ,
+      poor = "Share of the poor deprived in each dimension" ,
       subgroup = paste("Contribution of each subgroup to" , index)
     ) ,
     if (p$type != "raw") paste0(", poor: " , poor_rule(p$k , p$weights)) ,
@@ -468,7 +482,10 @@ print.cvyafcdec <- function(x , digits = 4 , ...) {
   )
   m <- cbind(coef = coef(x) , SE = sqrt(diag(as.matrix(attr(x , "var")))))
   if (!is.null(attr(whole , "deff"))) m <- cbind(m , DEff = diag(as.matrix(attr(whole , "deff"))))
+  raw <- attr(x , "extra")$raw
+  if (!is.null(raw)) m <- cbind(m , raw = raw)
   print(m , digits = digits)
+  if (!is.null(raw)) cat("\nraw: everyone deprived in the dimension, poor or not\n")
   print_afc_notes(x)
   invisible(whole)
 }

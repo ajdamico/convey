@@ -16,7 +16,7 @@ svyafcdec(formula, design, ...)
   formula,
   design,
   md,
-  type = c("contribution", "raw", "censored", "subgroup"),
+  type = c("contribution", "raw", "censored", "poor", "subgroup"),
   level = c("dimension", "block"),
   subgroup = NULL,
   k = NA,
@@ -35,7 +35,7 @@ svyafcdec(formula, design, ...)
   formula,
   design,
   md,
-  type = c("contribution", "raw", "censored", "subgroup"),
+  type = c("contribution", "raw", "censored", "poor", "subgroup"),
   level = c("dimension", "block"),
   subgroup = NULL,
   k = NA,
@@ -63,7 +63,7 @@ svyafcdec(formula, design, ...)
 
 \item{md}{the object created by \code{\link{multidimensional}}, with the dimensions, their thresholds and their weights}
 
-\item{type}{the decomposition: \code{"contribution"}, the share of each dimension in the index; \code{"raw"}, the share of people deprived in each dimension; \code{"censored"}, the share of people that are poor and deprived in each dimension; or \code{"subgroup"}, the share of each subgroup in the index.}
+\item{type}{the decomposition: \code{"contribution"}, the share of each dimension in the index; \code{"raw"}, the share of people deprived in each dimension; \code{"censored"}, the share of people that are poor and deprived in each dimension; \code{"poor"}, the share of the poor that are deprived in each dimension; or \code{"subgroup"}, the share of each subgroup in the index.}
 
 \item{level}{with \code{type = "contribution"}, \code{"dimension"} or \code{"block"}, which adds up the dimensions of each block}
 
@@ -71,7 +71,7 @@ svyafcdec(formula, design, ...)
 
 \item{k}{the poverty cutoff, as in \code{\link{svyafc}}, but only one. Not used with \code{type = "raw"}.}
 
-\item{g}{the power of the normalized gaps in the index, as in \code{\link{svyafc}}. Not used with \code{type = "raw"} or \code{"censored"}.}
+\item{g}{the power of the normalized gaps in the index, as in \code{\link{svyafc}}. Not used with \code{type = "raw"}, \code{"censored"} or \code{"poor"}.}
 
 \item{na.rm}{what to do with people with a missing dimension: \code{"keep"} (or \code{FALSE}), \code{"omit"} (or \code{TRUE}) or \code{"not deprived"}. If it is \code{NA}, the default, the choice of \code{md} is used. See the section \emph{Missing values}.}
 
@@ -102,7 +102,7 @@ Each call gives one decomposition. The estimates have the names of the dimension
 
 The contributions add up to 1. If the index is close to zero, they are ratios of small numbers and need care: a dimension can have a large contribution only because the others have almost no poor people deprived in them.
 
-If the index is 0 in the domain, the contributions do not exist: they are \code{NA}, with a warning. In a replicate-weighted design, the index can be 0 in some of the replicates. These use the contributions of the sample, and a message says how many they are.
+If the index is 0 in the domain, the contributions do not exist: they are \code{NA}, with a warning. In a replicate-weighted design, the index can be 0 in some of the replicates. These use the contributions of the sample, and a message says how many they are. The same happens with \code{type = "poor"} if nobody is poor.
 
 With \code{type = "subgroup"}, people of the domain with a missing subgroup are left out, and a message says how many they are. With \code{na.rm = "keep"}, the result is \code{NA} instead.
 
@@ -112,11 +112,11 @@ The function of the previous versions returned a list with all the decomposition
 
 With the notation of \code{\link{svyafc}}, let \eqn{s_{ij}} be \eqn{d_{ij}} if \code{g = 0} and \eqn{d_{ij} [ ( t_j - y_{ij} ) / t_j ]^g} otherwise. The raw and the censored rates of dimension \eqn{j} and its contribution are
 \deqn{\hat{h}_j = \frac{1}{\hat{N}} \sum_i w_i d_{ij} , \qquad \hat{h}_j ( k ) = \frac{1}{\hat{N}} \sum_i w_i \rho_i d_{ij} , \qquad \hat{\phi}_j = \frac{\omega_j}{\Omega} \, \frac{\sum_i w_i \rho_i s_{ij}}{\sum_i w_i \rho_i s_i}}
-With \code{g = 0}, the contribution is \eqn{( \omega_j / \Omega ) \hat{h}_j ( k ) / \hat{M}_0} (Alkire and others, 2015, equation 5.10). The contribution of subgroup \eqn{l}, with the indicator \eqn{G_{il}}, is
+With \code{g = 0}, the contribution is \eqn{( \omega_j / \Omega ) \hat{h}_j ( k ) / \hat{M}_0} (Alkire and others, 2015, equation 5.10). With \code{type = "poor"}, the estimate is the censored rate divided by the poverty rate, \eqn{\hat{h}_j ( k ) / \hat{H}}. The mean of these shares, weighted by \eqn{\omega_j / \Omega}, is the intensity \eqn{\hat{A}} of \code{g = 0}. The contribution of subgroup \eqn{l}, with the indicator \eqn{G_{il}}, is
 \deqn{\hat{\phi}_l = \frac{\sum_i w_i G_{il} \rho_i s_i}{\sum_i w_i \rho_i s_i}}
 which is its share of the population multiplied by its index and divided by the index of the total (equation 5.8).
 
-The rates are means and the contributions are ratios of means, and so are their linearized variables. Relative thresholds add the terms described in \code{\link{svyafc}}.
+The raw and the censored rates are means, the other estimates are ratios of means, and so are their linearized variables. Relative thresholds add the terms described in \code{\link{svyafc}}.
 }
 
 \section{Experimental features}{
@@ -172,6 +172,9 @@ censored <- svyafcdec( md , des_eusilc , type = "censored" )
 censored
 # with the raw rates in gray
 plot( censored )
+
+# deprivations of the poor, as a share of the poor
+svyafcdec( md , des_eusilc , type = "poor" )
 
 # contribution of men and women
 svyafcdec( md , des_eusilc , type = "subgroup" , subgroup = ~ rb090 )

@@ -569,13 +569,14 @@ plot.cvyafcdec <- function(x , ...) {
   est <- coef(x)
   if (all(is.na(est))) stop("there is nothing to draw, because all the estimates are missing.")
   blocks <- if (p$type == "subgroup" || p$level == "block") NULL else attr(x , "dimensions")$block
-  xlab <- switch(p$type , contribution = , subgroup = "share of the index" , "share of people")
+  xlab <- switch(p$type , contribution = , subgroup = "share of the index" , poor = "share of the poor" , "share of people")
   main <-
     switch(
       p$type ,
       contribution = paste("Contribution of each" , p$level) ,
       raw = "People deprived in each dimension" ,
       censored = "People poor and deprived (gray: all the deprived)" ,
+      poor = "Deprivations of the poor" ,
       subgroup = "Contribution of each subgroup"
     )
   raw <- unname(attr(x , "extra")$raw)

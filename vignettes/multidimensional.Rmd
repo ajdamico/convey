@@ -149,7 +149,7 @@ svyafcdec(md, adults)
 svyafcdec(md, adults, level = "block")
 ```
 
-A contribution depends on the weight of the dimension and on how many poor people are deprived in it. The censored rate is the share of all people that are poor and deprived in the dimension. The raw rate counts everyone deprived, poor or not. In the graph, the gray bars are the raw rates.
+A contribution depends on the weight of the dimension and on how many poor people are deprived in it. The censored rate is the share of all people that are poor and deprived in the dimension. The raw rate counts everyone deprived, poor or not. In the graph, the gray bars are the raw rates. The table has them too, in the column `raw`.
 
 ```{r censored}
 censored <- svyafcdec(md, adults, type = "censored")
@@ -158,6 +158,12 @@ plot(censored)
 ```
 
 The two are equal for the activity status and the housing allowance, because each of them alone reaches the cutoff. They are far apart for the income from capital: most of the people deprived in it have no other deprivation that would take them to `k = 1`.
+
+The censored rates are shares of all people. To describe the poor, `type = "poor"` divides them by the poverty rate, and gives the share of the poor deprived in each dimension:
+
+```{r poor}
+svyafcdec(md, adults, type = "poor")
+```
 
 The index can also be split by subgroups of the population:
 
