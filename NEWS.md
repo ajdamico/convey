@@ -12,7 +12,9 @@ Development version of the multidimensional measures. The results of the other f
     * the counts are compared with `k` with a tolerance. Before, a person whose count was equal to `k` could be counted as not poor because of rounding;
     * thresholds can be relative, and their variance is part of the standard errors;
     * `count_fun` applies a function to the count of deprivations, for measures such as the ones of Chakravarty and D'Ambrosio (2006).
-* `plot()` of the results of `svyafc()` draws the estimates with 95% confidence intervals.
+* `svyafcdec()` is also back, with the decompositions of the index of `svyafc()`: the contribution of each dimension, block of dimensions or subgroup, and the share of people deprived in each dimension, for everyone or only for the poor. Each call gives one of them, chosen with `type`, with its covariances, instead of a list with all of them. It accepts the same designs and thresholds as `svyafc()`.
+* `plot()` of the results of `svyafc()` and `svyafcdec()` draws the estimates with 95% confidence intervals.
+* The vignette "Multidimensional poverty: from the dimensions to the decompositions" follows one example through these functions.
 
 ## Covariances between domains
 
@@ -20,7 +22,7 @@ Development version of the multidimensional measures. The results of the other f
 
 ## Tests
 
-* New files for `multidimensional()`, its `summary()` and `svyafc()`. They include the examples of Alkire and others (2015, box 5.5 and tables 5.6 and 7.2), and the results of the function of the branch `svyafc`, stored in `reference-svyafc.rds`, to `1e-10`. `test-quick.R`, which also runs on CRAN, has one more test, of `svyafc()`.
+* New files for `multidimensional()`, its `summary()`, `svyafc()` and `svyafcdec()`. They include the examples of Alkire and others (2015, box 5.5 and tables 5.3, 5.4, 5.6 and 7.2), and the results of the functions of the branch `svyafc`, stored in `reference-svyafc.rds` and `reference-svyafcdec.rds`, to `1e-10`. `test-quick.R`, which also runs on CRAN, has one more test, of `svyafc()`.
 
 # convey 1.3.1
 

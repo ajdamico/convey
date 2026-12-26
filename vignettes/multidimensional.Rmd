@@ -1,0 +1,190 @@
+---
+title: "Multidimensional poverty: from the dimensions to the decompositions"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Multidimensional poverty: from the dimensions to the decompositions}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4.5)
+options(width = 95)
+```
+
+A person can be poor in income, in work, in housing, or in several of them at once. The measures of Alkire and Foster (2011) count these deprivations: a person is poor if the weights of the dimensions in which they are deprived add up to a cutoff `k` or more. This vignette follows one example from the choice of the dimensions to the results: `multidimensional()` describes the measure, `summary()` checks it with the data, `svyafc()` estimates it, and `svyafcdec()` shows what it is made of.
+
+The data are the synthetic sample `eusilc` of the package `laeken`. It has incomes and the activity status, but no questions on living conditions, so the dimensions below only illustrate the functions. They are not a proposal of how to measure poverty in Austria.
+
+```{r data, message = FALSE}
+library(survey)
+library(convey)
+library(laeken)
+data(eusilc)
+names(eusilc) <- tolower(names(eusilc))
+
+# receiving a housing allowance stands for a problem with the cost of housing
+eusilc$allowance <- eusilc$hy070n > 0
+
+des <- svydesign(ids = ~rb030, strata = ~db040, weights = ~rb050, data = eusilc)
+des <- convey_prep(des)
+adults <- subset(des, age >= 18 & age <= 64)
+```
+
+`convey_prep()` runs on the full sample, before `subset()`. The vignette "Domains" explains why.
+
+## Describing the measure
+
+Each dimension has the name of a variable, and says who is deprived. For a number, it is a threshold: people below it are deprived. For a logical variable, it is the value that means deprivation. For categories, it is a list of them.
+
+```{r object}
+md <- multidimensional(
+  list(
+    eqincome = 11000,                      # equivalised income, euros per year
+    hy090n = 10,                           # household income from capital, euros per year
+    pl030 = list(deprived = c("3", "6")),  # unemployed, or unable to work
+    allowance = TRUE
+  ),
+  blocks = c(eqincome = "money", hy090n = "money", pl030 = "work", allowance = "housing")
+)
+md
+```
+
+The blocks group the dimensions. Without `weights`, each block weighs 1, split equally among its dimensions. Without blocks, each dimension would weigh 1, and money, with two dimensions, would count twice as much as work.
+
+```{r weights}
+weights(md)
+weights(md, by = "block")
+```
+
+The cutoff `k` is in the unit of the weights. Here, `k = 1` means deprivations that add up to one whole block, out of three.
+
+## Checking it with the data
+
+`summary()` shows what a definition implies before any result is estimated. The first check is how many people are deprived in each dimension.
+
+```{r dimensions}
+summary(md, adults, type = "dimensions")
+```
+
+A dimension in which almost everyone or almost no one is deprived adds little to a comparison between people. If two dimensions reach the same people, they may count one deprivation twice. The overlap of a pair is the share of people deprived in both, divided by the smaller of the two deprivation rates. It is 1 if everyone deprived in the rarer dimension is also deprived in the other.
+
+```{r overlap}
+summary(md, adults, type = "overlap")
+```
+
+The next check is the missing values. A person with a missing dimension has an unknown count, and by default the estimates are `NA`. The activity status is only known for people of 16 or more, so the full sample has missing values that the adults do not have:
+
+```{r missing}
+summary(md, des, type = "missing")
+```
+
+The argument `na.rm` has the choices: `"keep"`, the default, `"omit"`, which leaves out the people with a missing dimension, and `"not deprived"`, which takes a missing value as no deprivation. The last two can bias the results, each in its own way, so a better choice is often another population, as with the adults here.
+
+## Choosing the cutoff
+
+Only some values of `k` make a difference: the sums that the weights can produce. The table has one row for each, with who is poor.
+
+```{r k}
+summary(md, adults)
+```
+
+The table does not tell which value is right. That is a normative choice: which deprivations, together, make a person poor. It should be made, and explained, before looking at the comparisons of interest. The global Multidimensional Poverty Index uses one third of the total weight, which is `k = 1` in this example.
+
+```{r set-k}
+md <- update(md, k = 1)
+```
+
+## Estimating the measures
+
+`svyafc()` returns three estimates with their covariances. Let $w_i$ be the sampling weight of person $i$, $c_i$ the sum of the weights of the dimensions in which they are deprived, divided by the total weight of the dimensions, and $\rho_i$ an indicator of being poor, equal to 1 if the deprivations add up to `k` or more and to 0 otherwise. The poverty rate, the intensity and the adjusted headcount ratio are
+
+$$H = \frac{\sum_i w_i \rho_i}{\sum_i w_i}$$
+
+$$A = \frac{\sum_i w_i \rho_i c_i}{\sum_i w_i \rho_i}$$
+
+$$M_0 = H A = \frac{\sum_i w_i \rho_i c_i}{\sum_i w_i}$$
+
+The rate $H$ does not change if a poor person becomes deprived in one more dimension. $M_0$ does.
+
+```{r afc}
+svyafc(md, adults)
+```
+
+With several values of `k`, one call shows how much the results depend on the choice:
+
+```{r afc-k}
+by_k <- svyafc(md, adults, k = c(0.5, 1, 1.5, 2))
+by_k
+plot(by_k)
+```
+
+## Comparing groups
+
+`svyby()` needs a formula with the variables, which `formula(md)` gives. With `covmat = TRUE`, it keeps the covariances between the groups, so that `svycontrast()` can estimate a difference.
+
+```{r groups}
+sexes <- svyby(formula(md), ~rb090, adults, svyafc, md = md, covmat = TRUE)
+sexes
+svycontrast(sexes, list(difference = c(-1, 1, 0, 0, 0, 0)))
+```
+
+The coefficients follow the order of `coef(sexes)`: first `H` for men and women, then `A`, then `M0`. The difference between the two poverty rates is smaller than its standard error, so this sample does not show that they are different.
+
+## What the index is made of
+
+`svyafcdec()` gives one decomposition in each call. The contribution of a dimension is the share of $M_0$ that comes from it, and the contributions add up to 1.
+
+```{r contribution}
+svyafcdec(md, adults)
+svyafcdec(md, adults, level = "block")
+```
+
+A contribution depends on the weight of the dimension and on how many poor people are deprived in it. The censored rate is the share of all people that are poor and deprived in the dimension. The raw rate counts everyone deprived, poor or not. In the graph, the gray bars are the raw rates.
+
+```{r censored}
+censored <- svyafcdec(md, adults, type = "censored")
+censored
+plot(censored)
+```
+
+The two are equal for the activity status and the housing allowance, because each of them alone reaches the cutoff. They are far apart for the income from capital: most of the people deprived in it have no other deprivation that would take them to `k = 1`.
+
+The index can also be split by subgroups of the population:
+
+```{r subgroup}
+svyafcdec(md, adults, type = "subgroup", subgroup = ~rb090)
+```
+
+If $M_0$ is close to zero, the contributions are ratios of small numbers, and need care.
+
+## Relative thresholds
+
+A threshold can also be estimated from the sample, such as 60% of the median income. It comes from the full sample, not only from the adults, and its variance is part of the standard errors.
+
+```{r relative}
+relative <- update(md, eqincome = list(type_thresh = "relq", percent = 0.6))
+svyafc(relative, adults)
+```
+
+The warning says that these standard errors were not matched with a published result.
+
+## The depth of each deprivation, and other functions of the count
+
+If all the dimensions are numeric, `g = 1` uses the gap of each deprivation, the distance to the threshold as a share of it, and `g = 2` its square. They need dimensions in which a distance has a meaning, so they do not work with the activity status or with yes or no questions.
+
+```{r gaps}
+svyafc(md[c("eqincome", "hy090n")], adults, g = 1, k = 0)
+```
+
+`count_fun` applies a function to $c_i$ before the mean, for the class of measures of Chakravarty and D'Ambrosio (2006). With a convex function, such as the square, a second deprivation adds more than the first one.
+
+```{r count-fun}
+svyafc(md, adults, k = 0, count_fun = function(c) c^2)
+```
+
+## References
+
+- Alkire, S. and Foster, J. (2011). Counting and multidimensional poverty measurement. *Journal of Public Economics*, 95(7-8), 476-487. <https://doi.org/10.1016/j.jpubeco.2010.11.006>
+- Alkire, S., Foster, J., Seth, S., Santos, M. E., Roche, J. M. and Ballon, P. (2015). *Multidimensional Poverty Measurement and Analysis*. Oxford: Oxford University Press.
+- Chakravarty, S. R. and D'Ambrosio, C. (2006). The measurement of social exclusion. *Review of Income and Wealth*, 52(3), 377-398.

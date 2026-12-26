@@ -117,7 +117,7 @@ Sabina Alkire, James Foster, Suman Seth, Maria Emma Santos, Jose Manuel Roche an
 \emph{Multidimensional Poverty Measurement and Analysis}. Oxford: Oxford University Press.
 }
 \seealso{
-\code{\link{svyafc}}, \code{\link{summary.multidimensional}}
+\code{\link{svyafc}}, \code{\link{svyafcdec}}, \code{\link{summary.multidimensional}}
 }
 \author{
 Guilherme Jacob, Djalma Pessoa, and Anthony Damico

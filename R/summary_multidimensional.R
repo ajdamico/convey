@@ -29,7 +29,7 @@
 #'
 #' @author Guilherme Jacob, Djalma Pessoa, and Anthony Damico
 #'
-#' @seealso \code{\link{multidimensional}}, \code{\link{svyafc}}
+#' @seealso \code{\link{multidimensional}}, \code{\link{svyafc}}, \code{\link{svyafcdec}}
 #'
 #' @references Sabina Alkire, James Foster, Suman Seth, Maria Emma Santos, Jose Manuel Roche and Paola Ballon (2015).
 #' \emph{Multidimensional Poverty Measurement and Analysis}. Oxford: Oxford University Press.
@@ -550,5 +550,33 @@ plot.cvyafc <- function(x , ...) {
       graphics::legend("top" , labels , col = colors , lwd = 2 , bty = "n" , horiz = TRUE , inset = c(0 , -0.12) , xpd = NA)
     }
   })
+  invisible(x)
+}
+
+# parts of svyafcdec() with confidence intervals of 95%
+#' @rdname svyafcdec
+#' @export
+plot.cvyafcdec <- function(x , ...) {
+  if (is.list(x)) x <- x[[1]]
+  p <- attr(x , "parameters")
+  est <- coef(x)
+  if (all(is.na(est))) stop("there is nothing to draw, because all the estimates are missing.")
+  blocks <- if (p$type == "subgroup" || p$level == "block") NULL else attr(x , "dimensions")$block
+  xlab <- switch(p$type , contribution = , subgroup = "share of the index" , "share of people")
+  main <-
+    switch(
+      p$type ,
+      contribution = paste("Contribution of each" , p$level) ,
+      raw = "People deprived in each dimension" ,
+      censored = "People poor and deprived (gray: all the deprived)" ,
+      subgroup = "Contribution of each subgroup"
+    )
+  raw <- unname(attr(x , "extra")$raw)
+  text <- share(unname(est))
+  if (!is.null(raw)) text <- paste0(text , " (all: " , share(raw) , ")")
+  plot_dimensions(
+    unname(est) , names(est) , blocks , xlab , text , main ,
+    se = unname(sqrt(diag(as.matrix(attr(x , "var"))))) , behind = raw , ...
+  )
   invisible(x)
 }

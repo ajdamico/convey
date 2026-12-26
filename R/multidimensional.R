@@ -35,7 +35,7 @@
 #'
 #' @author Guilherme Jacob, Djalma Pessoa, and Anthony Damico
 #'
-#' @seealso \code{\link{svyafc}}, \code{\link{summary.multidimensional}}
+#' @seealso \code{\link{svyafc}}, \code{\link{svyafcdec}}, \code{\link{summary.multidimensional}}
 #'
 #' @references Sabina Alkire and James Foster (2011). Counting and multidimensional poverty measurement.
 #' \emph{Journal of Public Economics}, Vol. 95, No. 7-8, pp. 476-487. DOI \doi{10.1016/j.jpubeco.2010.11.006}
