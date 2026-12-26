@@ -225,6 +225,16 @@ test_that("k: several values, tolerance, and messages" , {
   expect_error(svyafc(afc_dimensions() , d , k = c(1 , NA)) , "missing values")
 })
 
+test_that("with weights of 1, k counts dimensions, also with blocks" , {
+  d <- afc_designs()$linearized
+  blocks <- list(money = "y" , education = "school" , housing = c("nowater" , "water"))
+  md <- afc_dimensions(blocks = blocks , weights = rep(1 , 4) , k = 2)
+  expect_equal(numbers(svyafc(md , d)) , numbers(svyafc(afc_dimensions(k = 2) , d)))
+  expect_equal(weights(md , by = "block") , c(money = 1 , education = 1 , housing = 2))
+  expect_named(coef(svyafcdec(md , d , level = "block")) , names(blocks))
+  expect_output(print(md) , "poor: at least 2 of 4")
+})
+
 test_that("the formula is optional with md=" , {
   md <- afc_dimensions(k = 2)
   for (d in afc_designs()[c("linearized" , "replicates")]) {

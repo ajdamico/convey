@@ -29,7 +29,7 @@
 #' In numeric dimensions, people exactly at the threshold are not deprived, as in Alkire and Foster (2011). This is different from \code{\link{svyfgt}}, which counts them as poor by default. To count them, use \code{strict = FALSE} in the list of the dimension.
 #'
 #' @section Choice of k:
-#' Which deprivations make a person poor is a normative choice. With weights of 1, \code{k = 2} means at least two dimensions. With blocks, \code{k} counts blocks: with three blocks, \code{k = 1} is one third of the total weight, the cutoff of the global Multidimensional Poverty Index (Alkire and others, 2015, section 5.6). \code{\link{summary.multidimensional}} shows who is poor with each value.
+#' Which deprivations make a person poor is a normative choice. With weights of 1, \code{k = 2} means at least two dimensions. With blocks, \code{k} counts blocks: with three blocks, \code{k = 1} is one third of the total weight, the cutoff of the global Multidimensional Poverty Index (Alkire and others, 2015, section 5.6). To count dimensions and keep the blocks in the reports, give each dimension a weight of 1, such as in \code{update(md, weights = rep(1, length(md)), k = 2)}. The index then uses these weights too, because the same weights decide who is poor and measure the intensity (section 5.2.3). \code{\link{summary.multidimensional}} shows who is poor with each value.
 #'
 #' @return an object of class \code{multidimensional}: a list with the dimensions, with their weights, blocks, \code{k} and \code{na.rm} in attributes. \code{names} and \code{length} work as in a list. \code{print} shows one line for each dimension, and \code{as.data.frame} returns the same table. \code{update} changes a part of the object and checks it again. \code{[} keeps some dimensions, with the weights that they have. \code{weights} returns the weights, and \code{formula} the formula with the dimensions, for \code{\link{svyby.convey.design}}.
 #'
@@ -66,6 +66,9 @@
 #'
 #' # another threshold, and other weights
 #' update( md , income = 500 , weights = c( money = 2 , education = 1 , housing = 1 ) )
+#'
+#' # poor if deprived in at least two dimensions, whatever their blocks
+#' update( md , weights = rep( 1 , length( md ) ) , k = 2 )
 #'
 #' # without the first dimension
 #' md[ -1 ]
@@ -364,6 +367,7 @@ print.multidimensional <- function(x , n = 20 , ...) {
   )
   k <- attr(x , "k")
   cat("\npoor: " , if (is.na(k)) "k is not set" else poor_rule(k , w) , "\n" , sep = "")
+  cat("k goes from 0 to " , number(sum(w)) , ", the total of the weights\n" , sep = "")
   cat(
     "missing values: " ,
     switch(

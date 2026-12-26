@@ -119,6 +119,15 @@ by_k
 plot(by_k)
 ```
 
+The results also depend on the weights. With a weight of 1 for each dimension, `k = 2` means at least two deprivations, whatever their blocks:
+
+```{r afc-count}
+by_count <- update(md, weights = rep(1, length(md)), k = 2)
+svyafc(by_count, adults)
+```
+
+The blocks stay in the object, for the reports, but they no longer set the weights: money, with two dimensions, now has twice the weight of work. A person whose only deprivation is work is poor with the first rule, because work is a whole block, and not with this one.
+
 ## Comparing groups
 
 `svyby()` needs a formula with the variables, which `formula(md)` gives. With `covmat = TRUE`, it keeps the covariances between the groups, so that `svycontrast()` can estimate a difference.
