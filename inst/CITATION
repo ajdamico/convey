@@ -10,9 +10,7 @@ bibentry( bibtype = "misc",
                      person("Guilherme", "Jacob")),
           year = year ,
           note = note ,
-          textVersion = "Djalma Pessoa, Anthony Damico and Guilherme Jacob (2023). convey:
-  Income Concentration Analysis with Complex Survey Samples. R
-  package version 1.0.0." ,
+          textVersion = sprintf( "Djalma Pessoa, Anthony Damico and Guilherme Jacob (%s). convey: Income Concentration Analysis with Complex Survey Samples. %s." , year , note ) ,
           url = "https://github.com/ajdamico/convey/" )
 
 
@@ -23,6 +21,6 @@ bibentry( bibtype="Unpublished",
                       person("Djalma", "Pessoa") ,
                       person("Anthony", "Damico") ) ,
           title = "Poverty and Inequality with Complex Survey Data",
-          textVersion="Guilherme Jacob, Djalma Pessoa and Anthony Damico (2023) Poverty and Inequality with Complex Survey Data." ,
+          textVersion = sprintf( "Guilherme Jacob, Djalma Pessoa and Anthony Damico (%s) Poverty and Inequality with Complex Survey Data." , year ) ,
           url = "https://www.convey-r.org/" )
 
