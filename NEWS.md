@@ -2,9 +2,25 @@
 
 Development version of the multidimensional measures. The results of the other functions do not change.
 
+## New
+
+* `multidimensional()` creates an object with the dimensions of a multidimensional measure: the threshold of each one, the weights and, optionally, blocks of dimensions and the poverty cutoff `k`. The dimensions can be numeric, with an absolute or a relative threshold, ordered, logical or 0/1, or have categories without an order. The object has methods for `print()`, `plot()`, `update()`, `[`, `weights()`, `formula()` and `as.data.frame()`.
+* `summary()` of this object checks it with the data, before a measure is estimated: who is poor with each value of `k`, the deprivation in each dimension, the missing values, and the overlap between dimensions. `plot = TRUE` draws the result.
+* `svyafc()` is back, with the measures of Alkire and Foster (2011). It was taken out in April 2021. It returns the poverty rate, the intensity and the index with their covariances, for linearized, replicate-weighted and database-backed designs, and works in `svyby()` with `covmat = TRUE`. These are the differences from the old function:
+    * the thresholds and the weights come from `multidimensional()`. The arguments `cutoffs` and `dimw` give an error;
+    * the weights do not have to add up to 1, and `k` is in the unit of the weights;
+    * the counts are compared with `k` with a tolerance. Before, a person whose count was equal to `k` could be counted as not poor because of rounding;
+    * thresholds can be relative, and their variance is part of the standard errors;
+    * `count_fun` applies a function to the count of deprivations, for measures such as the ones of Chakravarty and D'Ambrosio (2006).
+* `plot()` of the results of `svyafc()` draws the estimates with 95% confidence intervals.
+
 ## Covariances between domains
 
-* In `svyby()` with `covmat = TRUE`, an estimate that does not exist in a domain has missing covariances, and the ones of the other estimates are computed.
+* In `svyby()` with `covmat = TRUE`, an estimate that does not exist in a domain has missing covariances, and the ones of the other estimates are computed. This happens with the intensity of `svyafc()` where nobody is poor.
+
+## Tests
+
+* New files for `multidimensional()`, its `summary()` and `svyafc()`. They include the examples of Alkire and others (2015, box 5.5 and tables 5.6 and 7.2), and the results of the function of the branch `svyafc`, stored in `reference-svyafc.rds`, to `1e-10`. `test-quick.R`, which also runs on CRAN, has one more test, of `svyafc()`.
 
 # convey 1.3.1
 

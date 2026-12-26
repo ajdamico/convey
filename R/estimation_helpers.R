@@ -8,8 +8,9 @@
 ### data ----------------------------------------------------------------------
 
 # stop if the design cannot be used. only the measures that estimate a threshold from
-# the full sample need convey_prep.
-check_design <- function(design , prepared = FALSE) {
+# the full sample need convey_prep. `reason` says why, in the error.
+check_design <- function(design , prepared = FALSE ,
+                         reason = "this measure uses a threshold estimated from the full sample, and a survey design object does not tell whether its rows are the full sample or only a domain. ") {
 
   is.rep <- inherits(design , "svyrep.design")
 
@@ -17,7 +18,7 @@ check_design <- function(design , prepared = FALSE) {
     if (prepared || is.data.frame(design$pweights))
       stop(
         if (prepared)
-          "this measure uses a threshold estimated from the full sample, and a survey design object does not tell whether its rows are the full sample or only a domain. "
+          reason
         else
           "the weights of this design are stored as a data frame, which only convey_prep() converts. " ,
         "you must run the ?convey_prep function on your survey design object immediately after creating it with the ",
@@ -326,13 +327,15 @@ check_bandwidth <- function(bandwidth) {
 }
 
 # warn about what was not matched with a published result: `strict`, or a bandwidth that
-# is not one of the `matched` rules. there is one warning for each call.
-warn_experimental <- function(strict = FALSE , bandwidth = "N" , matched = "N") {
+# is not one of the `matched` rules. `others` has the text of any other feature. there is one
+# warning for each call.
+warn_experimental <- function(strict = FALSE , bandwidth = "N" , matched = "N" , others = NULL) {
   features <-
     c(
       if (isTRUE(strict)) "strict = TRUE" ,
       if (!(bandwidth %in% matched))
-        paste("bandwidth =" , if (is.character(bandwidth)) dQuote(bandwidth , FALSE) else bandwidth)
+        paste("bandwidth =" , if (is.character(bandwidth)) dQuote(bandwidth , FALSE) else bandwidth) ,
+      others
     )
   if (length(features) > 0)
     warning(

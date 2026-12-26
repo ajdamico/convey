@@ -1,0 +1,161 @@
+# the object with the dimensions, and its check against the design
+
+blocks <- c(income = "money" , school = "education" , nowater = "housing" , water = "housing")
+example_object <- function(...)
+  multidimensional(
+    list(income = relq(percent = 0.6 , quantiles = 0.5) , school = "primary" , nowater = TRUE , water = list(deprived = c("well" , "river"))) , ...
+  )
+
+test_that("weights, by dimension and by block" , {
+  w <- function(...) unname(weights(example_object(...)))
+  expect_equal(w() , rep(1 , 4))
+  expect_equal(w(weights = c(2 , 2 , 1 , 1)) , c(2 , 2 , 1 , 1))
+  expect_equal(w(weights = c(water = 4 , nowater = 3 , school = 2 , income = 1)) , 1:4)
+  expect_equal(w(blocks = blocks) , c(1 , 1 , 0.5 , 0.5))
+  expect_equal(w(blocks = unname(blocks)) , c(1 , 1 , 0.5 , 0.5))
+  by.block <- c(housing = 1 , money = 2 , education = 1)
+  expect_equal(w(blocks = rev(blocks) , weights = by.block) , c(2 , 1 , 0.5 , 0.5))
+  md <- example_object(blocks = blocks , weights = c(income = 2 , school = 1 , nowater = 0.8 , water = 0.2))
+  expect_equal(weights(md , by = "block") , c(money = 2 , education = 1 , housing = 1))
+
+  expect_error(w(weights = c(1 , 0 , 1 , 1)) , "positive")
+  expect_error(w(weights = 1:3) , "4 dimensions")
+  expect_error(w(blocks = blocks , weights = 1:3) , "use their names")
+  expect_error(w(blocks = blocks , weights = c(money = 1 , school = 1 , housing = 1)) , "not both")
+  expect_error(w(blocks = blocks , weights = c(money = 1 , housing = 1)) , "education")
+  expect_error(w(weights = c(income = 1 , school = 1 , nowater = 1 , watr = 1)) , "watr")
+  expect_error(w(blocks = blocks[-1]) , "income")
+  expect_error(weights(example_object() , by = "block") , "no blocks")
+})
+
+test_that("all the problems of the thresholds are in one error" , {
+  error <- tryCatch(
+    multidimensional(list(a = c(1 , 2) , b = c("x" , "y") , c = list(percent = 0.5) , d = 1 , e = list(deprived = character(0)))) ,
+    error = conditionMessage
+  )
+  for (v in c("`a`" , "`b`" , "`c`" , "`e`")) expect_match(error , v , fixed = TRUE)
+  expect_false(grepl("`d`" , error , fixed = TRUE))
+
+  expect_error(multidimensional(list(1 , 2)) , "name")
+  expect_error(multidimensional(list(a = 1 , a = 2)) , "repeated")
+  expect_error(multidimensional(list(k = 1)) , "arguments")
+  expect_error(multidimensional(c(a = 1)) , "named list")
+  expect_error(multidimensional(list(a = Inf)) , "finite")
+  expect_error(multidimensional(list(a = NULL)) , "`a`")
+  expect_error(multidimensional(list(a = ~ x + z)) , "one variable")
+  expect_error(multidimensional(list(a = list(abs_thresh = 1 , percent = 0.5))) , "only for")
+  expect_error(multidimensional(list(a = relq(quantiles = 50))) , "between 0 and 1")
+  expect_error(multidimensional(list(a = relq(quantile = 0.5))) , "unknown")
+  expect_error(multidimensional(list(a = relq(strict = NA))) , "strict")
+})
+
+test_that("k and na.rm" , {
+  expect_error(example_object(k = 5) , "between 0 and 4")
+  expect_error(example_object(k = -1) , "between")
+  expect_error(example_object(k = 1:2) , "one number")
+  expect_error(example_object(na.rm = "drop") , "not deprived")
+  # three times 1/3 is not exactly 1
+  expect_silent(multidimensional(list(a = 1 , b = 1 , c = 1) , weights = rep(0.1 , 3) , k = 0.1 + 0.2))
+  expect_equal(attr(example_object(na.rm = TRUE) , "na.rm") , "omit")
+  expect_equal(attr(example_object(na.rm = FALSE) , "na.rm") , "keep")
+})
+
+test_that("print() and as.data.frame()" , {
+  md <- example_object(blocks = blocks , k = 1)
+  expect_output(print(md) , "4 dimensions in 3 blocks")
+  expect_output(print(md) , "income +< 60% of the median +relative +1.0 +33%")
+  expect_output(print(md) , 'school +below "primary" +ordered')
+  expect_output(print(md) , "housing +1.0 +33%\n +nowater +TRUE +logical +0.5 +17%")
+  expect_output(print(md) , "poor: at least 1 of 3, 33% of the total weight")
+  expect_output(print(example_object(k = 2)) , "poor: at least 2 of 4")
+  expect_output(print(example_object(k = 0)) , "at least one dimension")
+  expect_output(print(example_object()) , "k is not set")
+  expect_output(print(update(md , income = relq(strict = FALSE))) , "<= 60%")
+  expect_output(print(update(md , income = ~ z)) , "< z")
+  many <- multidimensional(stats::setNames(as.list(1:51) , paste0("v" , 1:51)))
+  expect_output(print(many) , "and 31 more dimensions")
+  expect_false(any(grepl("more dimensions" , capture.output(print(many , n = 51)))))
+
+  tab <- as.data.frame(md)
+  expect_named(tab , c("dimension" , "block" , "deprived" , "type" , "weight" , "share"))
+  expect_equal(sum(tab$share) , 1)
+  expect_null(as.data.frame(example_object())$block)
+})
+
+test_that("update(), [, names(), length() and formula()" , {
+  md <- example_object(blocks = blocks , weights = c(money = 2 , education = 1 , housing = 1) , k = 2)
+  expect_identical(names(md) , names(blocks))
+  expect_length(md , 4)
+  expect_equal(deparse(formula(md)) , "~income + school + nowater + water")
+  expect_identical(update(md) , md)
+  # every type of threshold survives a change of another part
+  expect_equal(as.data.frame(update(md , k = 1)) , as.data.frame(md))
+  other <- multidimensional(list(a = ~ z , b = NA , c = list(type_thresh = "relm" , percent = 0.5) , d = list(abs_thresh = 3 , strict = FALSE)))
+  expect_equal(as.data.frame(update(other , k = 1)) , as.data.frame(other))
+
+  expect_match(as.data.frame(update(md , income = 500))$deprived[1] , "< 500")
+  expect_equal(unname(weights(update(md , blocks = NULL , weights = NULL))) , rep(1 , 4))
+  expect_true(is.na(attr(update(md , k = NA) , "k")))
+  expect_error(update(md , incme = 1) , "incme")
+  expect_error(update(md , income = NULL) , "drop")
+  expect_error(update(md , weights = c(money = 1 , education = 0.2 , housing = 0.2)) , "total")
+
+  expect_equal(weights(md[-1]) , weights(md)[-1])
+  expect_equal(weights(md[c("school" , "income")]) , weights(md)[c("school" , "income")])
+  expect_error(md["housing"] , "housing")
+  expect_error(md["water"] , "update")
+  expect_error(md[7] , "at least one")
+})
+
+skip_on_cran()
+
+test_that("the check with the design lists all the problems" , {
+  d <- afc_designs()$linearized
+  check <- function(...) check_multidimensional(multidimensional(list(...)) , d)
+  error <- tryCatch(check(school = "primry" , water = "well" , ghost = 1 , y = 10 , nowater = 1) , error = conditionMessage)
+  expect_match(error , 'level "primry" does not exist')
+  expect_match(error , "`water`: is not ordered" , fixed = TRUE)
+  expect_match(error , "`ghost`: is not in the design" , fixed = TRUE)
+  expect_match(error , "`nowater`: is logical" , fixed = TRUE)
+  expect_false(grepl("`y`" , error , fixed = TRUE))
+
+  expect_error(check(school = "none") , "lowest")
+  expect_error(check(water = list(deprived = c("well" , "lake"))) , '"lake"')
+  expect_error(check(y = TRUE) , "0 and 1")
+  expect_error(check(y = NA) , "no threshold")
+  expect_error(check(y = ~ ghost) , "ghost")
+  expect_error(check(y = ~ water) , "not numeric")
+  expect_error(check(y = "none") , "is numeric")
+  expect_error(svyafc(multidimensional(list(y = 1) , k = 1) , small_design()) , "convey_prep")
+  expect_error(svyafc(multidimensional(list(y = 1) , k = 1) , small_design()) , "multidimensional measures")
+})
+
+test_that("integers give a warning, except with TRUE or FALSE" , {
+  d <- update(afc_designs()$linearized , int = as.integer(age) , bin = as.integer(nowater))
+  expect_warning(a <- svyafc(multidimensional(list(int = 30) , k = 1) , d) , "`int` is an integer" , fixed = TRUE)
+  expect_equal(numbers(a) , numbers(svyafc(multidimensional(list(age = 30) , k = 1) , d)))
+  expect_silent(svyafc(multidimensional(list(bin = TRUE) , k = 1) , d))
+})
+
+test_that("only the values of the domain are checked, unless the threshold is relative" , {
+  d <- afc_designs()$linearized
+  d <- update(d , odd = ifelse(ag == "old" , 7 , binary) , y.na = ifelse(ag == "old" , NA , y) , negative = ifelse(ag == "old" , -1 , y))
+  s <- subset(d , ag == "young")
+  expect_equal(
+    numbers(svyafc(multidimensional(list(odd = FALSE , y.na = 9000) , k = 1) , s)) ,
+    numbers(svyafc(multidimensional(list(binary = FALSE , y = 9000) , k = 1) , s))
+  )
+  expect_error(svyafc(multidimensional(list(odd = FALSE) , k = 1) , d) , "0 and 1")
+  expect_equal(numbers(svyafc(multidimensional(list(negative = 9000) , k = 1) , s , g = 1)) , numbers(svyafc(multidimensional(list(y = 9000) , k = 1) , s , g = 1)))
+  expect_error(svyafc(multidimensional(list(negative = 9000) , k = 1) , d , g = 1) , "negative")
+  expect_true(all(is.na(coef(quietly(svyafc(multidimensional(list(y.na = relq()) , k = 1) , s))))))
+  expect_error(quietly(svyafc(multidimensional(list(negative = relq(quantiles = 0.1)) , k = 1) , d)) , "must be positive")
+})
+
+test_that("nobody or everybody deprived in a dimension gives a warning, about the full sample" , {
+  d <- afc_designs()$linearized
+  expect_warning(svyafc(multidimensional(list(y = 0.5 , nowater = TRUE) , k = 1) , d) , "nobody is deprived in `y`")
+  expect_warning(svyafc(multidimensional(list(y = 1e9 , nowater = TRUE) , k = 1) , d) , "everybody is deprived in `y`")
+  d <- update(d , group = ifelse(y < 9000 , "poor" , "rich"))
+  expect_silent(svyafc(multidimensional(list(y = 9000 , nowater = TRUE) , k = 1) , subset(d , group == "rich")))
+})

@@ -105,3 +105,17 @@ test_that("missing incomes, several variables and the functions of survey" , {
   expect_lt(as.numeric(SE(svycontrast(a , c(1 , -1)))) , sqrt(sum(as.numeric(SE(a)) ^ 2)))
   expect_output(print(z) , "gini")
 })
+
+# estimates followed by standard errors, as above
+test_that("svyafc() in a two-stage sample" , {
+  d <- update(quick_design() , score = as.numeric(api00) , high = stype == "H" , none = awards == "No")
+  dims <- function(score) multidimensional(list(score = score , high = TRUE , none = TRUE) , k = 2)
+  a <- svyafc(dims(600) , d)
+  expect_equal(unname(c(coef(a) , SE(a))) , c(0.304797048 , 0.7312348668 , 0.2228782288 , 0.0691347479 , 0.0272857861 , 0.0510358146) , tolerance = 1e-6)
+  m <- svymean(~ poor , update(d , poor = 1 * ((score < 600) + high + none >= 2)))
+  expect_equal(c(coef(a)[["H"]] , SE(a)[["H"]]) , c(coef(m)[[1]] , SE(m)[[1]]))
+  r <- suppressWarnings(svyafc(dims(list(type_thresh = "relq" , percent = 0.9)) , d) , classes = "convey_experimental")
+  expect_equal(unname(c(coef(r) , SE(r))) , c(0.304797048 , 0.7271993543 , 0.2216482165 , 0.0507947908 , 0.0272315027 , 0.0365470418) , tolerance = 1e-6)
+  b <- svyby(formula(dims(600)) , ~ ag , d , svyafc , md = dims(600) , covmat = TRUE)
+  expect_equal(unname(coef(b)[c(2 , 4 , 6)]) , unname(coef(svyafc(dims(600) , subset(d , ag == "old")))))
+})
