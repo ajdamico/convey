@@ -39,7 +39,7 @@
 #'
 #' @seealso \code{\link{svygei}}
 #'
-#' @references Anthony F. Shorrocks (1984). Inequality decomposition groups population subgroups.
+#' @references Anthony F. Shorrocks (1984). Inequality decomposition by population subgroups.
 #' \emph{Econometrica}, v. 52, n. 6, 1984, pp. 1369-1385.
 #' DOI \doi{10.2307/1913511}.
 #'

@@ -12,7 +12,7 @@ This version brings the multidimensional poverty measures. The results of the ot
     * the counts are compared with `k` with a tolerance. Before, a person whose count was equal to `k` could be counted as not poor because of rounding;
     * thresholds can be relative, and their variance is part of the standard errors;
     * `count_fun` applies a function to the count of deprivations, for measures such as the ones of Chakravarty and D'Ambrosio (2006).
-* `svyafcdec()` is also back, with the decompositions of the index of `svyafc()`: the contribution of each dimension, block of dimensions or subgroup, the share of people deprived in each dimension, the share that is both poor and deprived in it, and the share of the poor that is deprived in it. Each call gives one of them, chosen with `type`, with its covariances, instead of a list with all of them. It accepts the same designs and thresholds as `svyafc()`.
+* `svyafcdec()` is also back, with the decompositions of the index of `svyafc()`: the contribution of each dimension, block of dimensions or subgroup, the share of the population deprived in each dimension, the share that is both poor and deprived in it, and the share of the poor that is deprived in it. Each call gives one of them, chosen with `type`, with its covariances, instead of a list with all of them. It accepts the same designs and thresholds as `svyafc()`.
 * `plot()` of the results of `svyafc()` and `svyafcdec()` draws the estimates with 95% confidence intervals.
 * The vignette "Multidimensional poverty: from the dimensions to the decompositions" follows one example through these functions.
 

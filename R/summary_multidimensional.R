@@ -19,11 +19,11 @@
 #'
 #' The table does not recommend a value. Which deprivations make a person poor is a normative choice. The global Multidimensional Poverty Index uses one third of the total weight (Alkire and others, 2015, section 5.6). With one block for each dimension of that index, it is \code{k = 1}.
 #'
-#' With \code{type = "dimensions"}, there is one row for each dimension, with the threshold, estimated if it is relative, the share of people deprived among the ones with a known value, and the share with a missing value.
+#' With \code{type = "dimensions"}, there is one row for each dimension, with the threshold, estimated if it is relative, the share of the population deprived among the ones with a known value, and the share with a missing value.
 #'
 #' With \code{type = "missing"}, the table has the number of people in the sample with a missing value in each dimension, in the diagonal, and in each pair of dimensions. Below it are the number of people by number of missing dimensions, and the number that each choice of \code{na.rm} would use.
 #'
-#' With \code{type = "overlap"}, there is one row for each pair of dimensions, with the share of people deprived in both, among the ones with both values known, and the overlap: that share divided by the smaller of the two deprivation rates (Alkire and others, 2015, equation 7.2). An overlap of 1 means that everyone deprived in the rarer dimension is also deprived in the other, so the two may count the same deprivation twice.
+#' With \code{type = "overlap"}, there is one row for each pair of dimensions, with the share of the population deprived in both, among the ones with both values known, and the overlap: that share divided by the smaller of the two deprivation rates (Alkire and others, 2015, equation 7.2). An overlap of 1 means that everyone deprived in the rarer dimension is also deprived in the other, so the two may count the same deprivation twice.
 #'
 #' @return an object of class \code{summary.multidimensional}, a list with the \code{type} and the \code{table}, which \code{print} and \code{plot} use.
 #'
@@ -458,7 +458,7 @@ plot.summary.multidimensional <- function(x , ...) {
   switch(
     x$type ,
     k = plot_k(x , ...) ,
-    dimensions = plot_dimensions(t$rate , t$dimension , t$block , "share of people deprived" , share(t$rate) , "People deprived in each dimension" , ...) ,
+    dimensions = plot_dimensions(t$rate , t$dimension , t$block , "share of population deprived" , share(t$rate) , "People deprived in each dimension" , ...) ,
     missing = {
       m <- t[by.block , by.block , drop = FALSE]
       plot_grid(m , format(m , trim = TRUE) , "People with missing values" , ...)
@@ -569,7 +569,7 @@ plot.cvyafcdec <- function(x , ...) {
   est <- coef(x)
   if (all(is.na(est))) stop("there is nothing to draw, because all the estimates are missing.")
   blocks <- if (p$type == "subgroup" || p$level == "block") NULL else attr(x , "dimensions")$block
-  xlab <- switch(p$type , contribution = , subgroup = "share of the index" , poor = "share of the poor" , "share of people")
+  xlab <- switch(p$type , contribution = , subgroup = "share of the index" , poor = "share of the poor" , "share of population")
   main <-
     switch(
       p$type ,

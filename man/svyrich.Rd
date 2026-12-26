@@ -241,7 +241,7 @@ Andreas Peichl, Thilo Schaefer, and Christoph Scheicher (2010). Measuring richne
 application to Europe and Germany. \emph{Review of Income and Wealth}, Vol. 56, No.3, pp. 597-619.
 
 Guillaume Osier (2009). Variance estimation for complex indicators of poverty and inequality.
-\emph{Journal of the European Survey Research Association}, Vol.3, No.3, pp. 167-195,
+\emph{Survey Research Methods}, Vol.3, No.3, pp. 167-195,
 ISSN 1864-3361, URL \url{https://ojs.ub.uni-konstanz.de/srm/article/view/369}.
 
 Bernard W. Silverman (1986). \emph{Density Estimation for Statistics and Data Analysis}.

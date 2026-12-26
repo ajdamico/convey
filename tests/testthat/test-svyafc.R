@@ -349,7 +349,7 @@ test_that("linearized variables, design effects and printed output" , {
     expect_equal(dim(attr(a , "deff")) , c(3 , 3))
     rif <- attr(quietly(svyafc(md , s , return.if = "rif")) , "rif")
     w <- weights(d , "sampling")
-    # the share of people up to the estimated median is not exactly one half
+    # the share of the population up to the estimated median is not exactly one half
     expect_equal(colSums(rif * w) / sum(weights(s , "sampling")) , coef(a) , tolerance = 1e-3)
     expect_output(print(a) , "poor: at least 1 of 2")
     expect_output(print(a) , "estimated thresholds: y")

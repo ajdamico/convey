@@ -74,8 +74,7 @@ SE(svytotal(lin_Lor$lin,des_eusilc))
 }
 \references{
 Guillaume Osier (2009). Variance estimation for complex indicators
-of poverty and inequality. \emph{Journal of the European Survey Research
-Association}, Vol.3, No.3, pp. 167-195,
+of poverty and inequality. \emph{Survey Research Methods}, Vol.3, No.3, pp. 167-195,
 ISSN 1864-3361, URL \url{https://ojs.ub.uni-konstanz.de/srm/article/view/369}.
 }
 \seealso{

@@ -3,7 +3,7 @@
 #' Estimates the contribution of each dimension, or of each block of dimensions, to the index of \code{\link{svyafc}}, the deprivation rates of the dimensions, or the contribution of each subgroup.
 #'
 #' @param formula a formula with the dimensions, as given by \code{formula(md)}, which \code{\link{svyby.convey.design}} needs. In other calls, the object created by \code{\link{multidimensional}} can take its place, such as in \code{svyafcdec(md, design)}. The formula is optional if \code{md} is given by name.
-#' @param type the decomposition: \code{"contribution"}, the share of each dimension in the index; \code{"raw"}, the share of people deprived in each dimension; \code{"censored"}, the share of people that are poor and deprived in each dimension; \code{"poor"}, the share of the poor that are deprived in each dimension; or \code{"subgroup"}, the share of each subgroup in the index.
+#' @param type the decomposition: \code{"contribution"}, the share of each dimension in the index; \code{"raw"}, the share of the population deprived in each dimension; \code{"censored"}, the share of the population that is poor and deprived in each dimension; \code{"poor"}, the share of the poor that are deprived in each dimension; or \code{"subgroup"}, the share of each subgroup in the index.
 #' @param level with \code{type = "contribution"}, \code{"dimension"} or \code{"block"}, which adds up the dimensions of each block
 #' @param subgroup with \code{type = "subgroup"}, a formula with the variable that defines the subgroups, such as \code{~ region}
 #' @param k the poverty cutoff, as in \code{\link{svyafc}}, but only one. Not used with \code{type = "raw"}.

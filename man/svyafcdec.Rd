@@ -63,7 +63,7 @@ svyafcdec(formula, design, ...)
 
 \item{md}{the object created by \code{\link{multidimensional}}, with the dimensions, their thresholds and their weights}
 
-\item{type}{the decomposition: \code{"contribution"}, the share of each dimension in the index; \code{"raw"}, the share of people deprived in each dimension; \code{"censored"}, the share of people that are poor and deprived in each dimension; \code{"poor"}, the share of the poor that are deprived in each dimension; or \code{"subgroup"}, the share of each subgroup in the index.}
+\item{type}{the decomposition: \code{"contribution"}, the share of each dimension in the index; \code{"raw"}, the share of the population deprived in each dimension; \code{"censored"}, the share of the population that is poor and deprived in each dimension; \code{"poor"}, the share of the poor that are deprived in each dimension; or \code{"subgroup"}, the share of each subgroup in the index.}
 
 \item{level}{with \code{type = "contribution"}, \code{"dimension"} or \code{"block"}, which adds up the dimensions of each block}
 
