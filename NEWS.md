@@ -1,3 +1,7 @@
+# convey 1.3.1.9000
+
+Development version of the multidimensional measures. The results of the other functions do not change.
+
 # convey 1.3.1
 
 This version only changes the tests. The functions are the ones of version 1.3.0, and so are the results.
