@@ -55,6 +55,14 @@ full_sample_weights <- function(design) {
 }
 
 
+# positions of the rows of a design without convey_prep in the data that it was created
+# with, which are their names. rows with other names have their positions in the design.
+row_numbers <- function(variables) {
+  numbers <- suppressWarnings(as.numeric(rownames(variables)))
+  if (anyNA(numbers)) as.numeric(seq_along(numbers)) else numbers
+}
+
+
 # groups of a decomposition, as a matrix with one indicator per group.
 # groups without observations in the domain are left out.
 group_indicators <- function(group , w) {

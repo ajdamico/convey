@@ -33,7 +33,7 @@
 #'
 #' That source has no standard errors of the components. They were verified through measures that were compared with published results: the estimates and the standard errors of the total and of the components are equal to the ones computed from \code{\link{svygei}}, whose standard errors reproduce the ones of Jenkins (2006), and from the estimated population and income totals of the groups, with the delta method. This was done in the full sample and in a domain.
 #'
-#' @return Object of class "\code{cvydstat}", which are vectors with a "\code{var}" attribute giving the variance-covariance matrix and a "\code{statistic}" attribute giving the name of the statistic.
+#' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance-covariance matrix and a "\code{statistic}" attribute giving the name of the statistic.
 #'
 #' @author Guilherme Jacob, Djalma Pessoa and Anthony Damico
 #'
@@ -224,7 +224,7 @@ svygeidec.survey.design <-
       attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design)
     if (linearized || influence || return.if != "none")
       attr(rval , "index") <-
-        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        if (is.null(design$full_weights)) row_numbers(design$variables)
         else as.numeric(seq_along(w))
     if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
@@ -323,7 +323,7 @@ svygeidec.svyrep.design <-
       attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design)
     if (linearized || return.if != "none")
       attr(rval , "index") <-
-        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        if (is.null(design$full_weights)) row_numbers(design$variables)
         else as.numeric(seq_len(nrow(lin)))
 
     # keep replicates

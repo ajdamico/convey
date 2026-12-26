@@ -8,7 +8,7 @@
 #' @param age formula defining the variable age
 #' @param agelim the age cutpoint, the default is 65
 #' @param quantiles income quantile, usually .5 (median)
-#' @param na.rm Should cases with missing values be dropped?
+#' @param na.rm Should cases with missing values be dropped, in the income or in the age? If \code{FALSE}, the result is \code{NA} if one of them is missing in the domain.
 #' @param med_old return the median income of people older than agelim
 #' @param med_young return the median income of people younger than agelim
 #' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
@@ -190,7 +190,7 @@ svyrmir.survey.design <-
       attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design)
     if (linearized || influence || return.if != "none")
       attr(rval , "index") <-
-        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        if (is.null(design$full_weights)) row_numbers(design$variables)
         else as.numeric(seq_len(nrow(lin)))
 
     rval
@@ -247,6 +247,10 @@ svyrmir.svyrep.design <-
       ages <- agevar[rows]
       old <- which(ages >= agelim)
       young <- which(ages < agelim)
+      if (!anyNA(ages)) {
+        if (length(young) == 0) stop_no_ages("non-elderly")
+        if (length(old) == 0) stop_no_ages("elderly")
+      }
       qfun.old <- quantile_function(y[old])
       qfun.young <- quantile_function(y[young])
       ComputeRmir <- function(w) {
@@ -301,7 +305,7 @@ svyrmir.svyrep.design <-
       attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design)
     if (linearized || return.if != "none")
       attr(rval , "index") <-
-        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        if (is.null(design$full_weights)) row_numbers(design$variables)
         else as.numeric(seq_len(nrow(lin)))
 
     # keep replicates
@@ -325,17 +329,24 @@ svyrmir.DBIsvydesign <-
     NextMethod("svyrmir", design)
   }
 
+# one of the age groups is empty, in all the kinds of design
+stop_no_ages <- function(label)
+  stop("zero records in the set of " , label , " people" , call. = FALSE)
+
 # ratio of the medians of the old and of the young, and its linearized variable
 rmir_linearized <-
   function(y , w , age , agelim , quantiles , design , bandwidth = "N" , ...) {
+    # the age groups are not known if an age is missing
+    if (anyNA(age[w != 0]))
+      return(list(value = NA_real_ , lin = rep(NA_real_ , length(y)) , medians = rep(NA_real_ , 2)))
+
     # both densities use the bandwidth of the whole domain
     if (!is.numeric(bandwidth)) bandwidth <- h_fun(y , w , bandwidth)
 
     # median of each age group, and its linearized variable
     group_quantile <- function(group , label) {
       wg <- ifelse(!is.na(group) & group , w , 0)
-      if (all(wg == 0))
-        stop(paste("zero records in the set of" , label , "people"))
+      if (all(wg == 0)) stop_no_ages(label)
       q <- domain_quantile(y , wg , design , quantiles , ...)
       list(value = q , lin = quantile_linearized(y , wg , quantiles , q , bandwidth))
     }

@@ -40,5 +40,12 @@ test_that("measures that need positive incomes" , {
 })
 
 test_that("domains without people in a group of age" , {
-  expect_error(svyrmir(~ y , subset(d , age < 50) , age = ~ age , agelim = 50) , "non-elderly|elderly")
+  for (d in lapply(small_designs()[c("linearized" , "replicates")] , convey_prep)) {
+    expect_error(svyrmir(~ y , subset(d , age < 50) , age = ~ age , agelim = 50) , "set of elderly people")
+    expect_error(svyrmir(~ y , subset(d , age >= 50) , age = ~ age , agelim = 50) , "set of non-elderly people")
+    # there are old people, but their incomes are missing
+    e <- update(d , y.young = ifelse(age < 50 , y , NA))
+    expect_error(svyrmir(~ y.young , e , age = ~ age , agelim = 50 , na.rm = TRUE) , "set of elderly people")
+    expect_true(is.na(coef(svyrmir(~ y.young , e , age = ~ age , agelim = 50))))
+  }
 })

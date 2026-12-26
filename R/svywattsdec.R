@@ -39,7 +39,7 @@
 #'
 #' The function was verified through measures that were compared with published results. The estimates and the standard errors of the four components are equal to the ones computed from \code{\link{svywatts}} and from \code{\link{svyfgt}}, with \code{g} equal to 0 and 1, and the delta method on their linearized variables. This was done with absolute lines and with lines relative to the median and to the mean, in the full sample and in a domain.
 #'
-#' @return Object of class "\code{cvydstat}", with estimates for the Watts index, FGT(0), Watts Poverty Gap Ratio, and Theil(poor incomes) with a "\code{var}" attribute giving the variance-covariance matrix.
+#' @return Object of class "\code{cvystat}", with estimates for the Watts index, FGT(0), Watts Poverty Gap Ratio, and Theil(poor incomes) with a "\code{var}" attribute giving the variance-covariance matrix.
 #' A "\code{statistic}" attribute giving the name of the statistic.
 #'
 #' @author Guilherme Jacob, Djalma Pessoa, and Anthony Damico
@@ -239,7 +239,7 @@ svywattsdec.survey.design <-
       attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design , wf)
     if (linearized || influence || return.if != "none")
       attr(rval , "index") <-
-        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        if (is.null(design$full_weights)) row_numbers(design$variables)
         else as.numeric(seq_along(w))
 
     rval
@@ -349,7 +349,7 @@ svywattsdec.svyrep.design <-
       attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design , wf)
     if (linearized || return.if != "none")
       attr(rval , "index") <-
-        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        if (is.null(design$full_weights)) row_numbers(design$variables)
         else as.numeric(seq_len(nrow(lin)))
 
     # keep replicates

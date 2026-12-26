@@ -40,3 +40,29 @@ test_that("a threshold for each person does not need convey_prep()" , {
     expect_equal(vcov(a) , vcov(b))
   }
 })
+
+test_that("the linearized variables of a domain have the positions of its rows" , {
+  x <- small_data()
+  raw <- small_design(x)
+  rows <- which(x$age > 40)
+  m <- c(one_number() , decompositions())
+  for (name in names(m)[!relative(names(m))]) {
+    a <- m[[name]](~ y , subset(raw , age > 40) , linearized = TRUE)
+    b <- m[[name]](~ y , subset(convey_prep(raw) , age > 40) , linearized = TRUE)
+    # without convey_prep() the other rows are not there, and with it they are zero
+    expect_equal(attr(a , "index") , as.numeric(rows) , info = name)
+    expect_equal(attr(b , "index") , as.numeric(seq_len(nrow(x))) , info = name)
+    expect_equal(as.vector(as.matrix(attr(a , "linearized"))) , as.vector(as.matrix(attr(b , "linearized"))[rows ,]) , info = name)
+  }
+})
+
+test_that("rows with text as names" , {
+  x <- small_data()
+  rownames(x) <- paste0("id" , seq_len(nrow(x)))
+  d <- small_design(x)
+  m <- c(one_number() , decompositions())
+  for (name in names(m)[!relative(names(m))]) {
+    expect_silent(a <- m[[name]](~ y , d , linearized = TRUE))
+    expect_equal(attr(a , "index") , as.numeric(seq_len(nrow(x))) , info = name)
+  }
+})

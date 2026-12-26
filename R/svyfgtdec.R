@@ -39,7 +39,7 @@
 #'
 #' That table has no standard errors. They were verified in two ways. First, the estimates and the standard errors of the five components are equal to the ones computed from \code{\link{svyfgt}}, with \code{g} equal to 0, 1 and 2, and the delta method on its linearized variables. This was done with absolute lines and with lines relative to the median and to the mean, in the full sample and in a domain. Second, in a simulation with 5,000 samples, the mean of the estimated variances was between 0.1\% below and 3.8\% above the variance of the estimates.
 #'
-#' @return Object of class "\code{cvydstat}", with estimates for the FGT(g), FGT(0), FGT(1), income gap ratio and GEI(income gaps; epsilon = g) with a "\code{var}" attribute giving the variance-covariance matrix.
+#' @return Object of class "\code{cvystat}", with estimates for the FGT(g), FGT(0), FGT(1), income gap ratio and GEI(income gaps; epsilon = g) with a "\code{var}" attribute giving the variance-covariance matrix.
 #' A "\code{statistic}" attribute giving the name of the statistic.
 #'
 #' @author Guilherme Jacob, Djalma Pessoa and Anthony Damico
@@ -242,7 +242,7 @@ svyfgtdec.survey.design <-
       attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design , wf)
     if (linearized || influence || return.if != "none")
       attr(rval , "index") <-
-        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        if (is.null(design$full_weights)) row_numbers(design$variables)
         else as.numeric(seq_along(w))
 
     rval
@@ -345,7 +345,7 @@ svyfgtdec.svyrep.design <-
       attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design , wf)
     if (linearized || return.if != "none")
       attr(rval , "index") <-
-        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        if (is.null(design$full_weights)) row_numbers(design$variables)
         else as.numeric(seq_len(nrow(lin)))
 
     # keep replicates

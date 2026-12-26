@@ -21,3 +21,29 @@ test_that("svyrmir matches vardpoor" , {
   expect_equal(as.numeric(coef(b)) , v$coef.by)
   # the standard errors of domains differ: the packages use other densities
 })
+
+test_that("missing ages" , {
+  x <- small_data()
+  x$age.na <- replace(x$age , 7 , NA)
+  rmir <- function(d , ...) svyrmir(~ y , d , age = ~ age.na , agelim = 50 , ...)
+  for (d in list(convey_prep(small_design(x)) , small_design(x) , convey_prep(small_replicates(small_design(x))))) {
+    a <- rmir(d , med_old = TRUE , med_young = TRUE , linearized = TRUE)
+    expect_true(is.na(coef(a)))
+    expect_true(is.na(SE(a)))
+    expect_true(is.na(attr(a , "med_old")) && is.na(attr(a , "med_young")))
+    expect_true(all(is.na(attr(a , "linearized"))))
+    b <- svyrmir(~ y , subset(d , !is.na(age.na)) , age = ~ age , agelim = 50)
+    expect_finite(b)
+    expect_same_estimates(rmir(d , na.rm = TRUE) , b)
+    # an age that is missing outside the domain does not matter
+    expect_same_estimates(rmir(subset(d , hsize != x$hsize[7])) , svyrmir(~ y , subset(d , hsize != x$hsize[7]) , age = ~ age , agelim = 50))
+  }
+  # only the domain of this person is missing
+  d <- convey_prep(small_design(x))
+  a <- svyby(~ y , ~ rb090 , d , svyrmir , age = ~ age.na , agelim = 50 , covmat = TRUE)
+  b <- svyby(~ y , ~ rb090 , d , svyrmir , age = ~ age , agelim = 50 , covmat = TRUE)
+  other <- as.character(a$rb090) != as.character(x$rb090[7])
+  expect_equal(unname(is.na(coef(a))) , !other)
+  expect_equal(coef(a)[other] , coef(b)[other])
+  expect_equal(vcov(a)[other , other] , vcov(b)[other , other])
+})

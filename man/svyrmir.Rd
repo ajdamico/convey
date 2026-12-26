@@ -56,7 +56,7 @@ svyrmir(formula, design, ...)
 
 \item{quantiles}{income quantile, usually .5 (median)}
 
-\item{na.rm}{Should cases with missing values be dropped?}
+\item{na.rm}{Should cases with missing values be dropped, in the income or in the age? If \code{FALSE}, the result is \code{NA} if one of them is missing in the domain.}
 
 \item{med_old}{return the median income of people older than agelim}
 

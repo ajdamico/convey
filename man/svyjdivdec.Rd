@@ -57,7 +57,7 @@ svyjdivdec(formula, subgroup, design, ...)
 \item{return.replicates}{Return the replicate estimates?}
 }
 \value{
-Object of class "\code{cvydstat}", which are vectors with a "\code{var}" attribute giving the variance-covariance matrix and a "\code{statistic}" attribute giving the name of the statistic.
+Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance-covariance matrix and a "\code{statistic}" attribute giving the name of the statistic.
 }
 \description{
 Estimates the group decomposition of the generalized entropy index

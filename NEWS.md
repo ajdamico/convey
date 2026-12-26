@@ -1,6 +1,6 @@
 # convey 2.0.0
 
-This version brings the multidimensional poverty measures. The results of the other functions do not change, except for the covariances described below.
+This version brings the multidimensional poverty measures. The results of the other functions do not change, except for the covariances and the corrections described below.
 
 ## New
 
@@ -19,6 +19,13 @@ This version brings the multidimensional poverty measures. The results of the ot
 ## Covariances between domains
 
 * In `svyby()` with `covmat = TRUE`, an estimate that does not exist in a domain has missing covariances, and the ones of the other estimates are computed. This happens with the intensity of `svyafc()` where nobody is poor.
+
+## Corrections
+
+* `svyrmir()` with a missing age and `na.rm = FALSE` returns `NA` in linearized designs, as it already did in replicate-weighted designs. Before, the people with a missing age were left out without a warning. The results with `na.rm = TRUE` do not change.
+* `svyrmir()` in replicate-weighted designs stops with an error if nobody in the domain is above or below `agelim`, as it already did in linearized designs. Before, it returned `NA` without a message.
+* In designs without `convey_prep()` whose rows have text as names, the attribute `index` of the linearized variables has the positions of the rows. Before, it was missing, with a warning.
+* The methods for objects of class `cvydstat`, which no function returns, were taken out. The help pages of the decompositions now give the class of their results, `cvystat`.
 
 ## Tests
 

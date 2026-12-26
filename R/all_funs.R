@@ -195,18 +195,6 @@ print.cvystat <- function(x, ...) {
 
   vv <- attr(x, "var")
 
-  if (attr(x, "statistic") %in% c("alkire-foster", "bourguignon-chakravarty", "bourguignon")) {
-    statistic <- attr(x, "statistic")
-    m <-
-      matrix(
-        data = c(x[1] , sqrt(vv)) ,
-        ncol = 2,
-        dimnames = list(NULL, c(statistic, "SE"))
-      )
-
-    return(printCoefmat(m))
-  }
-
   if (is.matrix(vv)) {
     m <- cbind(x, sqrt(diag(vv)))
   } else {
@@ -256,55 +244,4 @@ coef.cvystat <- function(object, ...) {
   attr(object, "extra") <- NULL
   attr(object, "components") <- NULL
   unclass(object)
-}
-
-
-
-
-# cvydstat print method
-#' @method print cvydstat
-#' @export
-print.cvydstat <- function(x, ...) {
-  vv <- attr(x, "var")
-
-  m <- matrix(x[[1]], nrow = 1)
-  m <- rbind(m , matrix(sqrt(diag(vv)), nrow = 1))
-
-  if (grepl("watts index decomposition|fgt.* decomposition",
-            attr(x , "statistic"))) {
-    dimnames(m) <- list(c("coef", "SE"), names(coef(x)))
-  } else {
-    dimnames(m) <-
-      list(c("coef", "SE"), c("total", "within", "between"))
-  }
-
-  printCoefmat(m, digits = 5)
-
-}
-
-# cvydstat vcov method
-#' @method vcov cvydstat
-#' @export
-vcov.cvydstat <- function (object, ...)
-{
-  as.matrix(attr(object, "var"))
-}
-
-# cvydstat coef method
-#' @method coef cvydstat
-#' @export
-coef.cvydstat <- function(object, ...) {
-  object[[1]]
-
-}
-
-# cvydstat SE method
-#' @importFrom survey SE
-#' @export
-SE.cvydstat <- function (object, ...) {
-  vv <- as.matrix(attr(object, "var"))
-  if (!is.null(dim(object)) && length(object) == length(vv))
-    sqrt(vv)
-  else
-    sqrt(diag(vv))
 }

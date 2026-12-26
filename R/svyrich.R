@@ -294,7 +294,7 @@ svyrich.survey.design <-
       attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design , wf)
     if (linearized || influence || return.if != "none")
       attr(rval , "index") <-
-        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        if (is.null(design$full_weights)) row_numbers(design$variables)
         else as.numeric(seq_len(nrow(lin)))
     if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
@@ -406,7 +406,7 @@ svyrich.svyrep.design <-
       attr(rval , return.if) <- scale_linearized(lin , w , estimate , return.if , design , wf)
     if (linearized || return.if != "none")
       attr(rval , "index") <-
-        if (is.null(design$full_weights)) as.numeric(rownames(design$variables))
+        if (is.null(design$full_weights)) row_numbers(design$variables)
         else as.numeric(seq_len(nrow(lin)))
 
     # keep replicates

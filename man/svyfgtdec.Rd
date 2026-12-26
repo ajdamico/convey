@@ -82,7 +82,7 @@ of abs_thresh; if "relq" it is given by percent times the quantile; if "relm" it
 \item{return.replicates}{Return the replicate estimates?}
 }
 \value{
-Object of class "\code{cvydstat}", with estimates for the FGT(g), FGT(0), FGT(1), income gap ratio and GEI(income gaps; epsilon = g) with a "\code{var}" attribute giving the variance-covariance matrix.
+Object of class "\code{cvystat}", with estimates for the FGT(g), FGT(0), FGT(1), income gap ratio and GEI(income gaps; epsilon = g) with a "\code{var}" attribute giving the variance-covariance matrix.
 A "\code{statistic}" attribute giving the name of the statistic.
 }
 \description{
