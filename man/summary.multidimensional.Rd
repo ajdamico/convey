@@ -33,7 +33,7 @@
 
 \item{plot}{if \code{TRUE}, also draw the graph}
 
-\item{...}{in \code{plot}, arguments of the function that draws the graph. Not used in the other methods.}
+\item{...}{in \code{plot}, arguments of the function that draws the graph. The other methods do not use them, and \code{summary} gives an error.}
 
 \item{x}{an object returned by \code{summary}}
 

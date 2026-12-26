@@ -2,7 +2,7 @@
 #'
 #' Estimates the poverty rate, the intensity and the index of the Alkire-Foster class, or of other counting measures.
 #'
-#' @param formula a formula with the dimensions, as given by \code{formula(md)}, which \code{\link{svyby.convey.design}} needs. In other calls, the object created by \code{\link{multidimensional}} can take its place, such as in \code{svyafc(md, design)}.
+#' @param formula a formula with the dimensions, as given by \code{formula(md)}, which \code{\link{svyby.convey.design}} needs. In other calls, the object created by \code{\link{multidimensional}} can take its place, such as in \code{svyafc(md, design)}. The formula is optional if \code{md} is given by name.
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library, prepared with \code{\link{convey_prep}}.
 #' @param md the object created by \code{\link{multidimensional}}, with the dimensions, their thresholds and their weights
 #' @param k the poverty cutoff, or several, in the same unit as the weights: a person is poor if the weights of the dimensions in which they are deprived add up to \code{k} or more. If it is \code{NA}, the default, the one of \code{md} is used. If that one is also \code{NA}, there is a warning, and \code{k = 0}.
@@ -293,8 +293,9 @@ svyafc.DBIsvydesign <-
 
 ### arguments -------------------------------------------------------------------
 
-# the object with the dimensions, which can be in the place of the formula
+# the object with the dimensions, which can be in the place of the formula. with md, the formula is optional
 formula_dimensions <- function(formula , md) {
+  if (missing(formula)) formula <- NULL
   if (inherits(formula , "multidimensional")) {
     if (!is.null(md)) stop("the dimensions are both in formula= and in md=. use only one of them." , call. = FALSE)
     return(formula)
@@ -303,7 +304,7 @@ formula_dimensions <- function(formula , md) {
     stop("the thresholds are missing. create an object with multidimensional(), and use it in md=, or in the place of the formula." , call. = FALSE)
   if (!inherits(md , "multidimensional"))
     stop("md= must be an object created by multidimensional()." , call. = FALSE)
-  if (!inherits(formula , "formula") || !setequal(all.vars(formula) , names(md)))
+  if (!is.null(formula) && (!inherits(formula , "formula") || !setequal(all.vars(formula) , names(md))))
     stop("formula= must have the same variables as md=. use formula( md )." , call. = FALSE)
   md
 }

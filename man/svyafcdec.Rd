@@ -57,7 +57,7 @@ svyafcdec(formula, design, ...)
 
 \item{...}{in \code{plot}, arguments of the graph. Not used in the other methods.}
 
-\item{formula}{a formula with the dimensions, as given by \code{formula(md)}, which \code{\link{svyby.convey.design}} needs. In other calls, the object created by \code{\link{multidimensional}} can take its place, such as in \code{svyafcdec(md, design)}.}
+\item{formula}{a formula with the dimensions, as given by \code{formula(md)}, which \code{\link{svyby.convey.design}} needs. In other calls, the object created by \code{\link{multidimensional}} can take its place, such as in \code{svyafcdec(md, design)}. The formula is optional if \code{md} is given by name.}
 
 \item{design}{a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library, prepared with \code{\link{convey_prep}}.}
 

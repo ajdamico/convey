@@ -50,7 +50,7 @@ test_that("all the problems of the thresholds are in one error" , {
 })
 
 test_that("k and na.rm" , {
-  expect_error(example_object(k = 5) , "between 0 and 4")
+  expect_error(example_object(k = 5) , "k = 5 is above 4.*a number between 0 and 4")
   expect_error(example_object(k = -1) , "between")
   expect_error(example_object(k = 1:2) , "one number")
   expect_error(example_object(na.rm = "drop") , "not deprived")

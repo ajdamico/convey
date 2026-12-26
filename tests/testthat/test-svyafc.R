@@ -219,7 +219,23 @@ test_that("k: several values, tolerance, and messages" , {
   # the one of the call comes first
   expect_equal(numbers(svyafc(afc_dimensions(k = 1) , d , k = 2)) , numbers(svyafc(afc_dimensions(k = 2) , d)))
   expect_message(svyafc(afc_dimensions() , d , k = 1 / 3) , "same as any deprivation")
-  expect_error(svyafc(afc_dimensions() , d , k = 5) , "between 0 and 4")
+  expect_error(svyafc(afc_dimensions() , d , k = 5) , "k = 5 is above 4, the total of the weights.*numbers between 0 and 4")
+  expect_error(svyafc(afc_dimensions() , d , k = c(1 , 5 , 6)) , "k = 5, 6 is above 4")
+  expect_error(svyafc(afc_dimensions() , d , k = -1) , "k = -1 is below 0")
+  expect_error(svyafc(afc_dimensions() , d , k = c(1 , NA)) , "missing values")
+})
+
+test_that("the formula is optional with md=" , {
+  md <- afc_dimensions(k = 2)
+  for (d in afc_designs()[c("linearized" , "replicates")]) {
+    expect_equal(numbers(svyafc(design = d , md = md)) , numbers(svyafc(md , d)))
+    expect_equal(numbers(svyafc(formula(md) , d , md = md)) , numbers(svyafc(md , d)))
+    expect_equal(numbers(svyafcdec(design = d , md = md)) , numbers(svyafcdec(md , d)))
+  }
+  expect_error(svyafc(design = d) , "thresholds are missing")
+  expect_error(svyafcdec(design = d) , "thresholds are missing")
+  expect_error(svyafc(~ y , d , md = md) , "same variables")
+  expect_error(svyafc(md , d , md = md) , "only one of them")
 })
 
 test_that("missing values" , {

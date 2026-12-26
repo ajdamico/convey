@@ -82,6 +82,17 @@ test_that("dimensions, missing values and overlap" , {
   expect_output(print(summary(update(md , na.rm = "keep") , d)) , "estimates are NA")
 })
 
+test_that("arguments that do not exist" , {
+  d <- afc_designs()$linearized
+  md <- afc_dimensions()
+  expect_error(summary(md , d , k = 2) , "no k=.*update\\( md , k = \\)")
+  expect_error(summary(md , k = 2) , "no k=")
+  expect_error(summary(md , d , tpye = "missing") , "no tpye=")
+  expect_error(summary(md , d , "k" , NULL , NA , FALSE , 2) , "no other arguments")
+  # what the message says
+  expect_output(print(summary(update(md , k = 2) , d)) , "\\* 2 any 2 of the 4.*the k of the object")
+})
+
 test_that("the graphs run, and leave the margins as they were" , {
   d <- afc_designs()$linearized
   md <- afc_dimensions(blocks = c("money" , "education" , "housing" , "housing") , k = 1)

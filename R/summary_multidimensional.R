@@ -10,7 +10,7 @@
 #' @param plot if \code{TRUE}, also draw the graph
 #' @param x an object returned by \code{summary}
 #' @param n the number of dimensions or, with \code{type = "overlap"}, of pairs to print
-#' @param ... in \code{plot}, arguments of the function that draws the graph. Not used in the other methods.
+#' @param ... in \code{plot}, arguments of the function that draws the graph. The other methods do not use them, and \code{summary} gives an error.
 #'
 #' @details
 #' All the results are point estimates, without standard errors. They do not tell whether the differences between groups or between values of \code{k} are larger than the sampling error. For that, use \code{\link{svyafc}}.
@@ -70,6 +70,13 @@ summary.multidimensional <-
            plot = FALSE ,
            ...) {
     type <- match.arg(type)
+    if (...length() > 0) {
+      extra <- names(list(...))
+      stop(
+        "summary() of these objects has no " , if (is.null(extra) || any(extra == "")) "other arguments" else paste0(extra , "=" , collapse = " or ") , "." ,
+        if ("k" %in% extra) " the table shows all the cutoffs. to mark one of them, use summary( update( md , k = ) , design )."
+      )
+    }
     if (!is.null(by) && (type != "k" || is.null(design)))
       stop('by= is only for type = "k", with a design.')
     if (!is.null(by) && !inherits(by , "formula"))

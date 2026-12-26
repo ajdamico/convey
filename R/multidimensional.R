@@ -250,9 +250,14 @@ check_k <- function(k , weights , one = FALSE) {
     stop("k= must be " , if (one) "one number" else "one or more numbers" , ", or NA." , call. = FALSE)
   if (length(k) == 1 && is.na(k)) return(NA_real_)
   total <- sum(weights)
-  if (anyNA(k) || any(k < 0) || any(k > total + count_tolerance(total)))
+  if (anyNA(k)) stop("k= cannot have missing values together with numbers." , call. = FALSE)
+  value <- function(x) paste(sprintf("%.7g" , x) , collapse = ", ")
+  above <- k > total + count_tolerance(total)
+  if (any(k < 0 | above))
     stop(
-      "k= must be between 0 and " , number(total) , ", the total of the weights. it is in the same unit as the weights, and is not a share." ,
+      if (any(above)) paste0("k = " , value(k[above]) , " is above " , value(total) , ", the total of the weights. ")
+      else paste0("k = " , value(k[k < 0]) , " is below 0. ") ,
+      "k= is in the same unit as the weights: use " , if (one) "a number" else "numbers" , " between 0 and " , value(total) , "." ,
       call. = FALSE
     )
   as.vector(k)
