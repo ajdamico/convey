@@ -58,3 +58,19 @@ test_that("a design without weights gives a warning of the survey package" , {
   data(api , package = "survey" , envir = environment())
   expect_warning(convey_prep(svydesign(id = ~ 1 , data = apistrat)))
 })
+
+test_that("rows by name, and replicate weights in rows with a weight of zero" , {
+  x <- small_data()
+  rownames(x) <- paste0("id" , seq_len(nrow(x)))
+  d <- convey_prep(small_design(x))
+  rows <- c(1:900 , 2000)
+  expect_same_estimates(svygini(~ y , d[c(rownames(x)[rows] , "nobody") ,]) , svygini(~ y , d[rows ,]))
+
+  rw <- as.matrix(weights(small_replicates() , "analysis"))
+  w <- replace(x$rb050 , 3 , 0)
+  r <- svrepdesign(weights = w , repweights = rw , data = x , type = "bootstrap" , combined.weights = TRUE)
+  expect_warning(a <- convey_prep(r) , "replicate weights are set to zero")
+  rw[3 ,] <- 0
+  b <- convey_prep(svrepdesign(weights = w , repweights = rw , data = x , type = "bootstrap" , combined.weights = TRUE))
+  expect_same_estimates(svygini(~ y , a) , svygini(~ y , b))
+})

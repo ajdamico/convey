@@ -93,6 +93,43 @@ test_that("arguments that do not exist" , {
   expect_output(print(summary(update(md , k = 2) , d)) , "\\* 2 any 2 of the 4.*the k of the object")
 })
 
+test_that("many dimensions, many groups, and the choices of na.rm" , {
+  d <- afc_designs()$linearized
+  x <- d$variables
+  names <- paste0("v" , 1:25)
+  columns <- with_seed(3 , stats::setNames(lapply(1:25 , function(i) runif(nrow(x)) < i / 50) , names))
+  d <- do.call(update , c(list(d) , columns , list(g = factor(seq_len(nrow(x)) %% 9))))
+  dims <- stats::setNames(rep(list(TRUE) , 25) , names)
+  many <- multidimensional(dims)
+  s <- summary(many , d , type = "dimensions")
+  expect_equal(nrow(s$table) , 25)
+  expect_output(print(s) , "and 5 more dimensions")
+  expect_output(print(summary(many , d , type = "missing")) , "and 5 more dimensions")
+  expect_output(print(summary(many , d , type = "overlap")) , "and 290 more pairs")
+  # with too many values, k goes in steps
+  expect_equal(summary(many)$table$k , 25 * 1:12 / 12)
+  different <- summary(multidimensional(dims[1:6] , weights = 2 ^ (0:5)) , d)
+  expect_equal(different$table$k , 63 * 1:12 / 12)
+  expect_null(different$table$who)
+
+  md <- afc_dimensions(k = 1)
+  expect_error(summary(md , by = ~ ag) , "with a design")
+  expect_error(summary(md , d , by = "ag") , "must be a formula")
+  expect_error(summary(md[1] , d , type = "overlap") , "at least two dimensions")
+  missing <- multidimensional(list(school.na = "primary" , nowater = TRUE) , na.rm = "omit")
+  expect_output(print(summary(missing , d)) , "80 people with a missing dimension.*left out")
+  expect_output(print(summary(update(missing , na.rm = "not deprived") , d)) , "taken as not deprived")
+
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off())
+  expect_error(plot(summary(md , d , by = ~ g)) , "at most 8 groups")
+  expect_silent(plot(update(many , blocks = as.list(stats::setNames(names , names)))))
+  for (type in c("dimensions" , "missing" , "overlap")) expect_silent(plot(summary(many , d , type = type)))
+  nobody <- summary(multidimensional(list(y = -1 , wealth = -1)) , d , type = "dimensions")
+  expect_equal(nobody$table$rate , c(0 , 0))
+  expect_silent(plot(nobody))
+})
+
 test_that("the graphs run, and leave the margins as they were" , {
   d <- afc_designs()$linearized
   md <- afc_dimensions(blocks = c("money" , "education" , "housing" , "housing") , k = 1)

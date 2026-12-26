@@ -38,6 +38,28 @@ test_that("Alkire and others (2015), table 5.6" , {
   expect_equal(round(rates , 2) , c(0.55 , 0.35 , 0.25 , 0.75 , 0.80 , 0.25 , 0.60 , 0 , 1 , 0.55))
 })
 
+# output of Stata, with 7 digits, in slides 9 and 13 of Jindra (2015) and in issue #168 of
+# ajdamico/convey. with g = 0, the results depend only on the number of women with each
+# combination of deprivations, so the data (nlsw88) are not needed
+test_that("Jindra (2015): estimates, standard errors and contributions" , {
+  x <- expand.grid(wage = c(FALSE , TRUE) , collgrad = c(FALSE , TRUE) , hours = c(FALSE , TRUE))
+  x <- x[rep(1:8 , c(430 , 24 , 1155 , 293 , 54 , 23 , 166 , 97)) , ]
+  d <- convey_prep(svydesign(~ 1 , weights = rep(1 , nrow(x)) , data = x))
+  runs <- list(
+    list(weights = rep(1 / 3 , 3) , k = 1 / 3 , coef = c(0.8082070 , 0.4576895 , 0.3699078) , se = c(0.0083168 , 0.0045734 , 0.0053059) , contribution = c(0.176 , 0.688 , 0.137)) ,
+    list(weights = c(0.5 , 0.25 , 0.25) , k = 0.5 , coef = c(0.2689563 , 0.7114428 , 0.1913470) , se = c(0.0093668 , 0.0068474 , 0.0069137) , contribution = c(0.509 , 0.324 , 0.167)) ,
+    list(weights = c(0.5 , 0.25 , 0.25) , k = 0.75 , coef = c(0.1842105 , 0.8087167 , 0.1489741) , se = c(0.0081889 , 0.0052160 , 0.0066918) , contribution = c(0.618 , 0.292 , 0.090)) ,
+    list(weights = c(0.5 , 0.25 , 0.25) , k = 0.1 , coef = c(0.8082070 , 0.4035596 , 0.3261597) , se = c(0.0083168 , 0.0055943 , 0.0056309) , contribution = c(0.299 , 0.585 , 0.116))
+  )
+  for (run in runs) {
+    md <- multidimensional(list(wage = TRUE , collgrad = TRUE , hours = TRUE) , weights = run$weights , k = run$k)
+    a <- suppressMessages(svyafc(md , d))
+    expect_equal(unname(round(coef(a) , 7)) , run$coef)
+    expect_equal(unname(round(SE(a) , 7)) , run$se)
+    expect_equal(unname(round(coef(suppressMessages(svyafcdec(md , d))) , 3)) , run$contribution)
+  }
+})
+
 skip_on_cran()
 
 test_that("standard errors of a simple random sample (Alkire and others, 2015, 8.11, 8.14 and 8.17)" , {
@@ -483,4 +505,19 @@ test_that("people exactly at k are poor, whatever the rounding" , {
   counts <- drop(sets %*% (w / sum(w)))
   lost <- vapply(k , function(z) sum(whole >= z & counts < z / 720 / sum(w)) , 0)
   expect_gt(sum(lost) , 0)
+})
+
+test_that("arguments that are not of the expected type" , {
+  d <- afc_designs()$linearized
+  md <- afc_dimensions(k = 1)
+  expect_error(svyafc(formula(md) , d , md = list(1)) , "created by multidimensional")
+  expect_error(svyafc(md , d , count_fun = 2) , "must be a function")
+  expect_error(svyafc(md , d , k = "a") , "one or more numbers")
+  # close values of k have different names
+  expect_named(coef(svyafc(md , d , k = c(1 , 1.00001)))[c(1 , 4)] , c("H_1" , "H_1.00001"))
+  expect_output(print(svyafc(md , d , na.rm = "omit")) , "missing values: none")
+  a <- svyafc(multidimensional(list(school.na = "primary" , nowater = TRUE) , k = 1 , na.rm = "not deprived") , d)
+  expect_output(print(a) , "taken as not deprived in it")
+  r <- svyafc(md , afc_designs()$replicates , return.replicates = TRUE)
+  expect_output(print(r) , "Alkire-Foster measures")
 })

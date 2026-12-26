@@ -195,3 +195,27 @@ test_that("the rich and the poor add up to one" , {
     expect_equal(as.numeric(deff(a)) , as.numeric(deff(b)) , info = info)
   }
 })
+
+test_that("thresholds that are missing for some people" , {
+  x <- small_data()
+  x$z <- ifelse(seq_len(nrow(x)) %% 50 == 0 , NA , 12000 + x$age)
+  f <- list(
+    fgt = function(d , ...) svyfgt(~ y , d , g = 1 , abs_thresh = ~ z , ...) ,
+    watts = function(d , ...) svywatts(~ y , d , abs_thresh = ~ z , ...) ,
+    rich = function(d , ...) svyrich(~ y , d , type_measure = "FGTT1" , g = 0 , abs_thresh = ~ z , ...) ,
+    fgtdec = function(d , ...) svyfgtdec(~ y , d , g = 2 , abs_thresh = ~ z , ...) ,
+    wattsdec = function(d , ...) svywattsdec(~ y , d , abs_thresh = ~ z , ...)
+  )
+  for (d in list(convey_prep(small_design(x)) , convey_prep(small_replicates(small_design(x))))) for (name in names(f)) {
+    expect_same_estimates(f[[name]](d , na.rm = TRUE) , f[[name]](subset(d , !is.na(z))) , info = name)
+    expect_true(all(is.na(coef(f[[name]](d)))) , info = name)
+  }
+})
+
+test_that("nobody is below a relative threshold" , {
+  for (d in small_prepared()[c("linearized" , "replicates")]) for (f in list(svypoormed , svyrmpg)) {
+    expect_warning(a <- f(~ y , subset(d , y > 40000)) , "zero records in the set of poor people")
+    expect_true(is.na(coef(a)))
+    expect_true(is.na(SE(a)))
+  }
+})

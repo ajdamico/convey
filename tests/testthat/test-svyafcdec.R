@@ -57,6 +57,76 @@ test_that("the parts are the means and the ratios of survey" , {
     }
 })
 
+test_that("clusters, stages and finite populations" , {
+  x <- afc_data()
+  households <- svydesign(~ db030 , strata = ~ db040 , weights = ~ rb050 , data = x)
+  schools <- new.env()
+  data(api , package = "survey" , envir = schools)
+  two.stage <- svydesign(~ dnum + snum , fpc = ~ fpc1 + fpc2 , data = schools$apiclus2)
+  two.stage <- update(two.stage , y = 20 * api00 , nowater = stype == "H" , binary = 1 * (awards == "No") , ag = both)
+  designs <- list(
+    clusters = households , two.stage = two.stage ,
+    replicates = with_seed(8 , as.svrepdesign(households , type = "bootstrap" , replicates = 20)) ,
+    jackknife = as.svrepdesign(households , type = "JKn")
+  )
+  # the clusters matter: the standard errors are not the ones of a sample of people
+  expect_lt(length(unique(x$db030)) , nrow(x))
+  md <- multidimensional(list(y = 12000 , nowater = TRUE , binary = TRUE) , weights = c(2 , 1 , 1) , k = 2)
+  for (name in names(designs)) {
+    whole <- convey_prep(designs[[name]])
+    group <- as.character(whole$variables$ag)
+    for (s in list(whole , subset(whole , ag == group[1]))) {
+      s <- update(s , a = 1 * (y < 12000) , b = 1 * nowater , c = 1 * (binary == 1) , poor = 1 * (2 * a + b + c >= 2))
+      s <- update(s , ca = a * poor , cb = b * poor , cc = c * poor , wa = ca / 2 , wb = cb / 4 , wc = cc / 4 , index = wa + wb + wc)
+      same <- function(type , m) {
+        r <- svyafcdec(md , s , type = type)
+        expect_equal(unname(coef(r)) , as.numeric(coef(m)) , info = paste(name , type))
+        expect_equal(as.numeric(vcov(r)) , as.numeric(vcov(m)) , info = paste(name , type))
+      }
+      same("raw" , svymean(~ a + b + c , s))
+      same("censored" , svymean(~ ca + cb + cc , s))
+      same("poor" , svyratio(~ ca + cb + cc , ~ poor , s , covmat = TRUE))
+      same("contribution" , svyratio(~ wa + wb + wc , ~ index , s , covmat = TRUE))
+      m <- svymean(~ poor + index , s)
+      r <- svyafc(md , s)
+      expect_equal(unname(coef(r)[c(1 , 3)]) , as.numeric(coef(m)) , info = name)
+      expect_equal(as.numeric(vcov(r)[c(1 , 3) , c(1 , 3)]) , as.numeric(vcov(m)) , info = name)
+    }
+  }
+})
+
+test_that("the scales of the linearized variables" , {
+  scales <- c("linearized" , "influence" , "hampel" , "rif")
+  md <- multidimensional(list(y = 10000 , nowater = TRUE , school = "primary") , blocks = list(money = "y" , other = c("nowater" , "school")) , k = 1)
+  calls <- list(
+    list(type = "contribution") , list(type = "contribution" , level = "block") , list(type = "raw") ,
+    list(type = "censored") , list(type = "poor") , list(type = "subgroup" , subgroup = ~ rb090)
+  )
+  for (d in afc_designs()) {
+    s <- subset(d , ag == "old")
+    inside <- unname(1 * (weights(s , "sampling") != 0))
+    w <- weights(d , "sampling")
+    N <- sum(w * inside)
+    for (call in calls) {
+      f <- function(...) do.call(svyafcdec , c(list(md , s) , call , list(...)))
+      z <- lapply(stats::setNames(scales , scales) , function(scale) {
+        a <- f(return.if = scale)
+        expect_equal(intersect(names(attributes(a)) , scales) , scale)
+        expect_equal(numbers(a) , numbers(f()))
+        unname(as.matrix(attr(a , scale)))
+      })
+      info <- paste(unlist(call[c("type" , "level")]) , collapse = " ")
+      expect_equal(z$linearized , unname(attr(f(linearized = TRUE) , "linearized")) , info = info)
+      expect_equal(z$influence , z$linearized * w , info = info)
+      expect_equal(z$hampel , N * z$linearized , info = info)
+      expect_equal(z$rif , z$hampel + outer(inside , unname(coef(f()))) , info = info)
+      # the weighted mean of the last one is the estimate
+      expect_equal(colSums(z$rif * w) / N , unname(coef(f())) , info = info)
+      if (!has_replicates(d)) expect_equal(as.numeric(SE(svytotal(z$linearized , d))) , unname(SE(f())) , info = info)
+    }
+  }
+})
+
 test_that("contributions with gaps, and with a function of the count" , {
   d <- afc_designs()$linearized
   md <- multidimensional(list(y = 10000 , wealth = 9000) , weights = c(2 , 1) , k = 2)
@@ -215,6 +285,10 @@ test_that("arguments, warnings, printed output and linearized variables" , {
   expect_error(svyafcdec(md , d , k = 1:2) , "only one value")
   expect_error(svyafcdec(md , d , g = 1) , "only numeric")
   expect_error(svyafcdec(~ y , d , cutoffs = list(1)) , "multidimensional")
+  expect_error(svyafcdec(md , d , type = "subgroup" , subgroup = "ag") , "must be a formula")
+  f <- function(c) c ^ 2
+  expect_output(print(svyafcdec(md , d , k = 0 , type = "subgroup" , subgroup = ~ ag , count_fun = f)) , "Contribution of each subgroup to the index")
+  expect_output(print(svyafcdec(md , afc_designs()$replicates , return.replicates = TRUE)) , "Contribution of each dimension")
   # raw rates do not use k, so there is no warning without it
   expect_silent(svyafcdec(afc_dimensions() , d , type = "raw"))
   expect_warning(svyafcdec(afc_dimensions() , d) , "`k` was not set" , fixed = TRUE)
@@ -280,5 +354,6 @@ test_that("the graphs run, and leave the margins as they were" , {
   expect_silent(plot(svyafcdec(md , d , type = "subgroup" , subgroup = ~ ag)))
   expect_silent(plot(svyafcdec(md , afc_designs()$replicates , return.replicates = TRUE)))
   expect_error(plot(svyafc(multidimensional(list(ym = 1e4) , k = 1) , d)) , "nothing to draw")
+  expect_error(plot(svyafcdec(multidimensional(list(ym = 1e4) , k = 1) , d)) , "nothing to draw")
   expect_equal(graphics::par("mar") , old)
 })

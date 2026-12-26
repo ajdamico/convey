@@ -12,3 +12,14 @@ test_that("densfun returns a density" , {
   h <- sqrt(sum(x$w * (x$Y - weighted.mean(x$Y , x$w)) ^ 2) / N) / N ^ 0.2
   expect_equal(as.numeric(a) , sum(x$w * dnorm((3 - x$Y) / h)) / (N * h))
 })
+
+test_that("densfun: missing values, bandwidth and errors" , {
+  y <- c(NA , x$Y[-1])
+  d <- update(design , Y2 = y)
+  expect_true(is.na(densfun(~ Y2 , d , x = 3)))
+  expect_equal(densfun(~ Y2 , d , x = 3 , na.rm = TRUE) , densfun(~ Y2 , subset(d , !is.na(Y2)) , x = 3))
+  expect_equal(as.numeric(densfun(~ Y , design , x = 3 , h = 2)) , mean(dnorm((3 - x$Y) / 2)) / 2)
+  # the density of the total of the incomes
+  expect_equal(as.numeric(densfun(~ Y , design , x = 3 , h = 2 , FUN = "big_s")) , sum(x$w * x$Y * dnorm((3 - x$Y) / 2)) / 2)
+  expect_error(densfun(~ Y , design , x = 3 , FUN = "f") , "valid choices")
+})

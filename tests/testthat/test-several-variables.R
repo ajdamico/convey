@@ -75,6 +75,52 @@ test_that("svyby() and the design effects" , {
   }
 })
 
+test_that("three variables, with svyby() and in databases" , {
+  skip_if_not_installed("RSQLite")
+  x <- small_sample()
+  x$y3 <- x$y1 * 1.1 + x$age * 10
+  for (v in c("db040" , "rb090")) x[[v]] <- as.character(x[[v]])
+  file <- tempfile(fileext = ".db")
+  con <- DBI::dbConnect(RSQLite::SQLite() , file)
+  DBI::dbWriteTable(con , "small" , x[c("rb030" , "db040" , "rb050" , "rb090" , "age" , "y1" , "y2" , "y3")])
+  DBI::dbDisconnect(con)
+  linearized <- svydesign(~ rb030 , strata = ~ db040 , weights = ~ rb050 , data = x)
+  database <- svydesign(~ rb030 , strata = ~ db040 , weights = ~ rb050 , data = "small" , dbname = file , dbtype = "SQLite")
+  on.exit({
+    close(database)
+    unlink(file)
+  })
+  designs <- lapply(
+    list(linearized = linearized , replicates = with_seed(4 , as.svrepdesign(linearized , type = "bootstrap" , replicates = 30)) , database = database) ,
+    convey_prep
+  )
+  formulas <- list(~ y1 , ~ y2 , ~ y3)
+  for (k in names(designs)) for (name in names(one_number())) {
+    d <- designs[[k]]
+    f <- one_number()[[name]]
+    info <- paste(k , name)
+    all <- f(~ y1 + y2 + y3 , d)
+    one <- lapply(formulas , f , d)
+    expect_named(coef(all) , c("y1" , "y2" , "y3") , info = info)
+    expect_equal(as.numeric(coef(all)) , vapply(one , function(a) coef(a)[[1]] , 0) , info = info)
+    expect_equal(as.numeric(SE(all)) , vapply(one , function(a) SE(a)[[1]] , 0) , info = info)
+    # the covariance of two variables does not depend on the third
+    expect_same_scale(unname(vcov(all)[c(1 , 3) , c(1 , 3)]) , unname(vcov(f(~ y1 + y3 , d))) , info = info)
+    # the threshold is not of a domain, and the pay gap compares the domains
+    if (name %in% c("arpt" , "gpg")) next
+    by <- svyby(~ y1 + y2 + y3 , ~ rb090 , d , f , covmat = TRUE)
+    for (j in 1:3) {
+      i <- 2 * j - 1:0
+      single <- svyby(formulas[[j]] , ~ rb090 , d , f , covmat = TRUE)
+      expect_equal(as.numeric(coef(by)[i]) , as.numeric(coef(single)) , info = info)
+      expect_same_scale(unname(vcov(by)[i , i]) , unname(vcov(single)) , info = info)
+    }
+    # the covariances between the variables, in one domain
+    domain <- f(~ y1 + y2 + y3 , subset(d , rb090 == "female"))
+    expect_same_scale(unname(vcov(by)[c(1 , 3 , 5) , c(1 , 3 , 5)]) , unname(vcov(domain)) , info = info)
+  }
+})
+
 test_that("decompositions and the lorenz curve accept only one variable" , {
   for (name in names(decompositions()))
     expect_error(decompositions()[[name]](~ y1 + y2 , small_ready()$linearized) , "only one variable" , info = name)

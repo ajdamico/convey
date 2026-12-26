@@ -30,6 +30,8 @@ This version brings the multidimensional poverty measures. The results of the ot
 ## Tests
 
 * New files for `multidimensional()`, its `summary()`, `svyafc()` and `svyafcdec()`. They include the examples of Alkire and others (2015, box 5.5 and tables 5.3, 5.4, 5.6 and 7.2), and the results of the functions of the branch `svyafc`, stored in `reference-svyafc.rds` and `reference-svyafcdec.rds`, to `1e-10`. `test-quick.R`, which also runs on CRAN, has one more test, of `svyafc()`.
+* `test-properties.R` checks properties that the measures must have, whatever the way they are computed: the unit of the incomes, repeated populations, transfers from the rich to the poor, and the focus and monotonicity of poverty measures, including the ones of `svyafc()`.
+* `test-designs.R` checks calibrated weights, strata with only one cluster, and variables created by `update()` in databases.
 
 # convey 1.3.1
 

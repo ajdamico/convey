@@ -72,6 +72,20 @@ test_that("blocks as a list" , {
   expect_error(example_object(blocks = unlist(by.block)) , "use a list in blocks=")
 })
 
+test_that("thresholds with options that do not go together" , {
+  wrong <- function(...) multidimensional(list(a = list(...)))
+  expect_error(wrong(deprived = "x" , strict = FALSE) , "cannot have other elements")
+  expect_error(wrong(type_thresh = "abs") , "`abs_thresh` is needed")
+  expect_error(wrong(type_thresh = "relm" , abs_thresh = 1) , '`abs_thresh` is only for')
+  expect_error(wrong(type_thresh = "relm" , quantiles = 0.5) , '`quantiles` is only for')
+  expect_error(wrong(type_thresh = "relq" , percent = -1) , "positive number")
+  expect_error(example_object(blocks = c("a" , "b")) , "one block for each dimension")
+  expect_error(example_object(blocks = c("a" , "b" , "" , "b")) , "missing or empty")
+  expect_error(example_object(k = "a") , "one number")
+  expect_error(update(example_object() , 2) , "must have names")
+  expect_identical(example_object()[] , example_object())
+})
+
 test_that("k and na.rm" , {
   expect_error(example_object(k = 5) , "k = 5 is above 4.*a number between 0 and 4")
   expect_error(example_object(k = -1) , "between")
@@ -97,6 +111,10 @@ test_that("print() and as.data.frame()" , {
   expect_output(print(example_object(weights = rep(0.25 , 4))) , "k goes from 0 to 1, the total")
   expect_output(print(update(md , income = relq(strict = FALSE))) , "<= 60%")
   expect_output(print(update(md , income = ~ z)) , "< z")
+  expect_output(print(update(md , income = relq(quantiles = 0.25))) , "quantile 0.25")
+  expect_output(print(example_object(na.rm = "omit")) , "are left out")
+  expect_output(print(example_object(na.rm = "not deprived")) , "counts as no deprivation")
+  expect_output(print(multidimensional(list(a = 1) , blocks = list(one = "a"))) , "1 dimension in 1 block\n")
   many <- multidimensional(stats::setNames(as.list(1:51) , paste0("v" , 1:51)))
   expect_output(print(many) , "and 31 more dimensions")
   expect_false(any(grepl("more dimensions" , capture.output(print(many , n = 51)))))
@@ -183,4 +201,37 @@ test_that("nobody or everybody deprived in a dimension gives a warning, about th
   expect_warning(svyafc(multidimensional(list(y = 1e9 , nowater = TRUE) , k = 1) , d) , "everybody is deprived in `y`")
   d <- update(d , group = ifelse(y < 9000 , "poor" , "rich"))
   expect_silent(svyafc(multidimensional(list(y = 9000 , nowater = TRUE) , k = 1) , subset(d , group == "rich")))
+})
+
+test_that("variables of other types" , {
+  d <- afc_designs()$linearized
+  labelled <- function(x , class) structure(as.numeric(x) , class = class , labels = c(no = 0 , yes = 1))
+  d <- update(
+    d , text = as.character(water) , haven = labelled(nowater , c("haven_labelled" , "vctrs_vctr" , "double")) ,
+    hmisc = labelled(nowater , "labelled") , date = as.Date("2020-01-01") + seq_along(y) , complex = complex(real = y)
+  )
+  f <- function(...) svyafc(multidimensional(list(...) , k = 0) , d)
+  # text and ordered factors give the same as a factor
+  a <- f(water = list(deprived = c("well" , "river")))
+  expect_equal(numbers(f(text = list(deprived = c("well" , "river")))) , numbers(a))
+  for (category in c("well" , "river" , "pipe")) {
+    share <- coef(svymean(~ one , update(d , one = 1 * (text == category))))[[1]]
+    expect_equal(coef(f(text = list(deprived = category)))[["H"]] , share)
+    expect_equal(coef(f(water = list(deprived = category)))[["H"]] , share)
+  }
+  expect_equal(numbers(f(school = list(deprived = "none"))) , numbers(f(school = "primary")))
+  expect_error(f(haven = TRUE) , "`haven`: is a 'labelled' variable")
+  expect_error(f(hmisc = 1) , "`hmisc`: is a 'labelled' variable")
+  expect_error(f(text = list(deprived = "lake")) , "category \"lake\" does not exist")
+  expect_error(f(water = list(deprived = c("lake" , "well" , "sea"))) , "categories \"lake\", \"sea\" do not exist")
+  expect_error(f(text = "well") , "not ordered")
+  expect_error(f(text = 1) , "is text, use list")
+  expect_error(f(nowater = 1) , "is logical, use TRUE or FALSE")
+  expect_error(f(nowater = list(deprived = "a")) , "is logical, use TRUE or FALSE")
+  expect_error(f(water = TRUE) , "is a factor, use list")
+  expect_error(f(school = 1) , "is an ordered factor, use the name of a level")
+  expect_error(f(date = 18300) , "`date`: is of a type that is not supported")
+  expect_error(f(complex = 1) , "of a type that is not supported")
+  # all the problems in one message
+  expect_error(f(water = 1 , nowater = 1) , "`water`.*`nowater`")
 })
