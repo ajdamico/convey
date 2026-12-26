@@ -505,14 +505,18 @@ svyby.convey.design <-
       infs <- do.call(cbind , infs)
 
       if (covmat) {
-        vv <-
-          survey::svyrecvar(
-            infs ,
-            design$cluster ,
-            design$strata ,
-            design$fpc ,
-            postStrata = design$postStrata
-          )
+        # an estimate that does not exist in a domain has no covariances
+        exists <- colSums(!is.finite(infs)) == 0
+        vv <- matrix(NA_real_ , ncol(infs) , ncol(infs))
+        if (any(exists))
+          vv[exists , exists] <-
+            survey::svyrecvar(
+              infs[, exists , drop = FALSE] ,
+              design$cluster ,
+              design$strata ,
+              design$fpc ,
+              postStrata = design$postStrata
+            )
         # survey orders the estimates of svyby objects by statistic, then by domain
         n.group <- if (drop.empty.groups) length(groups) else nlevels(byfactor)
         pos <- if (drop.empty.groups) seq_along(groups) else groups
@@ -524,6 +528,13 @@ svyby.convey.design <-
 
       if (influence) attr(rval , "influence") <- infs
 
+    }
+
+    # the replicates of an estimate that does not exist have no meaning
+    if (covmat && is.rep) {
+      missings <- which(is.na(coef(rval)))
+      attr(rval , "var")[missings ,] <- NA
+      attr(rval , "var")[, missings] <- NA
     }
 
     if (length(unique(thresholds)) == 1) attr(rval , "thresh") <- thresholds[[1]]

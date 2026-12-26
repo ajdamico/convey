@@ -2,6 +2,10 @@
 
 Development version of the multidimensional measures. The results of the other functions do not change.
 
+## Covariances between domains
+
+* In `svyby()` with `covmat = TRUE`, an estimate that does not exist in a domain has missing covariances, and the ones of the other estimates are computed.
+
 # convey 1.3.1
 
 This version only changes the tests. The functions are the ones of version 1.3.0, and so are the results.
