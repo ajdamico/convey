@@ -16,6 +16,7 @@ svygini(formula, design, ...)
   deff = FALSE,
   linearized = FALSE,
   influence = FALSE,
+  estimator = c("osier", "eurostat"),
   ...
 )
 
@@ -26,6 +27,7 @@ svygini(formula, design, ...)
   deff = FALSE,
   linearized = FALSE,
   return.replicates = FALSE,
+  estimator = c("osier", "eurostat"),
   ...
 )
 
@@ -46,6 +48,8 @@ svygini(formula, design, ...)
 
 \item{influence}{Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.}
 
+\item{estimator}{Which estimator should be used? \code{"osier"} (the default) is the one of Osier (2009). \code{"eurostat"} is the one of Eurostat, which does not depend on the scale of the weights. See the section \emph{Estimators}.}
+
 \item{return.replicates}{Return the replicate estimates?}
 }
 \value{
@@ -57,6 +61,17 @@ Estimate the Gini coefficient, an inequality measure
 \details{
 you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 }
+\section{Estimators}{
+
+Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size and \eqn{\hat{Y} = \sum_k w_k y_k} the estimated total income. With the people sorted by income, let \eqn{R_k} be the sum of the weights up to person \eqn{k}. The default estimator, \code{"osier"}, is the one in the program of Osier (2009):
+\deqn{\hat{G} = \frac{\sum_k ( 2 R_k - 1 ) w_k y_k}{\hat{N} \hat{Y}} - 1}
+With \code{estimator = "eurostat"}, the weight of each person takes the place of the 1:
+\deqn{\hat{G} = \frac{\sum_k ( 2 R_k - w_k ) w_k y_k}{\hat{N} \hat{Y}} - 1}
+This is the estimator of equation 6 of Langel and Tille (2013), with the linearized variable of their equation 12, and the one of equation 10 of Alfons and Templ (2013), who follow Eurostat.
+
+The two estimators are equal if all the weights are one. Otherwise, their difference is \eqn{\sum_k w_k ( w_k - 1 ) y_k / ( \hat{N} \hat{Y} )}, which is small in large samples, but can be large in small domains. If all the weights are multiplied by a constant, for example so that their mean is one, \code{"osier"} gives a different result, and \code{"eurostat"} gives the same one.
+}
+
 \examples{
 library(survey)
 library(laeken)
@@ -67,6 +82,9 @@ des_eusilc <- svydesign( ids = ~rb030 , strata = ~db040 ,  weights = ~rb050 , da
 des_eusilc <- convey_prep(des_eusilc)
 
 svygini( ~eqincome , design = des_eusilc )
+
+# estimator that does not depend on the scale of the weights
+svygini( ~eqincome , design = des_eusilc , estimator = "eurostat" )
 
 # replicate-weighted design
 des_eusilc_rep <- as.svrepdesign( des_eusilc , type = "bootstrap" )
@@ -120,6 +138,14 @@ ISSN 1864-3361, URL \url{https://ojs.ub.uni-konstanz.de/srm/article/view/369}.
 Jean-Claude Deville (1999). Variance estimation for complex statistics and estimators:
 linearization and residual techniques. Survey Methodology, 25, 193-203,
 URL \url{https://www150.statcan.gc.ca/n1/en/catalogue/12-001-X19990024882}.
+
+Andreas Alfons and Matthias Templ (2013). Estimation of social exclusion indicators from
+complex surveys: the R package laeken. \emph{Journal of Statistical Software}, Vol.54, No.15,
+pp. 1-25, URL \doi{10.18637/jss.v054.i15}.
+
+Matti Langel and Yves Tille (2013). Variance estimation of the Gini index: revisiting a
+result several times published. \emph{Journal of the Royal Statistical Society: Series A},
+Vol.176, No.2, pp. 521-540, URL \doi{10.1111/j.1467-985X.2012.01048.x}.
 }
 \seealso{
 \code{\link{svyarpr}}
