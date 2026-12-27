@@ -15,7 +15,7 @@
 #' @details
 #' All the results are point estimates, without standard errors. They do not tell whether the differences between groups or between values of \code{k} are larger than the sampling error. For that, use \code{\link{svyafc}}.
 #'
-#' With \code{type = "k"}, there is one row for each value of \code{k} that gives a different result: the counts that the weights can produce. Any \code{k} between two of them gives the result of the larger one. Each row has the combinations of deprivations that make a person poor and, if there is a design, the poverty rate (\code{H}), the intensity (\code{A}) and the adjusted headcount ratio (\code{M0}). If there are more than 20 of these counts, the table has 12 values, equally spaced, without the combinations. With \code{by}, it has the estimates of each group, and says for which values of \code{k} the order of the groups by \code{M0} stays the same.
+#' With \code{type = "k"}, there is one row for each value of \code{k} that gives a different result: the counts that the weights can produce. Any \code{k} between two of them gives the result of the larger one. Each row has the combinations of deprivations that make a person poor and, if there is a design, the poverty rate (\code{H}), the intensity (\code{A}) and the adjusted headcount ratio (\code{M0}). If there are more than 20 of these counts, the combinations are left out. If there are more than 60, or too many combinations to compute, the table only has some values: 12 equally spaced ones and the \code{k} of \code{object}. Other values can then give other results, and a line below the table says so. With \code{by}, it has the estimates of each group, and says for which values of \code{k} the order of the groups by \code{M0} stays the same.
 #'
 #' The table does not recommend a value. Which deprivations make a person poor is a normative choice. The global Multidimensional Poverty Index uses one third of the total weight (Alkire and others, 2015, section 5.6). With one block for each dimension of that index, it is \code{k = 1}.
 #'
@@ -112,14 +112,19 @@ summary.multidimensional <-
 # the values of k that make a difference. only the weights matter, so dimensions with the
 # same weight are counted together, in classes.
 #   k      the values
-#   who    who is poor with each one, or NULL if there are too many
-k_values <- function(md , most = 20) {
+#   who    who is poor with each one, or NULL if there are more than `described`
+#   exact  if FALSE, there are too many values, and k has only some: 12 equally spaced ones
+#          and the k of the object
+k_values <- function(md , described = 20 , most = 60) {
   w <- weights(md)
   total <- sum(w)
   tolerance <- count_tolerance(total)
   class <- match(signif(w , 10) , unique(signif(w , 10)))
   sizes <- as.vector(table(class))
-  grid <- list(k = total * seq_len(12) / 12 , who = NULL)
+  spaced <- total * seq_len(12) / 12
+  chosen <- attr(md , "k")
+  if (!is.na(chosen) && chosen > tolerance && all(abs(spaced - chosen) > tolerance)) spaced <- sort(c(spaced , chosen))
+  grid <- list(k = spaced , who = NULL , exact = FALSE)
   if (prod(sizes + 1) > 5000) return(grid)
 
   # number of deprivations in each class, in all the combinations
@@ -130,7 +135,8 @@ k_values <- function(md , most = 20) {
   k <- sort(sums[sums > tolerance])
   k <- k[c(TRUE , diff(k) > tolerance)]
   if (length(k) > most) return(grid)
-  list(k = k , who = vapply(k , function(z) who_is_poor(z , combinations , sums , value , class , names(w) , tolerance) , ""))
+  who <- if (length(k) <= described) vapply(k , function(z) who_is_poor(z , combinations , sums , value , class , names(w) , tolerance) , "")
+  list(k = k , who = who , exact = TRUE)
 }
 
 # the smallest combinations of deprivations that reach k, in words
@@ -166,7 +172,7 @@ who_is_poor <- function(k , combinations , sums , value , class , labels , toler
 summary_k <- function(md , afc = NULL , by = NULL , design = NULL , cutoffs = k_values(md)) {
   table <- data.frame(k = cutoffs$k)
   if (!is.null(cutoffs$who)) table$who <- cutoffs$who
-  if (is.null(afc)) return(list(table = table))
+  if (is.null(afc)) return(list(table = table , exact = cutoffs$exact))
 
   estimates <- function(rows) {
     m <- afc_estimates(afc_means(afc$values[rows , , drop = FALSE] , afc$w[afc$rows][rows]))
@@ -174,7 +180,7 @@ summary_k <- function(md , afc = NULL , by = NULL , design = NULL , cutoffs = k_
     m <- matrix(m , ncol = 3 , byrow = TRUE , dimnames = list(NULL , c("H" , "A" , "M0")))
     as.data.frame(m)
   }
-  if (is.null(by)) return(list(table = cbind(table , estimates(TRUE)) , missing = afc$missing , na.rm = afc$na.rm))
+  if (is.null(by)) return(list(table = cbind(table , estimates(TRUE)) , exact = cutoffs$exact , missing = afc$missing , na.rm = afc$na.rm))
 
   groups <- model.frame(by , design$variables , na.action = na.pass)[afc$rows , , drop = FALSE]
   group <- droplevels(interaction(groups))
@@ -186,7 +192,7 @@ summary_k <- function(md , afc = NULL , by = NULL , design = NULL , cutoffs = k_
   M0 <- matrix(results$M0 , ncol = length(levels))
   # equal values in two groups have no order, so rounding errors must not give one
   orders <- apply(M0 , 1 , function(m) if (anyNA(m)) NA else paste(rank(-round(m , 12) , ties.method = "min") , collapse = " "))
-  list(table = results , who = table , orders = orders , missing = afc$missing , na.rm = afc$na.rm)
+  list(table = results , exact = cutoffs$exact , who = table , orders = orders , missing = afc$missing , na.rm = afc$na.rm)
 }
 
 
@@ -287,7 +293,8 @@ print.summary.multidimensional <- function(x , n = if (x$type == "overlap") 10 e
       print(x$table[shown , shown , drop = FALSE])
       if (ncol(x$table) > length(shown)) cat("... and" , ncol(x$table) - length(shown) , "more dimensions (use n = to show them)\n")
       cat("\nPeople, by number of missing dimensions\n\n")
-      t <- x$people
+      # without the numbers of missing dimensions that nobody has
+      t <- x$people[x$people$people > 0 | x$people$missing == 0 , ]
       t$share <- share(t$share , 1)
       print(t , row.names = FALSE)
       cat("\nPeople used with each choice of na.rm\n\n")
@@ -354,6 +361,7 @@ print_k <- function(x) {
       cat("order of the groups by M0: the same within each of these ranges of k: " , paste(text , collapse = "; ") , "\n" , sep = "")
   }
   if (!is.na(row)) cat("\n* the k of the object, " , number(chosen) , "\n" , sep = "")
+  if (!x$exact) cat("\nthese are only some of the values of k. others can give other results: see svyafc( md , design , k = )\n")
   if (!is.null(x$na.rm) && x$na.rm != "keep") cat("\n" , missing_text(x$missing) , "\n" , sep = "")
   if (!is.null(x$na.rm) && x$na.rm == "keep" && x$missing$people > 0)
     cat("\n" , x$missing$people , ' people have a missing dimension, so the estimates are NA. see type = "missing", and na.rm=.\n' , sep = "")
@@ -474,15 +482,18 @@ plot.summary.multidimensional <- function(x , ...) {
   invisible(x)
 }
 
-# estimates by k, as steps: the result does not change between two values of the table
+# estimates by k, as steps: the result does not change between two values of the table, if it
+# has all of them
 plot_k <- function(x , ...) {
   t <- x$table
   if (is.null(t$H)) stop("the graph of the estimates by k needs a design, such as in summary( md , design ).")
   k <- unique(t$k)
   chosen <- attr(x$md , "k")
-  # the points are the values of the table, at the end of each step
+  # the points are the values of the table, at the end of each step. if the table has only
+  # some of the values, where the other steps are is not known, so lines join the points
   steps <- function(y , color) {
-    graphics::lines(c(0 , k) , c(y[1] , y) , type = "S" , col = color , lwd = 2)
+    if (x$exact) graphics::lines(c(0 , k) , c(y[1] , y) , type = "S" , col = color , lwd = 2)
+    else graphics::lines(k , y , col = color , lwd = 2)
     graphics::points(k , y , pch = 19 , col = color)
   }
   frame <- function(top , main , ylab) {

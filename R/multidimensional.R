@@ -299,7 +299,20 @@ check_na <- function(na.rm) {
 
 # numbers in the text of messages and tables
 number <- function(x , digits = 4) vapply(x , function(z) format(signif(z , digits) , scientific = FALSE , trim = TRUE) , "")
-share <- function(x , digits = 0) ifelse(is.na(x) , "NA" , paste0(formatC(100 * x , format = "f" , digits = digits) , "%"))
+# a share that is not zero or one is never shown as 0% or 100%, but as <0.1% or >99.9%
+share <- function(x , digits = 0) {
+  if (length(x) == 0) return(character(0))
+  text <- paste0(formatC(100 * x , format = "f" , digits = digits) , "%")
+  unit <- 10 ^ -digits
+  end <- function(z) paste0(formatC(z , format = "f" , digits = digits) , "%")
+  # the tolerance is for sums that are zero or one except for rounding errors
+  small <- !is.na(x) & x > 1e-12 & text == end(0)
+  large <- !is.na(x) & x < 1 - 1e-12 & text == end(100)
+  text[small] <- paste0("<" , end(unit))
+  text[large] <- paste0(">" , end(100 - unit))
+  text[is.na(x)] <- "NA"
+  text
+}
 
 # who is poor, in words
 poor_rule <- function(k , weights) {
@@ -384,7 +397,7 @@ print.multidimensional <- function(x , n = 20 , ...) {
 # between the names and the weights.
 print_dimensions <- function(tab , columns , n = 20) {
   weight <- formatC(tab$weight , format = "f" , digits = weight_digits(tab$weight))
-  body <- c(list(dimension = tab$dimension) , columns , list(weight = weight , share = share(tab$share)))
+  body <- c(list(dimension = tab$dimension) , columns , list(weight = weight , share = share(tab$share , 1)))
   body <- as.data.frame(body , optional = TRUE , stringsAsFactors = FALSE)
   shown <- seq_len(nrow(tab))
   if (!is.null(tab$block)) shown <- order(match(tab$block , unique(tab$block)))
@@ -401,7 +414,7 @@ print_dimensions <- function(tab , columns , n = 20) {
       header <- empty
       header$dimension <- last
       header$weight <- formatC(sum(tab$weight[these]) , format = "f" , digits = weight_digits(tab$weight))
-      header$share <- share(sum(tab$share[these]))
+      header$share <- share(sum(tab$share[these]) , 1)
       lines[[length(lines) + 1]] <- header
     }
     line <- as.list(body[i , ])
@@ -412,7 +425,7 @@ print_dimensions <- function(tab , columns , n = 20) {
     total <- empty
     total$dimension <- "total"
     total$weight <- formatC(sum(tab$weight) , format = "f" , digits = weight_digits(tab$weight))
-    total$share <- "100%"
+    total$share <- share(1 , 1)
     lines[[length(lines) + 1]] <- total
   }
   cells <- vapply(names(body) , function(v) c(v , vapply(lines , function(l) l[[v]] , "")) , character(length(lines) + 1))
@@ -584,16 +597,15 @@ check_dimension <- function(y , spec , domain , full , gaps) {
     else if (is.character(y)) "text" else if (is.logical(y)) "logical"
     else if (is.numeric(y)) "numeric" else "of a type that is not supported"
   result <- function(x , integer = FALSE) list(x = x , integer = integer)
-  advice <-
+  right <-
     switch(
       kind ,
-      "an ordered factor" = "use the name of a level" ,
-      "a factor" = , "text" = "use list( deprived = )" ,
-      logical = "use TRUE or FALSE" ,
-      numeric = "use a number, or TRUE or FALSE if it is 0/1" ,
-      "convert it first"
+      "an ordered factor" = "the name of a level" ,
+      "a factor" = , "text" = "list( deprived = ), with the categories that mean deprivation" ,
+      logical = "TRUE or FALSE" ,
+      numeric = "a number, or TRUE or FALSE if it only has 0 and 1"
     )
-  wrong <- paste0("is " , kind , ", " , advice)
+  wrong <- paste0("the variable is " , kind , if (is.null(right)) ". convert it first" else paste0(", so its threshold must be " , right))
 
   if (spec$type %in% c("absolute" , "relative")) {
     if (kind != "numeric") return(wrong)
@@ -603,7 +615,7 @@ check_dimension <- function(y , spec , domain , full , gaps) {
   }
 
   if (spec$type == "ordered") {
-    if (kind %in% c("a factor" , "text")) return("is not ordered, use list( deprived = ), or ordered() with the levels from worst to best")
+    if (kind %in% c("a factor" , "text")) return("the variable is not ordered, so its threshold must be list( deprived = ), with the categories that mean deprivation. to use the name of a level, convert it with ordered(), with the levels from worst to best")
     if (kind != "an ordered factor") return(wrong)
     position <- match(spec$level , levels(y))
     if (is.na(position)) return(paste0("level " , dQuote(spec$level , FALSE) , " does not exist"))

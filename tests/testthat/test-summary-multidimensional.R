@@ -50,6 +50,15 @@ test_that("the estimates by k are the ones of svyafc()" , {
     expect_equal(g$table$M0[g$table$k == 3] , a$M0)
     expect_output(print(g) , "order of the groups by M0")
   }
+  # 8 dimensions in 4 blocks have 22 values of k, and k = 0.5 is one of them
+  x <- with_seed(5 , stats::setNames(lapply(1:8 , function(i) runif(nrow(afc_designs()$linearized)) < 0.6) , paste0("v" , 1:8)))
+  e <- do.call(update , c(list(afc_designs()$linearized) , x))
+  eight <- multidimensional(stats::setNames(rep(list(TRUE) , 8) , names(x)) , blocks = list(a = c("v1" , "v2") , b = c("v3" , "v4" , "v5") , c = c("v6" , "v7") , d = "v8"))
+  s <- summary(eight , e)
+  expect_equal(nrow(s$table) , 22)
+  expect_equal(unname(as.matrix(s$table[c("H" , "A" , "M0")])) , matrix(coef(svyafc(eight , e , k = s$table$k)) , ncol = 3 , byrow = TRUE))
+  expect_true(any(abs(s$table$k - 0.5) < 1e-9))
+
   # the values between two rows give the result of the larger one
   d <- afc_designs()$linearized
   expect_equal(coef(svyafc(md , d , k = 2.4)) , coef(svyafc(md , d , k = 3)))
@@ -80,6 +89,19 @@ test_that("dimensions, missing values and overlap" , {
 
   for (type in c("dimensions" , "missing" , "overlap")) expect_output(print(summary(md , d , type = type)))
   expect_output(print(summary(update(md , na.rm = "keep") , d)) , "estimates are NA")
+
+  # one person with a missing value among all is not shown as 0.0%
+  one <- update(d , few = replace(nowater , 1 , NA))
+  s <- summary(multidimensional(list(few = TRUE , y = 11000)) , one , type = "missing")
+  expect_equal(s$people$people[2] , 1)
+  expect_lt(s$people$share[2] , 0.0005)
+  expect_output(print(s) , ">99.9%.*<0.1%")
+
+  # people without any of the three dimensions: nobody has one or two missing, so the rows of
+  # these numbers are not printed, but they stay in the table
+  s <- summary(multidimensional(list(few = TRUE , few2 = TRUE , few3 = TRUE)) , update(one , few2 = few , few3 = few) , type = "missing")
+  expect_equal(s$people$people , c(nrow(x) - 1 , 0 , 0 , 1))
+  expect_output(print(s) , "\n +0 +[0-9]+ +>99.9%\n +3 +1 +<0.1%\n")
 })
 
 test_that("arguments that do not exist" , {
@@ -106,11 +128,22 @@ test_that("many dimensions, many groups, and the choices of na.rm" , {
   expect_output(print(s) , "and 5 more dimensions")
   expect_output(print(summary(many , d , type = "missing")) , "and 5 more dimensions")
   expect_output(print(summary(many , d , type = "overlap")) , "and 290 more pairs")
+  # more than 20 values are all shown, without the combinations
+  expect_equal(summary(many)$table$k , 1:25)
+  expect_null(summary(many)$table$who)
+  expect_no_match(capture.output(print(summary(many))) , "only some")
   # with too many values, k goes in steps
-  expect_equal(summary(many)$table$k , 25 * 1:12 / 12)
   different <- summary(multidimensional(dims[1:6] , weights = 2 ^ (0:5)) , d)
   expect_equal(different$table$k , 63 * 1:12 / 12)
   expect_null(different$table$who)
+  expect_output(print(different) , "only some of the values of k")
+  # the k of the object is one of them, with its own estimates and not the ones of the next
+  chosen <- update(different$md , k = 7)
+  s <- summary(chosen , d)
+  expect_equal(s$table$k , sort(c(63 * 1:12 / 12 , 7)))
+  expect_equal(unlist(s$table[s$table$k == 7 , c("H" , "A" , "M0")]) , coef(svyafc(chosen , d)) , ignore_attr = TRUE)
+  expect_output(print(s) , "\\* +7 .*the k of the object, 7")
+  expect_equal(summary(update(chosen , k = 63))$table$k , 63 * 1:12 / 12)
 
   md <- afc_dimensions(k = 1)
   expect_error(summary(md , by = ~ ag) , "with a design")

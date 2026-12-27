@@ -26,10 +26,12 @@ names(eusilc) <- tolower(names(eusilc))
 # receiving a housing allowance stands for a problem with the cost of housing
 eusilc$allowance <- eusilc$hy070n > 0
 
-des <- svydesign(ids = ~rb030, strata = ~db040, weights = ~rb050, data = eusilc)
+des <- svydesign(ids = ~db030, strata = ~db040, weights = ~rb050, data = eusilc)
 des <- convey_prep(des)
 adults <- subset(des, age >= 18 & age <= 64)
 ```
+
+The sampling unit in `ids` is the household, `db030`, and not the person, because the income and the allowance are the same for everyone in a household. With one unit for each person, the standard errors would treat these people as independent, and the one of the poverty rate estimated below would be about 20% smaller.
 
 `convey_prep()` runs on the full sample, before `subset()`. The vignette "Domains" explains why.
 
@@ -83,7 +85,17 @@ The argument `na.rm` has the choices: `"keep"`, the default, `"omit"`, which lea
 
 ## Choosing the cutoff
 
-Only some values of `k` make a difference: the sums that the weights can produce. The table has one row for each, with who is poor.
+The results of a cutoff are three numbers. Let $w_i$ be the sampling weight of person $i$, $c_i$ the sum of the weights of the dimensions in which they are deprived, divided by the total weight of the dimensions, and $\rho_i$ an indicator of being poor, equal to 1 if the deprivations add up to `k` or more and to 0 otherwise. The poverty rate, the intensity and the adjusted headcount ratio are
+
+$$H = \frac{\sum_i w_i \rho_i}{\sum_i w_i}$$
+
+$$A = \frac{\sum_i w_i \rho_i c_i}{\sum_i w_i \rho_i}$$
+
+$$M_0 = H A = \frac{\sum_i w_i \rho_i c_i}{\sum_i w_i}$$
+
+$H$ is the share of the population that is poor, and $A$ the average share of the total weight in which the poor are deprived. $H$ does not change if a poor person becomes deprived in one more dimension. $M_0$ does.
+
+Only some values of `k` make a difference: the sums that the weights can produce. The table has one row for each, with who is poor and the three numbers.
 
 ```{r k}
 summary(md, adults)
@@ -97,15 +109,7 @@ md <- update(md, k = 1)
 
 ## Estimating the measures
 
-`svyafc()` returns three estimates with their covariances. Let $w_i$ be the sampling weight of person $i$, $c_i$ the sum of the weights of the dimensions in which they are deprived, divided by the total weight of the dimensions, and $\rho_i$ an indicator of being poor, equal to 1 if the deprivations add up to `k` or more and to 0 otherwise. The poverty rate, the intensity and the adjusted headcount ratio are
-
-$$H = \frac{\sum_i w_i \rho_i}{\sum_i w_i}$$
-
-$$A = \frac{\sum_i w_i \rho_i c_i}{\sum_i w_i \rho_i}$$
-
-$$M_0 = H A = \frac{\sum_i w_i \rho_i c_i}{\sum_i w_i}$$
-
-The rate $H$ does not change if a poor person becomes deprived in one more dimension. $M_0$ does.
+`svyafc()` returns $H$, $A$ and $M_0$ with their standard errors and covariances, which `summary()` does not have:
 
 ```{r afc}
 svyafc(md, adults)
@@ -118,6 +122,8 @@ by_k <- svyafc(md, adults, k = c(0.5, 1, 1.5, 2))
 by_k
 plot(by_k)
 ```
+
+The confidence intervals are drawn, but here they are narrower than the points.
 
 The results also depend on the weights. With a weight of 1 for each dimension, `k = 2` means at least two deprivations, whatever their blocks:
 
