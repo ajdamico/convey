@@ -48,7 +48,7 @@
 #' @section Experimental features:
 #' These were not matched with a published result, and give a warning of class \code{convey_experimental}: relative thresholds, dimensions with \code{strict = FALSE}, any \code{bandwidth} other than \code{"N"}, and \code{count_fun} with \code{k} above 0. See \code{\link{linearized_variables}}.
 #'
-#' The other estimators reproduce the examples of Alkire and others (2015, box 5.5 and table 5.6), and the standard errors are equal to their formulas for simple random samples (equations 8.11, 8.14 and 8.17).
+#' The other estimators reproduce the examples of Alkire and others (2015, box 5.5 and table 5.6), and, in simple random samples, the standard errors of the poverty rate and of the intensity are equal to their formulas (equations 8.14 and 8.17). The variance of the index is their equation 8.11 times \eqn{( n - 1 ) / n}, where \eqn{n} is the number of people in the sample: the equation divides by \eqn{n - 1} twice, and this function by \eqn{n} and by \eqn{n - 1}, the usual variance of a mean.
 #'
 #' @inheritSection linearized_variables Linearized variables and influence functions
 #'

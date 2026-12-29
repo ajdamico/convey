@@ -5,7 +5,7 @@
 \alias{svypoormed.survey.design}
 \alias{svypoormed.svyrep.design}
 \alias{svypoormed.DBIsvydesign}
-\title{Relative median poverty gap}
+\title{Median income of the poor}
 \usage{
 svypoormed(formula, design, ...)
 
@@ -68,7 +68,7 @@ svypoormed(formula, design, ...)
 Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
 }
 \description{
-Estimate the median of incomes less than the at-risk-of-poverty threshold (\code{arpt}).
+Estimate the median income of the people with incomes up to the at-risk-of-poverty threshold (see \code{\link{svyarpt}}). The gap between this median and the threshold is estimated by \code{\link{svyrmpg}}.
 }
 \details{
 the poverty threshold is estimated from the full sample, so you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
@@ -103,7 +103,7 @@ The weighted mean of the recentered influence function is the estimate. For the 
 
 \section{Several variables}{
 
-\code{formula} accepts several variables, such as \code{~ y1 + y2}. The result has one estimate for each variable, and the covariances between them, which \code{\link[survey]{svycontrast}} uses to compute the standard error of a difference. Each estimate and each standard error is the one of the call with that variable alone. With \code{na.rm = TRUE}, each variable drops only its own missing values. The design effects are the ones of each estimate: the elements outside the diagonal of the attribute \code{deff} are missing. The decompositions (\code{\link{svyfgtdec}}, \code{\link{svygeidec}}, \code{\link{svyjdivdec}} and \code{\link{svywattsdec}}) and \code{\link{svylorenz}} accept only one variable.
+\code{formula} accepts several variables, such as \code{~ y1 + y2}. The result has one estimate for each variable (or one curve, in \code{\link{svylorenz}}), and the covariances between them, which \code{\link[survey]{svycontrast}} uses to compute the standard error of a difference. Each estimate and each standard error is the one of the call with that variable alone. With \code{na.rm = TRUE}, each variable drops only its own missing values. The design effects are the ones of each estimate: the elements outside the diagonal of the attribute \code{deff} are missing. The decompositions (\code{\link{svyfgtdec}}, \code{\link{svygeidec}}, \code{\link{svyjdivdec}} and \code{\link{svywattsdec}}) accept only one variable.
 }
 
 \examples{

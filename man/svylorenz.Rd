@@ -16,7 +16,7 @@ svylorenz(formula, design, ...)
   empirical = FALSE,
   plot = TRUE,
   add = FALSE,
-  curve.col = "red",
+  curve.col = NULL,
   ci = TRUE,
   alpha = 0.05,
   na.rm = FALSE,
@@ -34,7 +34,7 @@ svylorenz(formula, design, ...)
   empirical = FALSE,
   plot = TRUE,
   add = FALSE,
-  curve.col = "red",
+  curve.col = NULL,
   ci = TRUE,
   alpha = 0.05,
   na.rm = FALSE,
@@ -48,7 +48,7 @@ svylorenz(formula, design, ...)
 \method{svylorenz}{DBIsvydesign}(formula, design, ...)
 }
 \arguments{
-\item{formula}{a formula specifying the income variable}
+\item{formula}{a formula specifying the income variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})}
 
 \item{design}{a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.}
 
@@ -62,11 +62,11 @@ svylorenz(formula, design, ...)
 
 \item{add}{Should a new curve be plotted on the current graph?}
 
-\item{curve.col}{a string defining the color of the curve.}
+\item{curve.col}{the color of the curve or, with several variables, a vector with one color for each. The default, \code{NULL}, is red for one variable and a different color for each of several.}
 
 \item{ci}{Should the confidence interval be plotted? Defaults to \code{TRUE}.}
 
-\item{alpha}{a number that specifies de confidence level for the graph.}
+\item{alpha}{one minus the confidence level of the intervals in the graph. The default, \code{.05}, gives intervals of 95\%.}
 
 \item{na.rm}{Should cases with missing values be dropped? Defaults to \code{FALSE}.}
 
@@ -105,6 +105,11 @@ With \eqn{A_k} an indicator that is 1 if \eqn{y_k \leq \hat{q}_p} and 0 otherwis
 It is zero for \eqn{p = 0} and \eqn{p = 1}, where the curve is known.
 }
 
+\section{Curves of several variables}{
+
+With several variables, the result has the curve of each one: all the \code{quantiles} of the first variable, then the ones of the second, with names such as \code{y1.L(0.5)}. The covariances are between all of them, so \code{\link[survey]{svycontrast}} can compare two curves at the same quantile. People are sorted by each variable in its own curve. The curves are drawn in the same graph, with a legend, unless \code{add = TRUE}, which draws no legend.
+}
+
 \section{Linearized variables and influence functions}{
 
 Let \eqn{w_k} be the sampling weight of person \eqn{k}, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size of the domain, and \eqn{\hat{\theta}} the estimate. The linearized variable \eqn{z_k} (Deville, 1999) is the derivative of the estimate with respect to the weight of person \eqn{k}. The variance of \eqn{\hat{\theta}} is approximated by the variance of the estimated total \eqn{\sum_k w_k z_k}.
@@ -127,6 +132,11 @@ The weighted mean of the recentered influence function is the estimate. For the 
 \code{return.if} also works in replicate-weighted designs, where \code{influence = TRUE} is ignored. The variance of these designs comes from the replicates, not from the linearized variables.
 }
 
+\section{Several variables}{
+
+\code{formula} accepts several variables, such as \code{~ y1 + y2}. The result has one estimate for each variable (or one curve, in \code{\link{svylorenz}}), and the covariances between them, which \code{\link[survey]{svycontrast}} uses to compute the standard error of a difference. Each estimate and each standard error is the one of the call with that variable alone. With \code{na.rm = TRUE}, each variable drops only its own missing values. The design effects are the ones of each estimate: the elements outside the diagonal of the attribute \code{deff} are missing. The decompositions (\code{\link{svyfgtdec}}, \code{\link{svygeidec}}, \code{\link{svyjdivdec}} and \code{\link{svywattsdec}}) accept only one variable.
+}
+
 \examples{
 
 library(survey)
@@ -143,6 +153,11 @@ des_eusilc_rep <- as.svrepdesign( des_eusilc , type = "bootstrap" )
 des_eusilc_rep <- convey_prep( des_eusilc_rep )
 
 svylorenz( ~eqincome , des_eusilc_rep, seq(0,1,.05), alpha = .01 )
+
+# two curves, and the difference between them at the median
+des_eusilc <- update( des_eusilc , after_transfer = eqincome + 5000 )
+curves <- svylorenz( ~eqincome + after_transfer , des_eusilc, c(.25,.5,.75) )
+svycontrast( curves , c( "eqincome.L(0.5)" = -1 , "after_transfer.L(0.5)" = 1 ) )
 
 \dontrun{
 

@@ -123,8 +123,9 @@ test_that("three variables, with svyby() and in databases" , {
   }
 })
 
-test_that("decompositions and the lorenz curve accept only one variable" , {
-  for (name in names(decompositions()))
+# svylorenz() accepts several, and has its own tests in test-svylorenz.R
+test_that("decompositions accept only one variable" , {
+  for (name in setdiff(names(decompositions()) , "lorenz"))
     expect_error(decompositions()[[name]](~ y1 + y2 , small_ready()$linearized) , "only one variable" , info = name)
 })
 

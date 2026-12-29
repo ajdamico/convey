@@ -1,6 +1,6 @@
 #' J-Divergence Decomposition
 #'
-#' Estimates the group decomposition of the generalized entropy index
+#' Estimate the J-divergence measure of inequality and its decomposition into the inequality within groups and between groups
 #'
 #' @param formula a formula specifying the income variable
 #' @param subgroup a formula specifying the group variable

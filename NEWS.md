@@ -1,3 +1,22 @@
+# convey 2.1.0.9000
+
+## New
+
+* `svylorenz()` accepts several variables, such as `~ y1 + y2`. The result has the curve of each one, with names such as `y1.L(0.5)`, and the covariances between them, so `svycontrast()` gives the standard error of the difference between two curves at a quantile. The curves are drawn in the same graph, with a legend, and `curve.col` can have one color for each. The results with one variable do not change.
+
+## Corrections
+
+* `svylorenz()` returns `NA` if all the incomes are missing, and in `svyby()` with `covmat = TRUE` for the domains with a missing income in linearized designs. It also works if some replicates have nobody from the domain, which are left out, with a warning. Before, the three cases stopped with an error.
+* The confidence intervals in the graph of `svylorenz()` have the level `1 - alpha`: with the default, `alpha = .05`, they are now the estimate plus or minus 1.96 standard errors, a 95% interval. Before, they used 1.645 standard errors, a 90% interval. The estimates and the standard errors do not change.
+
+## Documentation
+
+* The descriptions of `svywatts()`, `svyjdivdec()` and `svypoormed()`, which were the ones of other measures, and the one of `svyqsr()`, which was cut at a percent sign, are corrected. The page of `svyafc()` explains the difference between the variance of the index and equation 8.11 of Alkire and others (2015).
+
+## Tests
+
+* `test-svylorenz.R` compares the curves of two variables with the ones of separate calls, and the standard error of their difference with a calculation by hand. `test-arguments.R` and `test-several-variables.R` do not expect an error from `svylorenz()` with two variables anymore.
+
 # convey 2.1.0
 
 This version completes the multidimensional measures of version 2.0.0 and corrects `svyrmir()`. No other estimate or standard error changes.
