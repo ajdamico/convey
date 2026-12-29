@@ -9,18 +9,27 @@
 #' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
 #' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
 #' @param return.if Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.
+#' @param estimator which estimator should be used? \code{"osier"} (the default) is the one of Osier (2009), and \code{"eurostat"} the one of Eurostat, which does not depend on the scale of the weights. See the section \emph{Formulas}.
 #' @param return.replicates Return the replicate estimates?
 #' @param ... future expansion
 #'
 #' @details this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
 #' @section Formulas:
-#' Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, \eqn{\hat{Y} = \sum_k w_k y_k} the estimated total income, \eqn{r_k = \sum_{j : y_j \leq y_k} w_j} the weight of the people with incomes up to \eqn{y_k}, and \eqn{G_k = \sum_{j : y_j \leq y_k} w_j y_j} their total income. With the people sorted by income and \eqn{R_k} the sum of the weights up to person \eqn{k}, the estimator is
+#' Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, \eqn{\hat{Y} = \sum_k w_k y_k} the estimated total income, \eqn{r_k = \sum_{j : y_j \leq y_k} w_j} the weight of the people with incomes up to \eqn{y_k}, and \eqn{G_k = \sum_{j : y_j \leq y_k} w_j y_j} their total income. With the people sorted by income and \eqn{R_k} the sum of the weights up to person \eqn{k}, the estimator with \code{estimator = "osier"}, the one in the program of Osier (2009), is
 #' \deqn{\hat{G} = \frac{2 \hat{T} - \hat{Y}}{\hat{N} \hat{Y}} - 1 , \quad \hat{T} = \sum_k w_k R_k y_k}
 #' and its linearized variable, in the domain, is
 #' \deqn{z_k = \frac{2 ( \hat{Y} - G_k + r_k y_k + w_k y_k )}{\hat{N} \hat{Y}} - \frac{2 \hat{T} y_k}{\hat{N} \hat{Y}^2} - \frac{\hat{G} + 1}{\hat{N}}}
 #'
-#' Neither the estimate nor the linearized variable depends on the order of the rows, also if some people have the same income. The linearized variables of two people with the same income differ only by the term with their own weights, \eqn{2 w_k y_k / ( \hat{N} \hat{Y} )}, which is very small in large samples.
+#' With \code{estimator = "eurostat"}, the estimator is
+#' \deqn{\hat{G} = \frac{2 \hat{T} - \sum_k w_k^2 y_k}{\hat{N} \hat{Y}} - 1}
+#' and its linearized variable, in the domain, is
+#' \deqn{z_k = \frac{2 ( \hat{Y} - G_k + r_k y_k )}{\hat{N} \hat{Y}} - \frac{( \hat{G} + 1 ) y_k}{\hat{Y}} - \frac{\hat{G} + 1}{\hat{N}}}
+#' This is the estimator of equation 6 of Langel and Tille (2013), with the linearized variable of their equation 12, and the one of equation 10 of Alfons and Templ (2013), who follow Eurostat.
+#'
+#' The two estimators are equal if all the weights are one. Otherwise, \code{"osier"} minus \code{"eurostat"} is \eqn{\sum_k w_k ( w_k - 1 ) y_k / ( \hat{N} \hat{Y} )}, which is small in large samples, but can be large in small domains. If all the weights are multiplied by a constant, for example so that their mean is one, \code{"osier"} gives a different result, and \code{"eurostat"} gives the same one.
+#'
+#' With both estimators, neither the estimate nor the linearized variable depends on the order of the rows, also if some people have the same income. With \code{"eurostat"}, people with the same income have the same linearized variable. With \code{"osier"}, the linearized variables of two people with the same income differ only by the term with their own weights, \eqn{2 w_k y_k / ( \hat{N} \hat{Y} )}, which is very small in large samples.
 #'
 #' @inheritSection linearized_variables Linearized variables and influence functions
 #' @inheritSection linearized_variables Several variables
@@ -39,6 +48,14 @@
 #' linearization and residual techniques. Survey Methodology, 25, 193-203,
 #' URL \url{https://www150.statcan.gc.ca/n1/en/catalogue/12-001-X19990024882}.
 #'
+#' Andreas Alfons and Matthias Templ (2013). Estimation of social exclusion indicators from
+#' complex surveys: the R package laeken. \emph{Journal of Statistical Software}, Vol.54, No.15,
+#' pp. 1-25, URL \doi{10.18637/jss.v054.i15}.
+#'
+#' Matti Langel and Yves Tille (2013). Variance estimation of the Gini index: revisiting a
+#' result several times published. \emph{Journal of the Royal Statistical Society: Series A},
+#' Vol.176, No.2, pp. 521-540, URL \doi{10.1111/j.1467-985X.2012.01048.x}.
+#'
 #' @keywords survey
 #'
 #' @examples
@@ -51,6 +68,9 @@
 #' des_eusilc <- convey_prep(des_eusilc)
 #'
 #' svygini( ~eqincome , design = des_eusilc )
+#'
+#' # estimator that does not depend on the scale of the weights
+#' svygini( ~eqincome , design = des_eusilc , estimator = "eurostat" )
 #'
 #' # replicate-weighted design
 #' des_eusilc_rep <- as.svrepdesign( des_eusilc , type = "bootstrap" )
@@ -111,9 +131,11 @@ svygini.survey.design <-
            linearized = FALSE ,
            influence = FALSE ,
            return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
+           estimator = c("osier" , "eurostat") ,
            ...) {
     # check the arguments and the design
     return.if <- match.arg(return.if)
+    estimator <- match.arg(estimator)
     check_design(design)
 
     # collect income data, with one column for each variable
@@ -134,8 +156,8 @@ svygini.survey.design <-
     estimate <- rep(NA_real_ , length(labels))
     lin <- matrix(0 , nrow(incvar) , length(labels) , dimnames = list(rownames(design$variables) , labels))
     for (v in seq_along(labels)) {
-      estimate[v] <- CalcGini(incvar[, v] , w[, v])
-      lin[, v] <- CalcGini_IF(incvar[, v] , w[, v])
+      estimate[v] <- CalcGini(incvar[, v] , w[, v] , estimator)
+      lin[, v] <- CalcGini_IF(incvar[, v] , w[, v] , estimator)
     }
     lin[w == 0] <- 0
 
@@ -186,9 +208,11 @@ svygini.svyrep.design <-
            linearized = FALSE ,
            return.replicates = FALSE ,
            return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
+           estimator = c("osier" , "eurostat") ,
            ...) {
     # check the arguments and the design
     return.if <- match.arg(return.if)
+    estimator <- match.arg(estimator)
     check_design(design)
 
     # collect income data, with one column for each variable
@@ -215,8 +239,8 @@ svygini.svyrep.design <-
       rows <- rows[order(incvar[rows , v])]
       y <- incvar[rows , v]
 
-      estimate[v] <- CalcGini(y , w[rows , v])
-      qq[[v]] <- replicate_estimates(design , w[, v] , rows , function(wi) CalcGini(y , wi))
+      estimate[v] <- CalcGini(y , w[rows , v] , estimator)
+      qq[[v]] <- replicate_estimates(design , w[, v] , rows , function(wi) CalcGini(y , wi , estimator))
     }
     qq <- do.call(cbind , qq)
     incvar[w == 0] <- 0
@@ -238,7 +262,7 @@ svygini.svyrep.design <-
     if (linearized || return.if != "none" || is.character(deff) || deff) {
       lin <- matrix(0 , nrow(incvar) , length(labels) , dimnames = list(rownames(design$variables) , labels))
       for (v in seq_along(labels))
-        lin[, v] <- CalcGini_IF(incvar[, v] , w[, v])
+        lin[, v] <- CalcGini_IF(incvar[, v] , w[, v] , estimator)
       lin[w == 0] <- 0
     }
 
@@ -287,7 +311,7 @@ svygini.DBIsvydesign <-
 
 # gini estimate function
 CalcGini <-
-  function(y, w) {
+  function(y, w, estimator = "osier") {
     # filter observations
     y <- y[w > 0]
     w <- w[w > 0]
@@ -304,7 +328,8 @@ CalcGini <-
     n <- length(y)
     big_t <- sum(y * w)
     r <- cumsum(w)
-    Num <- sum((2 * r - 1) * y * w)
+    own <- if (estimator == "osier") 1 else w
+    Num <- sum((2 * r - own) * y * w)
     Den <- N * big_t
 
     # gini estimate
@@ -313,7 +338,7 @@ CalcGini <-
   }
 
 # gini linearized function
-CalcGini_IF <- function(y , w) {
+CalcGini_IF <- function(y , w , estimator = "osier") {
   # filter observations
   w.all <- w
   y <- y[w > 0]
@@ -340,10 +365,13 @@ CalcGini_IF <- function(y , w) {
   T2 <- list(value = sum(y * w), lin = y)
   T3 <- list(value = sum(w) , lin = rep(1 , length(y)))
 
-  # get T1
-  list_all <- list(T1 = T1, T2 = T2, T3 = T3)
+  # term subtracted from twice T1
+  T4 <- if (estimator == "osier") T2 else list(value = sum(w ^ 2 * y) , lin = 2 * w * y)
+
+  # get the linearized variable
+  list_all <- list(T1 = T1, T2 = T2, T3 = T3, T4 = T4)
   GINI <-
-    contrastinf(quote((2 * T1 - T2) / (T2 * T3) - 1) , list_all)
+    contrastinf(quote((2 * T1 - T4) / (T2 * T3) - 1) , list_all)
   lingini <- as.numeric(GINI$lin)
 
   # flip back to original order

@@ -62,6 +62,7 @@ one_number <- function(quiet = TRUE)
     isq = function(f , d , ...) svyisq(f , d , alpha = 0.3 , ...) ,
     qsr = function(f , d , ...) svyqsr(f , d , ...) ,
     gini = function(f , d , ...) svygini(f , d , ...) ,
+    gini.eurostat = function(f , d , ...) svygini(f , d , estimator = "eurostat" , ...) ,
     zenga = function(f , d , ...) svyzenga(f , d , ...) ,
     zenga.langel = function(f , d , ...) svyzenga(f , d , estimator = "langel" , ...) ,
     atk = function(f , d , ...) svyatk(f , d , epsilon = 0.5 , ...) ,

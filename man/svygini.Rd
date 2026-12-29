@@ -17,6 +17,7 @@ svygini(formula, design, ...)
   linearized = FALSE,
   influence = FALSE,
   return.if = c("none", "linearized", "influence", "hampel", "rif"),
+  estimator = c("osier", "eurostat"),
   ...
 )
 
@@ -28,6 +29,7 @@ svygini(formula, design, ...)
   linearized = FALSE,
   return.replicates = FALSE,
   return.if = c("none", "linearized", "influence", "hampel", "rif"),
+  estimator = c("osier", "eurostat"),
   ...
 )
 
@@ -50,6 +52,8 @@ svygini(formula, design, ...)
 
 \item{return.if}{Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.}
 
+\item{estimator}{which estimator should be used? \code{"osier"} (the default) is the one of Osier (2009), and \code{"eurostat"} the one of Eurostat, which does not depend on the scale of the weights. See the section \emph{Formulas}.}
+
 \item{return.replicates}{Return the replicate estimates?}
 }
 \value{
@@ -63,12 +67,20 @@ this measure uses only the rows of the domain, so it works on any design. The \c
 }
 \section{Formulas}{
 
-Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, \eqn{\hat{Y} = \sum_k w_k y_k} the estimated total income, \eqn{r_k = \sum_{j : y_j \leq y_k} w_j} the weight of the people with incomes up to \eqn{y_k}, and \eqn{G_k = \sum_{j : y_j \leq y_k} w_j y_j} their total income. With the people sorted by income and \eqn{R_k} the sum of the weights up to person \eqn{k}, the estimator is
+Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, \eqn{\hat{Y} = \sum_k w_k y_k} the estimated total income, \eqn{r_k = \sum_{j : y_j \leq y_k} w_j} the weight of the people with incomes up to \eqn{y_k}, and \eqn{G_k = \sum_{j : y_j \leq y_k} w_j y_j} their total income. With the people sorted by income and \eqn{R_k} the sum of the weights up to person \eqn{k}, the estimator with \code{estimator = "osier"}, the one in the program of Osier (2009), is
 \deqn{\hat{G} = \frac{2 \hat{T} - \hat{Y}}{\hat{N} \hat{Y}} - 1 , \quad \hat{T} = \sum_k w_k R_k y_k}
 and its linearized variable, in the domain, is
 \deqn{z_k = \frac{2 ( \hat{Y} - G_k + r_k y_k + w_k y_k )}{\hat{N} \hat{Y}} - \frac{2 \hat{T} y_k}{\hat{N} \hat{Y}^2} - \frac{\hat{G} + 1}{\hat{N}}}
 
-Neither the estimate nor the linearized variable depends on the order of the rows, also if some people have the same income. The linearized variables of two people with the same income differ only by the term with their own weights, \eqn{2 w_k y_k / ( \hat{N} \hat{Y} )}, which is very small in large samples.
+With \code{estimator = "eurostat"}, the estimator is
+\deqn{\hat{G} = \frac{2 \hat{T} - \sum_k w_k^2 y_k}{\hat{N} \hat{Y}} - 1}
+and its linearized variable, in the domain, is
+\deqn{z_k = \frac{2 ( \hat{Y} - G_k + r_k y_k )}{\hat{N} \hat{Y}} - \frac{( \hat{G} + 1 ) y_k}{\hat{Y}} - \frac{\hat{G} + 1}{\hat{N}}}
+This is the estimator of equation 6 of Langel and Tille (2013), with the linearized variable of their equation 12, and the one of equation 10 of Alfons and Templ (2013), who follow Eurostat.
+
+The two estimators are equal if all the weights are one. Otherwise, \code{"osier"} minus \code{"eurostat"} is \eqn{\sum_k w_k ( w_k - 1 ) y_k / ( \hat{N} \hat{Y} )}, which is small in large samples, but can be large in small domains. If all the weights are multiplied by a constant, for example so that their mean is one, \code{"osier"} gives a different result, and \code{"eurostat"} gives the same one.
+
+With both estimators, neither the estimate nor the linearized variable depends on the order of the rows, also if some people have the same income. With \code{"eurostat"}, people with the same income have the same linearized variable. With \code{"osier"}, the linearized variables of two people with the same income differ only by the term with their own weights, \eqn{2 w_k y_k / ( \hat{N} \hat{Y} )}, which is very small in large samples.
 }
 
 \section{Linearized variables and influence functions}{
@@ -108,6 +120,9 @@ des_eusilc <- svydesign( ids = ~rb030 , strata = ~db040 ,  weights = ~rb050 , da
 des_eusilc <- convey_prep(des_eusilc)
 
 svygini( ~eqincome , design = des_eusilc )
+
+# estimator that does not depend on the scale of the weights
+svygini( ~eqincome , design = des_eusilc , estimator = "eurostat" )
 
 # replicate-weighted design
 des_eusilc_rep <- as.svrepdesign( des_eusilc , type = "bootstrap" )
@@ -160,6 +175,14 @@ ISSN 1864-3361, URL \url{https://ojs.ub.uni-konstanz.de/srm/article/view/369}.
 Jean-Claude Deville (1999). Variance estimation for complex statistics and estimators:
 linearization and residual techniques. Survey Methodology, 25, 193-203,
 URL \url{https://www150.statcan.gc.ca/n1/en/catalogue/12-001-X19990024882}.
+
+Andreas Alfons and Matthias Templ (2013). Estimation of social exclusion indicators from
+complex surveys: the R package laeken. \emph{Journal of Statistical Software}, Vol.54, No.15,
+pp. 1-25, URL \doi{10.18637/jss.v054.i15}.
+
+Matti Langel and Yves Tille (2013). Variance estimation of the Gini index: revisiting a
+result several times published. \emph{Journal of the Royal Statistical Society: Series A},
+Vol.176, No.2, pp. 521-540, URL \doi{10.1111/j.1467-985X.2012.01048.x}.
 }
 \seealso{
 \code{\link{svyarpr}}

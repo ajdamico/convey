@@ -49,6 +49,7 @@ test_that("a population repeated twice" , {
 
 inequality <- list(
   gini = function(d) svygini(~ y , d) ,
+  gini.eurostat = function(d) svygini(~ y , d , estimator = "eurostat") ,
   zenga = function(d) svyzenga(~ y , d) ,
   langel = function(d) svyzenga(~ y , d , estimator = "langel") ,
   atkinson.half = function(d) svyatk(~ y , d , epsilon = 0.5) ,

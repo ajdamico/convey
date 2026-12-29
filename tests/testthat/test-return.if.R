@@ -49,7 +49,7 @@ test_that("the default returns nothing, and the previous arguments are the first
 
 test_that("a regression with only an intercept gives the estimate and its standard error" , {
   d <- small_ready()$linearized
-  for (name in c("gini" , "atk" , "gei" , "jdiv" , "zenga" , "zenga.langel" , "gpg" , "fgt.abs" , "watts.abs" , "fgt.relm")) {
+  for (name in c("gini" , "gini.eurostat" , "atk" , "gei" , "jdiv" , "zenga" , "zenga.langel" , "gpg" , "fgt.abs" , "watts.abs" , "fgt.relm")) {
     a <- one_number()[[name]](~ y1 , d , return.if = "rif")
     d <- update(d , rif = as.vector(attr(a , "rif")))
     fit <- svyglm(rif ~ 1 , d)
