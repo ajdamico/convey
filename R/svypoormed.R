@@ -1,6 +1,6 @@
-#' Relative median poverty gap
+#' Median income of the poor
 #'
-#' Estimate the median of incomes less than the at-risk-of-poverty threshold (\code{arpt}).
+#' Estimate the median income of the people with incomes up to the at-risk-of-poverty threshold (see \code{\link{svyarpt}}). The gap between this median and the threshold is estimated by \code{\link{svyrmpg}}.
 #'
 #'
 #' @param formula a formula specifying the income variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})

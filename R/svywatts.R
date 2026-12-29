@@ -1,6 +1,6 @@
 #' Watts measure of poverty
 #'
-#' Estimate the Watts measure for the cases: \code{alpha=0} headcount ratio and \code{alpha=1} poverty gap index.
+#' Estimate the Watts (1968) poverty index: the mean, over the whole population, of the logarithm of the ratio between the poverty threshold and the income of each poor person, which is zero for the people who are not poor.
 #'
 #' @param formula a formula specifying the income variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.

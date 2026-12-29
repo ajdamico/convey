@@ -84,7 +84,7 @@ svyqsr(formula, design, ...)
 Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
 }
 \description{
-Estimate ratio of the total income received by the highest earners to the total income received by lowest earners, defaulting to 20%.
+Estimate the ratio of the total income received by the highest earners to the total income received by the lowest earners. By default, these are the 20\% with the highest incomes and the 20\% with the lowest.
 }
 \details{
 this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.

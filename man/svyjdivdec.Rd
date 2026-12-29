@@ -60,7 +60,7 @@ svyjdivdec(formula, subgroup, design, ...)
 Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance-covariance matrix and a "\code{statistic}" attribute giving the name of the statistic.
 }
 \description{
-Estimates the group decomposition of the generalized entropy index
+Estimate the J-divergence measure of inequality and its decomposition into the inequality within groups and between groups
 }
 \details{
 this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.

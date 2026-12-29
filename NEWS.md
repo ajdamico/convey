@@ -8,6 +8,10 @@
 
 * `svylorenz()` returns `NA` if all the incomes are missing, and in `svyby()` with `covmat = TRUE` for the domains with a missing income in linearized designs. It also works if some replicates have nobody from the domain, which are left out, with a warning. Before, the three cases stopped with an error.
 
+## Documentation
+
+* The descriptions of `svywatts()`, `svyjdivdec()` and `svypoormed()`, which were the ones of other measures, and the one of `svyqsr()`, which was cut at a percent sign, are corrected. The page of `svyafc()` explains the difference between the variance of the index and equation 8.11 of Alkire and others (2015).
+
 ## Tests
 
 * `test-svylorenz.R` compares the curves of two variables with the ones of separate calls, and the standard error of their difference with a calculation by hand. `test-arguments.R` and `test-several-variables.R` do not expect an error from `svylorenz()` with two variables anymore.

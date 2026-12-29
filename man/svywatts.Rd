@@ -85,7 +85,7 @@ of abs_thresh; if "relq" it is given by percent times the quantile; if "relm" it
 Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
 }
 \description{
-Estimate the Watts measure for the cases: \code{alpha=0} headcount ratio and \code{alpha=1} poverty gap index.
+Estimate the Watts (1968) poverty index: the mean, over the whole population, of the logarithm of the ratio between the poverty threshold and the income of each poor person, which is zero for the people who are not poor.
 }
 \details{
 with a relative threshold (\code{type_thresh = "relq"} or \code{"relm"}), which is estimated from the full sample, you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration. With an absolute threshold, any design works.

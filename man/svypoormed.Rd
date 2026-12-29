@@ -5,7 +5,7 @@
 \alias{svypoormed.survey.design}
 \alias{svypoormed.svyrep.design}
 \alias{svypoormed.DBIsvydesign}
-\title{Relative median poverty gap}
+\title{Median income of the poor}
 \usage{
 svypoormed(formula, design, ...)
 
@@ -68,7 +68,7 @@ svypoormed(formula, design, ...)
 Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
 }
 \description{
-Estimate the median of incomes less than the at-risk-of-poverty threshold (\code{arpt}).
+Estimate the median income of the people with incomes up to the at-risk-of-poverty threshold (see \code{\link{svyarpt}}). The gap between this median and the threshold is estimated by \code{\link{svyrmpg}}.
 }
 \details{
 the poverty threshold is estimated from the full sample, so you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.

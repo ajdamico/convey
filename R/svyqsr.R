@@ -1,6 +1,6 @@
 #' Quintile Share Ratio
 #'
-#' Estimate ratio of the total income received by the highest earners to the total income received by lowest earners, defaulting to 20%.
+#' Estimate the ratio of the total income received by the highest earners to the total income received by the lowest earners. By default, these are the 20\% with the highest incomes and the 20\% with the lowest.
 #'
 #'
 #' @param formula a formula specifying the income variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})
