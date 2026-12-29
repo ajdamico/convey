@@ -167,7 +167,8 @@ svyrmpg.survey.design <-
       # linearize RMPG
       rmpg <-
         contrastinf(quote((ARPT - MEDP) / ARPT) , list(ARPT = arpt , MEDP = medp))
-      estimate[v] <- rmpg$value
+      # it is not defined if the threshold is zero
+      estimate[v] <- if (is.nan(rmpg$value)) NA else rmpg$value
       parts[v , ] <- c(arpt$value , medp$value)
       lin[, v] <- rmpg$lin
     }
@@ -262,7 +263,8 @@ svyrmpg.svyrep.design <-
       est <- ComputePoormed(wf[rows , v])
       if (is.na(est[2]) && !is.na(est[1])) warn_no_poor(labels[v])
       parts[v , ] <- est
-      estimate[v] <- 1 - est[2] / est[1]
+      # it is not defined if the threshold is zero
+      estimate[v] <- if (isTRUE(est[1] == 0)) NA else 1 - est[2] / est[1]
       qq[[v]] <- replicate_estimates(design , wf[, v] , rows , function(wi) {
         this.est <- ComputePoormed(wi)
         1 - this.est[2] / this.est[1]

@@ -120,5 +120,112 @@ test_that("linearized variables that use a density, by hand" , {
       hand <- by_hand(1 * (y > z) , 0) - density_by_hand(y[inside] , w[inside] , z , rule) * line.lin
       expect_same_scale(linearized(a) , hand , info = paste(type , rule))
     }
+
+    # other values of g. dh is the derivative of the score with respect to the line
+    a <- svyfgt(~ y , s , g = 2 , type_thresh = type , linearized = TRUE)
+    hand <- by_hand(pmax(1 - y / z , 0) ^ 2 , sum((w * 2 * (1 - y / z) * y / z ^ 2)[y <= z]) / N)
+    expect_same_scale(linearized(a) , hand , info = type)
+    line.lin <- if (type == "relm") lines$relm$lin else -0.6 * ((y <= q) - 0.5) / (sum(wf) * density_by_hand(y , wf , q , "robust"))
+    scores <-
+      list(
+        list("Cha" , 0.3 , function(y) 1 - (z / y) ^ 0.3 , function(y) -0.3 * z ^ -0.7 / y ^ 0.3) ,
+        list("Cha" , 3 , function(y) 1 - (z / y) ^ 3 , function(y) -3 * z ^ 2 / y ^ 3) ,
+        list("FGTT1" , 0.5 , function(y) sqrt(1 - z / y) , function(y) -0.5 / (y * sqrt(1 - z / y))) ,
+        list("FGTT2" , 2 , function(y) (y / z - 1) ^ 2 , function(y) -2 * (y / z - 1) * y / z ^ 2)
+      )
+    rich <- y > z
+    for (k in scores) {
+      a <- without_warning(svyrich(~ y , s , type_measure = k[[1]] , g = k[[2]] , percent = 0.6 , type_thresh = type , linearized = TRUE) , "Brzezinski")
+      h <- dh <- 0 * y
+      h[rich] <- k[[3]](y[rich])
+      dh[rich] <- k[[4]](y[rich])
+      hand <- by_hand(h , 0) + sum(w * dh) / N * line.lin
+      expect_same_scale(linearized(a) , hand , info = paste(type , k[[1]] , k[[2]]))
+    }
+  }
+})
+
+# incomes rounded to 500, so that many people have the income of the line
+test_that("other quantiles, and people exactly at the line, by hand" , {
+  y <- rounded <- pmax(round(x$y / 500) * 500 , 500)
+  wf <- x$rb050
+  w <- ifelse(x$age < 60 , wf , 0)
+  inside <- w != 0
+  quantile_by_hand <- function(w , p) {
+    o <- order(y)
+    y[o][which(cumsum(w[o]) / sum(w) >= p)[1]]
+  }
+  lin_quantile <- function(w , p , q , density = density_by_hand(y[w != 0] , w[w != 0] , q))
+    ifelse(w != 0 , -((y <= q) - p) / (sum(w) * density) , 0)
+  N <- sum(w)
+  designs <- lapply(small_prepared()[c("linearized" , "replicates")] , function(d) subset(update(d , y5 = rounded) , age < 60))
+
+  for (p in c(0.4 , 0.5)) for (percent in c(0.6 , 1)) for (strict in c(FALSE , TRUE)) {
+    q <- quantile_by_hand(wf , p)
+    t <- percent * q
+    lin.t <- percent * lin_quantile(wf , p , q)
+    poor <- if (strict) y < t else y <= t
+    if (percent == 1) expect_gt(sum(y == t & inside) , 5)
+    rate <- sum(w[poor]) / N
+    lin.rate <- inside * (poor - rate) / N + density_by_hand(y[inside] , w[inside] , t) * lin.t
+    m <- quantile_by_hand(w * poor , 0.5)
+    lin.m <- (lin.rate / 2 - inside * ((y <= m) - rate / 2) / N) / density_by_hand(y[inside] , w[inside] , m)
+    gap <- sum(w * poor * (1 - y / t)) / N
+    watts <- sum(w * poor * log(t / y)) / N
+    hand <-
+      list(
+        arpr = list(rate , lin.rate) ,
+        poormed = list(m , lin.m) ,
+        rmpg = list(1 - m / t , m / t ^ 2 * lin.t - lin.m / t) ,
+        fgt1 = list(gap , inside * (poor * (1 - y / t) - gap) / N + sum((w * y)[poor]) / t ^ 2 / N * lin.t) ,
+        watts = list(watts , inside * (poor * log(t / y) - watts) / N + sum(w[poor]) / t / N * lin.t)
+      )
+    calls <-
+      list(
+        arpr = function(d , ...) svyarpr(~ y5 , d , ...) ,
+        poormed = function(d , ...) svypoormed(~ y5 , d , ...) ,
+        rmpg = function(d , ...) svyrmpg(~ y5 , d , ...) ,
+        fgt1 = function(d , ...) svyfgt(~ y5 , d , g = 1 , type_thresh = "relq" , ...) ,
+        watts = function(d , ...) svywatts(~ y5 , d , type_thresh = "relq" , ...)
+      )
+    for (name in names(calls)) for (k in names(designs)) {
+      info <- paste(name , k , p , percent , strict)
+      a <- without_warning(calls[[name]](designs[[k]] , quantiles = p , percent = percent , strict = strict , linearized = TRUE) , "experimental")
+      expect_equal(as.numeric(coef(a)) , hand[[name]][[1]] , info = info)
+      expect_same_scale(as.numeric(attr(a , "linearized")) , as.numeric(hand[[name]][[2]]) , info = info)
+    }
+    # the threshold and the ratio of medians use only the domain
+    if (percent == 0.6 && !strict) for (k in names(designs)) {
+      a <- svyarpt(~ y5 , designs[[k]] , quantiles = p , linearized = TRUE)
+      q <- quantile_by_hand(w , p)
+      expect_equal(as.numeric(coef(a)) , 0.6 * q)
+      expect_same_scale(as.numeric(attr(a , "linearized")) , 0.6 * lin_quantile(w , p , q) , info = k)
+
+      a <- svyrmir(~ y5 , designs[[k]] , age = ~ age , agelim = 40 , quantiles = p , linearized = TRUE)
+      # the bandwidth is the one of the domain
+      h <- sqrt(sum(w * (y - sum(w * y) / N) ^ 2) / N) * N ^ -0.2
+      lin.group <- function(w , q) lin_quantile(w , p , q , sum(w * dnorm((q - y) / h)) / (sum(w) * h))
+      old <- w * (x$age >= 40)
+      young <- w * (x$age < 40)
+      q.old <- quantile_by_hand(old , p)
+      q.young <- quantile_by_hand(young , p)
+      expect_equal(as.numeric(coef(a)) , q.old / q.young)
+      expect_same_scale(as.numeric(attr(a , "linearized")) , (lin.group(old , q.old) - q.old / q.young * lin.group(young , q.young)) / q.young , info = k)
+    }
+  }
+
+  # the replicates estimate the threshold with the same quantile
+  d <- designs$replicates
+  full <- update(small_prepared()$replicates , y5 = rounded)
+  rw <- weights(full , "analysis")
+  for (name in c("svypoormed" , "svyrmpg" , "svyarpr")) {
+    a <- match.fun(name)(~ y5 , d , quantiles = 0.4 , return.replicates = TRUE)
+    hand <- apply(rw , 2 , function(b) {
+      t <- 0.6 * quantile_by_hand(b , 0.4)
+      b <- b * inside
+      m <- quantile_by_hand(b * (y <= t) , 0.5)
+      switch(name , svypoormed = m , svyrmpg = 1 - m / t , svyarpr = sum(b[y <= t]) / sum(b))
+    })
+    expect_equal(as.numeric(a$replicates) , as.numeric(hand) , info = name)
   }
 })

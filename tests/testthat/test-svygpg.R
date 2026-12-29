@@ -59,3 +59,21 @@ test_that("svygpg matches vardpoor" , {
   expect_equal(100 * as.numeric(coef(a)) , v$value[[ncol(v$value)]])
   expect_equal(100 * as.numeric(SE(a)) , as.numeric(SE(svytotal(~ lin , design))))
 })
+
+test_that("each variable of svygpg leaves out only its own replicates" , {
+  x <- with_seed(3 , data.frame(y1 = rlnorm(12 , 9 , 0.4) , y2 = rlnorm(12 , 9 , 0.4) , w = 10))
+  x$sex <- rep(c("male" , "female") , c(3 , 9))
+  # only one man has the second income, so many replicates do not have any
+  x$y2[1:2] <- NA
+  d <- convey_prep(with_seed(3 , as.svrepdesign(svydesign(~ 1 , weights = ~ w , data = x) , type = "bootstrap" , replicates = 100)))
+  gap <- function(f , ...) without_warning(svygpg(f , d , sex = ~ sex , na.rm = TRUE , ...) , "discarded")
+  both <- gap(~ y1 + y2 , return.replicates = TRUE)
+  missing <- colSums(is.na(both$replicates))
+  expect_gt(missing[["y2"]] , missing[["y1"]])
+  expect_equal(as.numeric(SE(both)) , as.numeric(c(SE(gap(~ y1)) , SE(gap(~ y2)))))
+  # the covariance uses the replicates that both have
+  used <- stats::complete.cases(both$replicates)
+  hand <- svrVar(both$replicates[used , ] , d$scale , d$rscales[used] , mse = d$mse , coef = coef(both))
+  expect_equal(vcov(both)[1 , 2] , hand[1 , 2])
+  expect_warning(svygpg(~ y1 , d , sex = ~ sex) , "discarded")
+})

@@ -23,3 +23,10 @@ test_that("densfun: missing values, bandwidth and errors" , {
   expect_equal(as.numeric(densfun(~ Y , design , x = 3 , h = 2 , FUN = "big_s")) , sum(x$w * x$Y * dnorm((3 - x$Y) / 2)) / 2)
   expect_error(densfun(~ Y , design , x = 3 , FUN = "f") , "valid choices")
 })
+
+test_that("arguments of densfun" , {
+  expect_error(densfun(~ Y , design , x = c(1 , 3)) , "x= must be one number")
+  expect_error(densfun(~ Y + w , design , x = 3) , "only one variable")
+  for (h in list(-5 , 0 , c(1 , 2) , "other")) expect_error(densfun(~ Y , design , x = 3 , h = h) , "h= must be")
+  expect_equal(densfun(~ Y , design , x = 3 , h = "N") , densfun(~ Y , design , x = 3))
+})

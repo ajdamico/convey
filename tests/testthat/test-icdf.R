@@ -20,3 +20,26 @@ test_that("icdf is the mean of an indicator" , {
   b <- svymean(~ below , subset(d , !is.na(Y2)))
   expect_equal(c(coef(a) , SE(a)) , unname(c(coef(b) , SE(b))))
 })
+
+test_that("icdf counts the people with an income equal to x" , {
+  d <- update(design , r = rep(c(1 , 2 , 3) , c(3 , 4 , 3)))
+  expect_equal(as.numeric(coef(icdf(~ r , d , 2))) , 0.7)
+})
+
+test_that("icdf in replicate-weighted designs" , {
+  for (d in small_prepared()["replicates"]) for (mse in c(FALSE , TRUE)) {
+    d$mse <- mse
+    for (s in list(d , subset(d , age < 60))) {
+      a <- icdf(~ y , s , 15000)
+      expect_same_estimates(a , svymean(~ below , update(s , below = 1 * (y <= 15000))))
+      expect_s3_class(a , "svrepstat")
+      expect_length(attr(a , "lin") , nrow(d$variables))
+    }
+    expect_output(print(a) , "cdf")
+  }
+})
+
+test_that("arguments of icdf" , {
+  expect_error(icdf(~ Y , design , c(1 , 2)) , "x= must be one number")
+  expect_error(icdf(~ Y + w , design , 1) , "only one variable")
+})

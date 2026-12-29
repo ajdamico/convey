@@ -29,3 +29,24 @@ test_that("svypoormed matches vardpoor" , {
   skip("the standard errors of domains differ: the packages use other densities")
   expect_equal(as.numeric(SE(b)) , v$se.by[1:7])
 })
+
+test_that("the poor of a domain have incomes of zero" , {
+  x <- small_data()
+  x$zero <- ifelse(x$age < 20 , ifelse(seq_len(nrow(x)) %% 3 == 0 , 0 , 50000) , x$y)
+  d <- small_design(x)
+  designs <- lapply(list(linearized = d , replicates = small_replicates(d)) , function(d) subset(convey_prep(d) , age < 20))
+  for (k in names(designs)) {
+    a <- without_warning(svypoormed(~ zero , designs[[k]]) , "incomes of zero")
+    b <- without_warning(svyrmpg(~ zero , designs[[k]]) , "incomes of zero")
+    expect_identical(as.numeric(coef(a)) , 0)
+    expect_identical(as.numeric(coef(b)) , 1)
+    expect_identical(is.na(as.numeric(c(SE(a) , SE(b)))) , rep(k == "linearized" , 2))
+  }
+  expect_warning(svypoormed(~ zero , designs$linearized) , "incomes of zero")
+  expect_warning(svyrmpg(~ zero , designs$linearized) , "incomes of zero")
+  # the gap is not defined if the threshold is zero
+  for (d in designs) {
+    d <- update(d , nothing = 0)
+    expect_identical(as.numeric(coef(without_warning(svyrmpg(~ nothing , d) , "incomes of zero"))) , NA_real_)
+  }
+})

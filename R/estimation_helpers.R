@@ -142,6 +142,26 @@ quantile_linearized <- function(y , w , p , q , bandwidth = "N" ,
 }
 
 
+# threshold relative to a quantile or a mean. `percent * center` can be a little smaller or
+# larger than the number that it represents: 0.7 * 23000 is below 16100, and 0.55 * 100 is
+# above 55. the people with an income equal
+# to the threshold would be on the wrong side of it, so the product is rounded to 14 digits.
+# if the center has more digits than that, no income is expected to be equal to the
+# threshold, except with percent = 1, and the product is not rounded.
+relative_line <- function(percent , center) {
+  line <- percent * center
+  if (isTRUE(all(signif(center , 14) == center))) signif(line , 14) else line
+}
+
+# mean of the incomes. if it is a number with few digits, except for the error of the sums,
+# which can be above or below it, it is that number
+center_mean <- function(y , w) {
+  mu <- sum(w * y) / sum(w)
+  rounded <- signif(mu , 12)
+  if (isTRUE(abs(mu - rounded) <= 1e-14 * abs(mu))) rounded else mu
+}
+
+
 # threshold estimated from the full sample, and its linearized variable
 relative_threshold <-
   function(y ,
@@ -156,12 +176,12 @@ relative_threshold <-
 
     if (type_thresh == "relq") {
       q <- domain_quantile(y , wf , design , quantiles , ...)
-      value <- percent * q
+      value <- relative_line(percent , q)
       lin <- percent * quantile_linearized(y , wf , quantiles , q , bandwidth)
     } else if (type_thresh == "relm") {
       N <- sum(wf)
       mu <- sum(wf * y) / N
-      value <- percent * mu
+      value <- relative_line(percent , center_mean(y , wf))
       lin <- ifelse(wf != 0 , percent * (y - mu) / N , 0)
     } else {
       value <- abs_thresh
@@ -324,12 +344,19 @@ check_one_variable <- function(x , argument = "formula") {
     )
 }
 
+# arguments that must be one number
+check_one_number <- function(x , argument) {
+  if (!is.numeric(x) || length(x) != 1)
+    stop(argument , "= must be one number." , call. = FALSE)
+}
+
 # bandwidth of the densities: a rule or a number
-check_bandwidth <- function(bandwidth) {
+check_bandwidth <- function(bandwidth , argument = "bandwidth") {
   if (length(bandwidth) != 1 ||
       !(bandwidth %in% c("N" , "n" , "robust") || (is.numeric(bandwidth) && is.finite(bandwidth) && bandwidth > 0)))
     stop(
-      'bandwidth= must be "N", "n", "robust" or a positive number, in the unit of the incomes. see ?h_fun for the rules.' ,
+      argument ,
+      '= must be "N", "n", "robust" or a positive number, in the unit of the incomes. see ?h_fun for the rules.' ,
       call. = FALSE
     )
 }
@@ -432,7 +459,7 @@ replicate_threshold_measure <-
     y.domain <- y[d]
     if (type_thresh == "relq") qfun <- quantile_function(y)
     thresh_function <- function(wi)
-      percent * (if (type_thresh == "relq") qfun(wi , quantiles) else sum(y * wi) / sum(wi))
+      relative_line(percent , if (type_thresh == "relq") qfun(wi , quantiles) else center_mean(y , wi))
     thresh <- thresh_function(wf[rows])
 
     list(

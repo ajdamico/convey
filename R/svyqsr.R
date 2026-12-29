@@ -104,9 +104,8 @@
 svyqsr <-
   function(formula, design, ...) {
     check_variables(formula)
-    if ('alpha' %in% names(list(...)) &&
-        list(...)[["alpha"]] > 0.5)
-      stop("alpha= cannot be larger than 0.5 (50%)")
+    if ('alpha' %in% names(list(...)))
+      stop("svyqsr has no argument alpha=. use alpha1= for the lower group and alpha2= for the upper group.")
     UseMethod("svyqsr", design)
   }
 
@@ -131,6 +130,7 @@ svyqsr.survey.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_qsr_orders(alpha1 , alpha2)
     check_design(design)
     warn_experimental(bandwidth = bandwidth)
 
@@ -223,6 +223,7 @@ svyqsr.svyrep.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_qsr_orders(alpha1 , alpha2)
     check_design(design)
     warn_experimental(bandwidth = bandwidth)
 
@@ -336,6 +337,16 @@ svyqsr.DBIsvydesign <-
     design <- load_variables(design , formula , ...)
     NextMethod("svyqsr", design)
   }
+
+# the two groups cannot overlap
+check_qsr_orders <- function(alpha1 , alpha2) {
+  is_order <- function(x) is.numeric(x) && length(x) == 1 && !is.na(x) && x > 0 && x < 1
+  if (!is_order(alpha1) || !is_order(alpha2) || alpha1 > alpha2)
+    stop(
+      "alpha1= and alpha2= must be numbers between 0 and 1, and alpha1= cannot be larger than alpha2=." ,
+      call. = FALSE
+    )
+}
 
 stop_zero_share <- function(alpha1)
   stop(

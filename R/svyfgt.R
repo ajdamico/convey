@@ -434,11 +434,10 @@ CalcFGT_IF <- function(y , w , g , threshold , strict = FALSE , bandwidth = "N")
     CalcFGT(y , w , g , threshold$value , strict) ,
     threshold ,
     h = function(y , thresh) CalcFGT_Score(y , g , thresh , strict) ,
-    # with g < 1, the power is infinite for incomes at the threshold, which get zero
     dh = function(y , thresh)
       if (isTRUE(g == 0)) 0 * y
     else
-      ifelse(is_poor(y , thresh , strict || isTRUE(g < 1)) ,
+      ifelse(is_poor(y , thresh , strict) ,
              g * (((thresh - y) / thresh) ^ (g - 1)) * (y / (thresh ^ 2)) ,
              0) ,
     # only the poverty rate jumps at the threshold

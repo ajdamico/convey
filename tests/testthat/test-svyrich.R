@@ -53,3 +53,28 @@ for (line in lines)
     for (g in 0:1) unweighted("FGTT1" , g)
     for (g in c(1.5 , 2 , 3)) expect_warning(unweighted("FGTT2" , g) , "Brzezinski")
   })
+
+# half of the people have an income equal to the line
+test_that("people at the threshold are not rich" , {
+  x <- small_data()
+  x$y5 <- ifelse(seq_len(nrow(x)) %% 2 == 0 , 20000 , x$y)
+  share <- sum(x$rb050[x$y5 > 20000]) / sum(x$rb050)
+  for (d in small_prepared()[c("linearized" , "replicates")]) {
+    d <- update(d , y5 = x$y5)
+    expect_equal(as.numeric(coef(svyrich(~ y5 , d , type_measure = "FGTT1" , g = 0 , abs_thresh = 20000))) , share)
+    # the median is 20000
+    expect_equal(as.numeric(coef(svyiqalpha(~ y5 , d , alpha = 0.5))) , 20000)
+    expect_equal(as.numeric(coef(svyrich(~ y5 , d , type_measure = "FGTT1" , g = 0 , type_thresh = "relq" , percent = 1))) , share)
+  }
+})
+
+test_that("svyrich warns about standard errors that depend on one person" , {
+  d <- small_prepared()
+  rich <- function(d , g , ...) svyrich(~ y , d , type_measure = "FGTT1" , g = g , ...)
+  for (type in c("relq" , "relm")) {
+    expect_warning(rich(d$linearized , 0.1 , type_thresh = type) , "just above the threshold")
+    for (g in c(0 , 0.5 , 1)) expect_no_warning(rich(d$linearized , g , type_thresh = type))
+    expect_no_warning(rich(d$replicates , 0.1 , type_thresh = type))
+  }
+  expect_no_warning(rich(d$linearized , 0.1 , abs_thresh = 20000))
+})

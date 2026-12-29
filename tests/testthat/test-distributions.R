@@ -49,10 +49,17 @@ for (n in c(50 , 1000)) for (weight in c("unweighted" , "binomial" , "uniform"))
         }
         run <- function(design)
           do.call(functions[[name]][[1]] , c(list(stats::reformulate(income) , quote(design)) , functions[[name]][-1]))
+        # there are poor people, but all of them have incomes of zero
+        zeros <- name %in% c("rmpg" , "poormed") && income == "pois1"
         no.poor <- coef(svyarpt(stats::reformulate(income) , l)) < min(x[x[[weight]] > 0 , income])
 
-        if (name %in% c("rmpg" , "poormed") && (income == "pois1" || no.poor)) {
+        if (name %in% c("rmpg" , "poormed") && no.poor) {
           expect_identical(as.numeric(coef(without_warning(run(l) , "zero records"))) , NA_real_ , info = income)
+        } else if (zeros) {
+          a <- without_warning(run(l) , "incomes of zero")
+          expect_identical(as.numeric(coef(a)) , if (name == "rmpg") 1 else 0 , info = income)
+          expect_true(is.na(SE(a)) , info = income)
+          expect_identical(as.numeric(coef(run(r))) , as.numeric(coef(a)) , info = income)
         } else if (name %in% c("watts" , "qsr") && income == "pois1") {
           # zero incomes
           expect_error(run(l) , info = income)

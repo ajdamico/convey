@@ -47,6 +47,46 @@ test_that("strict = TRUE changes who is poor" , {
   }
 })
 
+# 0.7 * 23000 is a little smaller than 16100 in the computer
+test_that("the rounding of a relative threshold does not leave people out" , {
+  expect_lt(0.7 * 23000 , 16100)
+  x <- data.frame(y = rep(c(10000 , 16100 , 23000 , 30000) , c(10 , 20 , 40 , 30)) , w = 1)
+  # the mean is 23000 too
+  x$ym <- rep(c(10000 , 16100 , 23000 , 29900) , c(10 , 20 , 30 , 40))
+  x$ym[100] <- 23000 * 100 - sum(x$ym[-100])
+  expect_equal(mean(x$ym) , 23000)
+  d <- svydesign(~ 1 , weights = ~ w , data = x)
+  d <- lapply(list(d , with_seed(1 , as.svrepdesign(d , type = "bootstrap" , replicates = 20))) , convey_prep)
+  for (one in d) {
+    expect_identical(as.numeric(coef(svyarpt(~ y , one , percent = 0.7))) , 16100)
+    expect_equal(as.numeric(coef(svyarpr(~ y , one , percent = 0.7))) , 0.3)
+    expect_equal(as.numeric(coef(svyarpr(~ y , one , percent = 0.7 , strict = TRUE))) , 0.1)
+    expect_equal(as.numeric(coef(svypoormed(~ y , one , percent = 0.7))) , 16100)
+    expect_equal(as.numeric(coef(svyfgt(~ y , one , g = 0 , type_thresh = "relq" , percent = 0.7))) , 0.3)
+    expect_equal(as.numeric(coef(svyrich(~ y , one , type_measure = "FGTT1" , g = 0 , type_thresh = "relq" , percent = 0.7))) , 0.7)
+    expect_equal(as.numeric(coef(svyfgt(~ ym , one , g = 0 , type_thresh = "relm" , percent = 0.7))) , 0.3)
+    md <- multidimensional(list(y = list(type_thresh = "relq" , percent = 0.7 , strict = FALSE)))
+    expect_equal(as.numeric(coef(svyafc(md , one))[1]) , 0.3)
+  }
+  # 0.55 * 100 is a little larger than 55, which matters with strict = TRUE
+  expect_gt(0.55 * 100 , 55)
+  x <- data.frame(y = rep(c(20 , 55 , 100 , 200) , c(10 , 20 , 40 , 30)) , w = 1)
+  d <- svydesign(~ 1 , weights = ~ w , data = x)
+  d <- lapply(list(d , with_seed(1 , as.svrepdesign(d , type = "bootstrap" , replicates = 20))) , convey_prep)
+  for (one in d) for (s in c(FALSE , TRUE)) {
+    poor <- if (s) 0.1 else 0.3
+    expect_equal(as.numeric(coef(svyarpr(~ y , one , percent = 0.55 , strict = s))) , poor)
+    expect_equal(as.numeric(coef(svyfgt(~ y , one , g = 0 , type_thresh = "relq" , percent = 0.55 , strict = s))) , poor)
+    expect_equal(as.numeric(coef(svypoormed(~ y , one , percent = 0.55 , strict = s))) , if (s) 20 else 55)
+    expect_equal(as.numeric(coef(svyrmpg(~ y , one , percent = 0.55 , strict = s))) , if (s) 1 - 20 / 55 else 0)
+    md <- multidimensional(list(y = list(type_thresh = "relq" , percent = 0.55 , strict = s)))
+    expect_equal(as.numeric(coef(svyafc(md , one))[1]) , poor)
+  }
+  # incomes with many digits do not change with percent = 1
+  y <- with_seed(1 , rlnorm(1000 , 9))
+  expect_identical(relative_line(1 , y) , y)
+})
+
 test_that("the components of the decompositions add up" , {
   for (d in small_ready())
     for (s in c(FALSE , TRUE)) {

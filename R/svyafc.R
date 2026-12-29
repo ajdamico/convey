@@ -600,9 +600,9 @@ afc_threshold_functions <- function(afc , rows) {
     y <- afc$data$x[[v]][rows]
     known <- which(!is.na(y))
     y <- y[known]
-    if (spec$type_thresh == "relm") return(function(wi) spec$percent * sum(y * wi[known]) / sum(wi[known]))
+    if (spec$type_thresh == "relm") return(function(wi) relative_line(spec$percent , center_mean(y , wi[known])))
     qfun <- quantile_function(y)
-    function(wi) spec$percent * qfun(wi[known] , spec$quantiles)
+    function(wi) relative_line(spec$percent , qfun(wi[known] , spec$quantiles))
   })
 }
 

@@ -169,7 +169,7 @@ svyrich <-
 
     if ('type_measure' %in% names(list(...)) &&
         (list(...)[["type_measure"]] == 'Cha') &&
-        (list(...)[["g"]] < 0))
+        (list(...)[["g"]] <= 0))
       stop('type_measure="Cha" is defined for g > 0 only.')
 
     if ('type_measure' %in% names(list(...)) &&
@@ -223,6 +223,11 @@ svyrich.survey.design <-
     check_bandwidth(bandwidth)
     check_design(design , prepared = type_thresh != "abs")
     warn_experimental(bandwidth = bandwidth , matched = c("N" , "robust"))
+    # the derivative of the measure goes to infinity at the threshold
+    if (type_measure == "FGTT1" && g > 0 && g < 0.5 && type_thresh != "abs")
+      warning(
+        'with type_measure="FGTT1", 0 < g < 0.5 and a relative threshold, people with incomes just above the threshold can make the standard error much too large. compare it with the one of a replicate-weighted design. see ?svyrich.'
+      )
 
     # collect income data, with one column for each variable
     incvar <-

@@ -111,6 +111,9 @@ densfun <-
     if (!(FUN %in% c("F" , "big_s")))
       stop("valid choices for `FUN=` are 'F' and 'big_s'")
 
+    check_one_variable(formula)
+    check_one_number(x , "x")
+    if (!is.null(h)) check_bandwidth(h , "h")
     check_design(design , prepared = FALSE)
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
     w <- as.vector(weights(design , "sampling"))
@@ -155,6 +158,8 @@ densfun <-
 #' icdf( ~ py010n , design = des_eusilc , 10000, na.rm = TRUE )
 #' @export
 icdf <- function(formula, design, x, na.rm = FALSE, ...) {
+  check_one_variable(formula)
+  check_one_number(x , "x")
   check_design(design , prepared = FALSE)
   incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
   w <- as.vector(weights(design , "sampling"))
@@ -166,14 +171,26 @@ icdf <- function(formula, design, x, na.rm = FALSE, ...) {
   lin <- ifelse(w != 0 , ((incvar <= x) - value) / N , 0)
 
   rval <- value
-  variance <- survey::svyrecvar(
-    lin * w,
-    design$cluster,
-    design$strata,
-    design$fpc,
-    postStrata = design$postStrata
-  )
-  class(rval) <- c("cvystat" , "svystat")
+  if (inherits(design , "svyrep.design")) {
+    # rows used by the replicates
+    rows <- which(w != 0)
+    below <- incvar[rows] <= x
+    qq <- replicate_estimates(design , w , rows , function(wi) sum(below * wi) / sum(wi))
+    # it is missing if a replicate cannot be computed
+    variance <-
+      if (anyNA(qq)) matrix(NA_real_)
+      else as.matrix(survey::svrVar(qq , design$scale , design$rscales , mse = design$mse , coef = value))
+    class(rval) <- c("cvystat" , "svrepstat")
+  } else {
+    variance <- survey::svyrecvar(
+      lin * w,
+      design$cluster,
+      design$strata,
+      design$fpc,
+      postStrata = design$postStrata
+    )
+    class(rval) <- c("cvystat" , "svystat")
+  }
   attr(rval, "lin") <- lin
   attr(rval, "var") <- variance
   attr(rval, "statistic") <- "cdf"

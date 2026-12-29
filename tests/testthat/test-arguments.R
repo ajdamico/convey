@@ -9,7 +9,15 @@ test_that("only one income variable in the decompositions" , {
 
 test_that("arguments out of range" , {
   expect_error(svyatk(~ y , d , epsilon = 0) , "epsilon= must be positive")
-  expect_error(svyqsr(~ y , d , alpha = 0.6) , "alpha= cannot be larger than 0.5")
+  expect_error(svyqsr(~ y , d , alpha = 0.1) , "no argument alpha=")
+  for (z in small_prepared()[c("linearized" , "replicates")]) {
+    expect_error(svyqsr(~ y , z , 0.6) , "alpha1= cannot be larger than alpha2=")
+    expect_error(svyqsr(~ y , z , alpha1 = 0.9) , "alpha1= cannot be larger than alpha2=")
+    for (wrong in list(0 , 1 , -0.1 , NA , "a" , c(0.1 , 0.2))) {
+      expect_error(svyqsr(~ y , z , alpha1 = wrong) , "between 0 and 1")
+      expect_error(svyqsr(~ y , z , alpha2 = wrong) , "between 0 and 1")
+    }
+  }
   expect_error(svyfgt(~ y , d , abs_thresh = 9000) , "g= parameter must be specified")
   expect_error(svyfgt(~ y , d , g = -1 , abs_thresh = 9000) , "g= must be an integer")
   expect_error(svyfgt(~ y , d , g = 1.5 , abs_thresh = 9000) , "g= must be an integer")
@@ -19,6 +27,7 @@ test_that("arguments out of range" , {
   expect_error(svyrich(~ y , d , g = 1 , abs_thresh = 9000) , "type_measure= parameter must be specified")
   expect_error(svyrich(~ y , d , g = 1 , type_measure = "other" , abs_thresh = 9000) , "type_measure= must be")
   expect_error(svyrich(~ y , d , g = -1 , type_measure = "Cha" , abs_thresh = 9000) , "g > 0 only")
+  expect_error(svyrich(~ y , d , g = 0 , type_measure = "Cha" , abs_thresh = 9000) , "g > 0 only")
   expect_error(svyrich(~ y , d , g = 2 , type_measure = "FGTT1" , abs_thresh = 9000) , "0 <= g <= 1 only")
   expect_error(svyrich(~ y , d , g = 1 , type_measure = "FGTT2" , abs_thresh = 9000) , "g > 1 only")
 })

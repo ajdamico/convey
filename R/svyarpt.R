@@ -220,9 +220,9 @@ svyarpt.svyrep.design <-
       y <- incvar[rows , v]
 
       qfun <- quantile_function(y)
-      estimate[v] <- percent * qfun(w[rows , v] , quantiles)
+      estimate[v] <- relative_line(percent , qfun(w[rows , v] , quantiles))
       qq[[v]] <-
-        replicate_estimates(design , w[, v] , rows , function(wi) percent * qfun(wi , quantiles))
+        replicate_estimates(design , w[, v] , rows , function(wi) relative_line(percent , qfun(wi , quantiles)))
     }
     qq <- do.call(cbind , qq)
 

@@ -1,6 +1,6 @@
 # convey 2.1.1
 
-This version brings several variables to `svylorenz()`. No estimate or standard error changes in the calls that worked before.
+This version brings several variables to `svylorenz()` and corrects results in special cases. Estimates change only if people have an income equal to a relative threshold that the computer had rounded down or up, or if all the poor people of a domain have incomes of zero. Standard errors change also in `svygpg()` with several variables, if some replicates cannot be computed.
 
 ## New
 
@@ -13,6 +13,14 @@ This version brings several variables to `svylorenz()`. No estimate or standard 
 * In `svyfgtdec()` and `svywattsdec()` with replicate-weighted designs, `return.replicates` is again the argument after `thresh`, as in version 1.0.1. Since version 1.1.0, `linearized` was there, so a call that gave `return.replicates` by its position returned the linearized variables and not the replicates.
 * `svyatk()` works with values of `epsilon` close to 1, such as 0.99. Before, the estimate was `NaN`, without a message. The other results are the same, up to rounding.
 * `svyatk()` stops if `epsilon` is not one positive number, also if it is given by its position or with a shorter name. Before, `svyatk(~ y , design , -1)` returned a negative index.
+* People with an income equal to a relative threshold are now always counted as poor and, with `strict = TRUE`, never. They are never rich. The threshold was the product of `percent` and the median or the mean, which the computer can store as a slightly smaller or larger number. With a median of 23,000 and `percent = 0.7`, the people with an income of 16,100 were left out. With a median of 100 and `percent = 0.55`, the ones with an income of 55 were counted also with `strict = TRUE`. This affects all the functions with relative thresholds, including `svyafc()`. With the default, `percent = 0.6`, it does not happen with medians that are multiples of 100, up to 50,000, but it can happen with incomes in cents.
+* `svypoormed()` and `svyrmpg()` give the same estimate in the two kinds of design if all the poor people of the domain have incomes of zero: a median of 0 and a gap of 1. Before, linearized designs gave `NA`, and a warning that there were no poor people. The standard error of linearized designs is still missing, and the warning says why.
+* `svygpg()` with several variables and replicate weights leaves out, for each standard error, only the replicates that cannot be computed for that variable. Before, it left out the ones of any variable, so the standard error of one depended on the others.
+* `svyqsr()` stops if `alpha1` and `alpha2` are not between 0 and 1, or if `alpha1` is larger than `alpha2`. Before, it checked an argument `alpha` that does not exist, and `alpha1 = 0.9` divided the income of the richest 10% by the one of the poorest 90%.
+* `svyrich()` with `type_measure = "FGTT1"`, a relative threshold and `g` between 0 and 0.5 gives a warning in linearized designs: one person with an income just above the threshold can make the standard error much too large. The results do not change.
+* `svyrich()` with `type_measure = "Cha"` does not accept `g = 0`, for which the result was always zero.
+* `icdf()` works in replicate-weighted designs, as its help page says. Before, it stopped with an error.
+* `densfun()` and `icdf()` stop if `x` is not one number or if there are several variables, and `densfun()` if `h` is not positive. Before, they returned one wrong number, or a negative density.
 
 ## Documentation
 
@@ -25,6 +33,7 @@ This version brings several variables to `svylorenz()`. No estimate or standard 
 
 * `test-svylorenz.R` compares the curves of two variables with the ones of separate calls, and the standard error of their difference with a calculation by hand. `test-arguments.R` and `test-several-variables.R` do not expect an error from `svylorenz()` with two variables anymore. `test-arguments.R` also checks the position of `return.replicates` in the two decompositions, and that `svyatk()`, `svygei()` and `svyjdiv()` do not accept incomes of zero.
 * `test-linearized.R` checks, by hand, the variance of all the measures in replicate-weighted designs with `mse = TRUE`, and compares the design effects of domains with the ones of the `survey` package. `test-return.if.R` checks the influence functions with missing incomes. `test-derivatives.R` covers `svyatk()`, `svygei()` and `svygeidec()` with other values of `epsilon`.
+* `test-derivatives.R` also compares with formulas by hand, in the two kinds of design, the measures with relative thresholds with other values of `quantiles`, `percent` and `g`, and with `strict = TRUE` and many people exactly at the threshold. `test-svyqsr.R` does the same for other groups. `test-icdf.R` compares `icdf()` in replicate-weighted designs with `svymean()`. The files of the corrections above check them.
 
 # convey 2.1.0
 

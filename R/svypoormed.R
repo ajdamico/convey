@@ -313,6 +313,15 @@ warn_no_poor <- function(varname)
     )
   )
 
+warn_zero_poor <- function(varname)
+  warning(
+    paste0(
+      "all the poor people have incomes of zero in ~ " ,
+      varname ,
+      ", so the linearized variable cannot be computed. the standard error of linearized designs is missing."
+    )
+  )
+
 # median income of the poor of a domain and its linearized variable
 poormed_linearized <- function(y , w , arpt , design , varname , strict = FALSE , bandwidth = "N" , ...) {
   missing.result <- list(value = NA_real_ , lin = rep(NA_real_ , length(y)))
@@ -320,11 +329,17 @@ poormed_linearized <- function(y , w , arpt , design , varname , strict = FALSE 
   # if arpt is NA
   if (is.na(arpt$value)) return(missing.result)
 
-  # if there are no poor people or all of them have zero incomes, return a missing value
+  # if there are no poor people, return a missing value
   poor <- w != 0 & is_poor(y , arpt$value , strict)
-  if (!any(poor) || all(y[poor] == 0)) {
+  if (!any(poor)) {
     warn_no_poor(varname)
     return(missing.result)
+  }
+
+  # if all of them have zero incomes, the median is zero, but there is no density at it
+  if (all(y[poor] == 0)) {
+    warn_zero_poor(varname)
+    return(list(value = 0 , lin = missing.result$lin))
   }
 
   value <- domain_quantile(y , ifelse(poor , w , 0) , design , 0.5 , ...)
@@ -345,7 +360,7 @@ poormed_function <- function(y , d , quantiles , percent , strict = FALSE) {
   y.domain <- y[d]
   qfun.domain <- quantile_function(y.domain)
   function(wf) {
-    thresh <- percent * qfun(wf , quantiles)
+    thresh <- relative_line(percent , qfun(wf , quantiles))
     if (is.na(thresh)) return(c(NA_real_ , NA_real_))
     poor <- !is.na(y.domain) & is_poor(y.domain , thresh , strict)
     c(thresh , qfun.domain(wf[d] * poor , 0.5))

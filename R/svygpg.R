@@ -207,18 +207,29 @@ svygpg.svyrep.design <-
     }
     qq <- do.call(cbind , qq)
 
-    # compute variance. it is missing if less than two replicates can be computed
-    valid <- colSums(!is.na(qq)) > 1
+    # compute variance. the replicates without men or without women are left out, with a
+    # warning. it is missing if less than two can be computed
     variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
-    if (any(valid) && sum(stats::complete.cases(qq[, valid , drop = FALSE])) > 1)
-      variance[valid , valid] <-
-        survey::svrVar(
-          qq[, valid , drop = FALSE] ,
-          design$scale ,
-          design$rscales ,
-          mse = design$mse ,
-          coef = estimate[valid]
-        )
+    replicate_variance <- function(v)
+      survey::svrVar(
+        qq[, v , drop = FALSE] ,
+        design$scale ,
+        design$rscales ,
+        mse = design$mse ,
+        coef = estimate[v]
+      )
+    if (!anyNA(qq) && nrow(qq) > 1) {
+      variance[] <- replicate_variance(seq_along(labels))
+    } else {
+      # each variance uses the replicates of its own variable, and each covariance the ones
+      # that both variables have
+      for (v in seq_along(labels)) {
+        if (sum(!is.na(qq[, v])) > 1) variance[v , v] <- replicate_variance(v)
+        for (u in seq_len(v - 1))
+          if (sum(stats::complete.cases(qq[, c(u , v)])) > 1)
+            variance[u , v] <- variance[v , u] <- suppressWarnings(replicate_variance(c(u , v)))[1 , 2]
+      }
+    }
 
     # linearized variables
     if (linearized || return.if != "none") {

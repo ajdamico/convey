@@ -237,7 +237,7 @@ svyarpr.svyrep.design <-
       d <- w[rows , v] != 0
       qfun <- quantile_function(y)
       ComputeArpr <- function(wf) {
-        thresh <- percent * qfun(wf , quantiles)
+        thresh <- relative_line(percent , qfun(wf , quantiles))
         sum(is_poor(y[d] , thresh , strict) * wf[d]) / sum(wf[d])
       }
       estimate[v] <- ComputeArpr(wf[rows , v])
