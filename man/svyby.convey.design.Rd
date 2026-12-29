@@ -48,7 +48,7 @@ With \code{covmat = TRUE}, the covariances of linearized designs are computed fr
 
 If a stratum has only one cluster, the covariances of linearized designs use the options of the survey package for the full sample, and the standard errors use them for each domain (see \code{\link{convey_prep}}), so the variances of \code{vcov} can differ from the squares of the standard errors.
 
-In replicate-weighted designs, a domain with nobody in some of the replicates has a missing standard error, in most measures, and missing covariances. The other domains use all the replicates.
+In replicate-weighted designs, if a domain has nobody in some of the replicates, its standard error is missing in most measures. The covariances with \code{covmat = TRUE} leave out these replicates for all the domains, as in \code{\link[survey]{svyby}}, with a warning, so the variances of \code{vcov} can be smaller than the squares of the standard errors. It stops if no replicate has people from all the domains. To compare the other domains with all the replicates, select them first with \code{subset}.
 
 With \code{thresh = TRUE}, which \code{\link{svyfgt}}, \code{\link{svyfgtdec}}, \code{\link{svywatts}}, \code{\link{svywattsdec}}, \code{\link{svyrich}} and \code{\link{svyrmpg}} accept, the threshold is in the attribute \code{thresh} of the result, because it is the same in all the domains.
 

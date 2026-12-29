@@ -329,50 +329,6 @@ is_survey_function <- function(FUN) {
 }
 
 
-# covariances between the estimates of the domains in a replicate-weighted design, in the
-# order of coef(). the ones of complete replicates are already in the object.
-replicate_covariances <- function(rval , replicates) {
-  covariances <- attr(rval , "var")
-  estimate <- as.vector(coef(rval))
-
-  # the replicates have the estimates of the first domain, of the second, ... and only of the
-  # domains that are not empty
-  n.stat <- attr(rval , "svyby")$nstats
-  n.group <- nrow(rval)
-  groups <- unique(colnames(replicates))
-  found <- if (n.group == length(groups)) seq_len(n.group) else match(groups , domain_names(rval))
-  pos <- as.vector(outer((seq_len(n.stat) - 1L) * n.group , found , "+"))
-
-  # an estimate or a standard error that does not exist has no covariances
-  se <- as.vector(as.matrix(survey::SE(rval)))
-  exists <- !is.na(estimate) & !is.na(se)
-  covariances[!exists ,] <- NA
-  covariances[, !exists] <- NA
-
-  # some measures leave out the replicates that cannot be computed. the covariances use the
-  # replicates that both estimates have.
-  incomplete <- which(exists[pos] & colSums(is.na(replicates)) > 0)
-  for (i in incomplete) for (j in which(exists[pos])) {
-    v <- suppressWarnings(survey::svrVar(
-      replicates[, c(i , j)] ,
-      attr(replicates , "scale") ,
-      attr(replicates , "rscales") ,
-      mse = attr(replicates , "mse") ,
-      coef = estimate[pos[c(i , j)]]
-    ))
-    covariances[pos[i] , pos[j]] <- covariances[pos[j] , pos[i]] <- v[1 , 2]
-  }
-  covariances
-}
-
-
-# names of the domains of a svyby object, as interaction() gives them
-domain_names <- function(rval) {
-  by <- as.data.frame(rval)[attr(rval , "svyby")$margins]
-  as.character(do.call("interaction" , by))
-}
-
-
 # read from the database all the variables that a call needs
 load_variables <- function(design , ...) {
   if (!inherits(design , "DBIsvydesign")) return(design)
@@ -416,7 +372,7 @@ load_variables <- function(design , ...) {
 #'
 #' If a stratum has only one cluster, the covariances of linearized designs use the options of the survey package for the full sample, and the standard errors use them for each domain (see \code{\link{convey_prep}}), so the variances of \code{vcov} can differ from the squares of the standard errors.
 #'
-#' In replicate-weighted designs, a domain with nobody in some of the replicates has a missing standard error, in most measures, and missing covariances. The other domains use all the replicates.
+#' In replicate-weighted designs, if a domain has nobody in some of the replicates, its standard error is missing in most measures. The covariances with \code{covmat = TRUE} leave out these replicates for all the domains, as in \code{\link[survey]{svyby}}, with a warning, so the variances of \code{vcov} can be smaller than the squares of the standard errors. It stops if no replicate has people from all the domains. To compare the other domains with all the replicates, select them first with \code{subset}.
 #'
 #' With \code{thresh = TRUE}, which \code{\link{svyfgt}}, \code{\link{svyfgtdec}}, \code{\link{svywatts}}, \code{\link{svywattsdec}}, \code{\link{svyrich}} and \code{\link{svyrmpg}} accept, the threshold is in the attribute \code{thresh} of the result, because it is the same in all the domains.
 #'
@@ -546,20 +502,6 @@ svyby.convey.design <-
 
     # the method of the survey package, on domains that keep every row
     by_domains <- utils::getS3method("svyby" , "default" , envir = asNamespace("survey"))
-
-    # it leaves out the replicates that are missing in any of the domains, also for the others.
-    # they are infinite there, which leaves out none, and missing again below.
-    wants_replicates <- function(... , return.replicates = FALSE) isTRUE(return.replicates)
-    by.replicates <- is.rep && (covmat || wants_replicates(...))
-    if (by.replicates) {
-      by_domains_survey <- by_domains
-      by_domains <- function(... , return.replicates) by_domains_survey(... , return.replicates = TRUE)
-      domain_function <- function(...) {
-        rval <- estimate_domain(...)
-        if (is.list(rval) && anyNA(rval$replicates)) rval$replicates[is.na(rval$replicates)] <- Inf
-        rval
-      }
-    }
     class(design) <- c("convey.domains" , class(design))
     rval <-
       warn_experimental_once(by_domains(
@@ -599,12 +541,11 @@ svyby.convey.design <-
 
     }
 
-    if (by.replicates) {
-      replicates <- attr(rval , "replicates")
-      incomplete <- !is.finite(replicates)
-      replicates[incomplete] <- NA
-      attr(rval , "replicates") <- if (wants_replicates(...)) replicates
-      if (covmat) attr(rval , "var") <- replicate_covariances(rval , replicates)
+    # the replicates of an estimate that does not exist have no meaning
+    if (covmat && is.rep) {
+      missings <- which(is.na(coef(rval)))
+      attr(rval , "var")[missings ,] <- NA
+      attr(rval , "var")[, missings] <- NA
     }
 
     if (length(unique(thresholds)) == 1) attr(rval , "thresh") <- thresholds[[1]]
