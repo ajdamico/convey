@@ -372,7 +372,7 @@ load_variables <- function(design , ...) {
 #'
 #' If a stratum has only one cluster, the covariances of linearized designs use the options of the survey package for the full sample, and the standard errors use them for each domain (see \code{\link{convey_prep}}), so the variances of \code{vcov} can differ from the squares of the standard errors.
 #'
-#' In replicate-weighted designs, if a domain has nobody in some of the replicates, its standard error is missing in most measures. The covariances with \code{covmat = TRUE} leave out these replicates for all the domains, as in \code{\link[survey]{svyby}}, with a warning, so the variances of \code{vcov} can be smaller than the squares of the standard errors. It stops if no replicate has people from all the domains. To compare the other domains with all the replicates, select them first with \code{subset}.
+#' In replicate-weighted designs, if a domain has nobody in some of the replicates, its standard error is missing in most measures. With \code{covmat = TRUE}, the function stops, because the covariances need all the replicates. Use \code{covmat = FALSE}, or leave this domain out with \code{subset}.
 #'
 #' With \code{thresh = TRUE}, which \code{\link{svyfgt}}, \code{\link{svyfgtdec}}, \code{\link{svywatts}}, \code{\link{svywattsdec}}, \code{\link{svyrich}} and \code{\link{svyrmpg}} accept, the threshold is in the attribute \code{thresh} of the result, because it is the same in all the domains.
 #'
@@ -541,9 +541,17 @@ svyby.convey.design <-
 
     }
 
-    # the replicates of an estimate that does not exist have no meaning
     if (covmat && is.rep) {
-      missings <- which(is.na(coef(rval)))
+      missings <- is.na(coef(rval))
+      # survey leaves out, for all the domains, the replicates that are missing in one of them,
+      # and then the variances are not the ones of the standard errors
+      variances <- unname(diag(as.matrix(attr(rval , "var"))))
+      se <- as.vector(as.matrix(survey::SE(rval)))
+      if (!isTRUE(all.equal(variances[!missings] , se[!missings] ^ 2)))
+        stop(
+          "the covariances between the domains cannot be computed, because some estimates do not exist in all the replicates. this happens, for example, if a domain has nobody in some of them. use covmat = FALSE, or leave these domains out with subset()."
+        )
+      # the replicates of an estimate that does not exist have no meaning
       attr(rval , "var")[missings ,] <- NA
       attr(rval , "var")[, missings] <- NA
     }

@@ -41,17 +41,33 @@ test_that("domains of two variables, and empty domains" , {
 })
 
 test_that("replicates with nobody from one of the domains" , {
-  # the covariances leave these replicates out for all the domains, as survey does
-  x <- with_seed(3 , data.frame(y = rlnorm(120 , 7 , 0.6) , w = 10 , cl = 1:120 , g = factor(rep(c("few" , "many" , "more") , c(2 , 58 , 60)))))
-  d <- with_seed(4 , as.svrepdesign(svydesign(~ cl , weights = ~ w , data = x) , type = "bootstrap" , replicates = 60))
-  d <- convey_prep(d)
-  expect_warning(a <- svyby(~ y , ~ g , d , svygini , covmat = TRUE) , "discarded")
-  expect_identical(unname(is.na(SE(a))) , c(TRUE , FALSE , FALSE))
-  # the standard errors of the other domains, and their covariances without this domain, use
-  # all the replicates
-  expect_warning(b <- svyby(~ y , ~ g , subset(d , g != "few") , svygini , covmat = TRUE) , NA)
-  expect_equal(unname(SE(a))[2:3] , unname(SE(b)))
-  expect_equal(unname(diag(vcov(b))) , unname(SE(b)) ^ 2)
+  x <- with_seed(3 , data.frame(
+    y = rlnorm(120 , 7 , 0.6) , w = 10 , cl = 1:120 , sex = factor(rep(c("male" , "female") , 60)) ,
+    g = factor(rep(c("few" , "many" , "more") , c(2 , 58 , 60)))
+  ))
+  for (mse in c(FALSE , TRUE)) {
+    d <- with_seed(4 , as.svrepdesign(svydesign(~ cl , weights = ~ w , data = x) , type = "bootstrap" , replicates = 60 , mse = mse))
+    d <- convey_prep(d)
+    m <- list(
+      gini = svygini ,
+      # these ones have a standard error also for the small domain
+      gpg = function(...) svygpg(... , sex = ~ sex) ,
+      lorenz = function(...) svylorenz(... , quantiles = c(0.2 , 0.5) , plot = FALSE) ,
+      # more than one estimate, and a relative threshold
+      fgtdec = function(...) svyfgtdec(... , g = 2 , abs_thresh = 2500) ,
+      arpr = svyarpr
+    )
+    for (name in names(m)) {
+      # survey would use fewer replicates for the covariances than for the standard errors
+      expect_error(suppressWarnings(svyby(~ y , ~ g , d , m[[name]] , covmat = TRUE)) , "do not exist in all the replicates" , info = name)
+      a <- suppressWarnings(svyby(~ y , ~ g , d , m[[name]]))
+      expect_warning(b <- svyby(~ y , ~ g , subset(d , g != "few") , m[[name]] , covmat = TRUE) , NA)
+      # the other domains use all the replicates
+      expect_equal(as.numeric(as.matrix(SE(a))[-1 ,]) , as.numeric(as.matrix(SE(b))) , info = name)
+      expect_equal(unname(diag(vcov(b))) , as.numeric(as.matrix(SE(b))) ^ 2 , info = name)
+    }
+    expect_true(is.na(SE(svyby(~ y , ~ g , d , svygini))[1]))
+  }
 
   # one of the domains is empty in each replicate
   d <- convey_prep(as.svrepdesign(svydesign(~ g , weights = ~ w , data = x) , type = "JK1"))

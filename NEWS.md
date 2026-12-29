@@ -50,6 +50,7 @@ In these cases the standard errors change too. They also change in the replicate
 * The design effect is missing, with a warning, if the weights add up to less than the size of the sample, as in `svymean()`. Before, it was negative. With `deff = "replace"` it does not change.
 * `convey_prep()` and the measures stop with a clear error in designs with two or more phases. Before, the error was about an object that was not found.
 * `contrastinf()` works if an estimate has the name of a function, such as `c`, and if the expression is in a list with any name. It stops if there is more than one expression. Before, it returned only the one named `contrast`.
+* `svyby()` with `covmat = TRUE` and replicate weights stops if an estimate does not exist in all the replicates, as when a domain has nobody in some of them. Before, these replicates were left out for all the domains, with a warning, so the variances of `vcov()` were not the squares of the standard errors. Use `covmat = FALSE`, or leave the domain out with `subset()`.
 * `svyby()` with `covmat = TRUE` says when a function that is not of the package returns influence functions without all the rows of the design. Before, the error was about the size of a matrix.
 * `h_fun()` returns 0 if all the incomes are equal, also when the sums have rounding errors. Before, it could return `NaN`, with a warning.
 * `icdf()` works in replicate-weighted designs, as its help page says. Before, it stopped with an error.
@@ -79,7 +80,7 @@ In these cases the standard errors change too. They also change in the replicate
 * The pages of `svygeidec()` and `svyjdivdec()` say that the inequality between groups is too high on average, and its standard error too large, if the means of the groups are close for the size of the sample. The page of `svyfgtdec()` calls the income gap ratio by its name.
 * The page of `svyafc()` says when the standard error of the intensity is equal to equation 8.17 of Alkire and others (2015). The page on linearized variables says that the mean of the recentered influence function is close, but not equal, to an estimate that depends on a quantile.
 
-* The page of `convey_prep()` says how strata with only one cluster are treated, that designs with two or more phases are not supported, and that the standard errors do not use the joint probabilities of designs with unequal probabilities (PPS), as in version 1.0.1. The page of `svyby()` says that, if a domain has nobody in some replicates, the covariances leave these replicates out for all the domains, as in the `survey` package.
+* The page of `convey_prep()` says how strata with only one cluster are treated, that designs with two or more phases are not supported, and that the standard errors do not use the joint probabilities of designs with unequal probabilities (PPS), as in version 1.0.1. The page of `svyby()` says what happens if a domain has nobody in some replicates.
 
 ## Tests
 
