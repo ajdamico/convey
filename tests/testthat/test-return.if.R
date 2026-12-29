@@ -70,6 +70,26 @@ test_that("rows of the domain with missing incomes" , {
   }
 })
 
+test_that("the population of the influence function leaves out the missing incomes" , {
+  x <- small_sample()
+  for (k in names(small_ready())) {
+    d <- subset(update(small_ready()[[k]] , y1 = ifelse(age %in% 20:25 , NA , y1)) , age < 60)
+    used <- x$age < 60 & !(x$age %in% 20:25)
+    N <- sum(x$rb050[used])
+    for (name in names(measures)) {
+      info <- paste(k , name)
+      a <- lapply(scales , function(s) measures[[name]](~ y1 , d , na.rm = TRUE , return.if = s))
+      names(a) <- scales
+      est <- as.numeric(unlist(coef(a$rif)))
+      for (s in scales) a[[s]] <- unname(as.matrix(attr(a[[s]] , s)))
+      # the influence function of a total takes the size of the population as known
+      total <- if (name == "isq") est else 0 * est
+      expect_equal(a$hampel[used , ] , (N * a$linearized - outer(1 * used , total))[used , ] , info = info)
+      expect_equal(a$rif[used , ] , (a$hampel + outer(1 * used , est))[used , ] , info = info)
+    }
+  }
+})
+
 test_that("people with the same income and the same weight have the same linearized variable" , {
   x <- small_sample()
   expect_gt(sum(duplicated(x$y1)) , 500)

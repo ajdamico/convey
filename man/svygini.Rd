@@ -78,7 +78,7 @@ and its linearized variable, in the domain, is
 \deqn{z_k = \frac{2 ( \hat{Y} - G_k + r_k y_k )}{\hat{N} \hat{Y}} - \frac{( \hat{G} + 1 ) y_k}{\hat{Y}} - \frac{\hat{G} + 1}{\hat{N}}}
 This is the estimator of equation 6 of Langel and Tille (2013), with the linearized variable of their equation 12, and the one of equation 10 of Alfons and Templ (2013), who follow Eurostat.
 
-The two estimators are equal if all the weights are one. Otherwise, \code{"osier"} minus \code{"eurostat"} is \eqn{\sum_k w_k ( w_k - 1 ) y_k / ( \hat{N} \hat{Y} )}, which is small in large samples, but can be large in small domains. If all the weights are multiplied by a constant, for example so that their mean is one, \code{"osier"} gives a different result, and \code{"eurostat"} gives the same one.
+The two estimators are equal if all the weights are one. Otherwise, \code{"osier"} minus \code{"eurostat"} is \eqn{\sum_k w_k ( w_k - 1 ) y_k / ( \hat{N} \hat{Y} )}. With weights that add up to the size of the population, this is about one over the number of people in the sample, so it matters only in small domains. With weights much smaller than one, \code{"osier"} is too low. The result of \code{"eurostat"} does not depend on the scale of the weights.
 
 With both estimators, neither the estimate nor the linearized variable depends on the order of the rows, also if some people have the same income. With \code{"eurostat"}, people with the same income have the same linearized variable. With \code{"osier"}, the linearized variables of two people with the same income differ only by the term with their own weights, \eqn{2 w_k y_k / ( \hat{N} \hat{Y} )}, which is very small in large samples.
 }

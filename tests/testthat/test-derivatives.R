@@ -17,6 +17,18 @@ test_that("linearized variables are derivatives of the estimates" , {
   smooth <- c("gpg" , "gini" , "gini.eurostat" , "zenga" , "zenga.langel" , "atk" , "gei" , "geidec" , "jdiv" , "jdivdec" , grep("[.](abs|relm)$" , names(m) , value = TRUE))
   # these have the proportion of poor people below a relative threshold
   smooth <- setdiff(smooth , c("fgtdec.relm" , "wattsdec.relm"))
+  # values of the parameters that have a formula of their own
+  other <-
+    list(
+      atk.1 = function(formula , design , ...) svyatk(formula , design , epsilon = 1 , ...) ,
+      atk.2 = function(formula , design , ...) svyatk(formula , design , epsilon = 2 , ...) ,
+      gei.1 = function(formula , design , ...) svygei(formula , design , epsilon = 1 , ...) ,
+      gei.2 = function(formula , design , ...) svygei(formula , design , epsilon = 2 , ...) ,
+      geidec.0 = function(formula , design , ...) svygeidec(formula , ~ ag , design , epsilon = 0 , ...) ,
+      geidec.2 = function(formula , design , ...) svygeidec(formula , ~ ag , design , epsilon = 2 , ...)
+    )
+  m <- c(m , other)
+  smooth <- c(smooth , names(other))
   design_with <- function(row = 1 , change = 0) {
     x$weight <- x$rb050
     x$weight[row] <- x$weight[row] + change

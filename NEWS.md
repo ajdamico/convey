@@ -17,10 +17,12 @@ This version brings several variables to `svylorenz()`. No estimate or standard 
 * The descriptions of `svywatts()`, `svyjdivdec()` and `svypoormed()`, which were the ones of other measures, and the one of `svyqsr()`, which was cut at a percent sign, are corrected. The page of `svyafc()` explains the difference between the variance of the index and equation 8.11 of Alkire and others (2015).
 * The examples of the help pages run only if the `laeken` package, whose data they use, is installed. Before, without it, they stopped with an error in `R CMD check`.
 * The pages of `svyarpt()`, `svyiqalpha()`, `svypoormed()` and `svyrmir()` say which arguments of `survey::oldsvyquantile()` they use. The references to Osier (2009) and to Lerman and Yitzhaki (1989) are corrected.
+* The page of `svygini()` says when the difference between the two estimators matters.
 
 ## Tests
 
 * `test-svylorenz.R` compares the curves of two variables with the ones of separate calls, and the standard error of their difference with a calculation by hand. `test-arguments.R` and `test-several-variables.R` do not expect an error from `svylorenz()` with two variables anymore. `test-arguments.R` also checks the position of `return.replicates` in the two decompositions, and that `svyatk()`, `svygei()` and `svyjdiv()` do not accept incomes of zero.
+* `test-linearized.R` checks, by hand, the variance of all the measures in replicate-weighted designs with `mse = TRUE`, and compares the design effects of domains with the ones of the `survey` package. `test-return.if.R` checks the influence functions with missing incomes. `test-derivatives.R` covers `svyatk()`, `svygei()` and `svygeidec()` with other values of `epsilon`.
 
 # convey 2.1.0
 

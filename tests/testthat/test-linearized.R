@@ -40,6 +40,33 @@ test_that("replicates of the estimates" , {
   }
 })
 
+test_that("with mse = TRUE , the replicates are compared with the estimate , and not with their mean" , {
+  spread <- function(q , center , d) crossprod(sweep(as.matrix(q) , 2 , center) * sqrt(d$scale * d$rscales))
+  d <- subset(convey_prep(small_replicates(mse = TRUE)) , age < 60)
+  for (name in names(m)) {
+    a <- m[[name]](~ y , d , return.replicates = TRUE)
+    q <- as.matrix(a$replicates)
+    v <- spread(q , as.vector(coef(a)) , d)
+    expect_same_scale(as.vector(vcov(a)) , as.vector(v) , info = name)
+    # the two variances are different, so the comparison above can fail
+    expect_gt(max(abs(v - spread(q , colMeans(q) , d))) / max(abs(v)) , 1e-6 , label = name)
+  }
+})
+
+test_that("design effects of a domain" , {
+  # compared with survey, without convey_prep(). the ones of the domain count only its rows.
+  # with an absolute threshold, the comparison is with a sample of all the rows (see the page
+  # linearized_variables)
+  for (name in c("gini" , "gini.eurostat" , "isq" , "qsr" , "atk" , "gei" , "jdiv" , "fgt.abs" , "watts.abs"))
+    for (deff in list(TRUE , "replace")) {
+      a <- m[[name]](~ y , subset(small_prepared()$linearized , age < 60) , deff = deff , linearized = TRUE)
+      d <- update(small_design() , z = as.vector(attr(a , "linearized")))
+      if (!grepl("abs$" , name)) d <- subset(d , age < 60)
+      b <- svytotal(~ z , d , deff = deff)
+      expect_equal(as.numeric(deff(a)) , as.numeric(deff(b)) , info = paste(name , deff) , tolerance = 1e-6)
+    }
+})
+
 test_that("design effects are ratios to the variance of a simple random sample" , {
   d <- small_prepared()$linearized
   N <- sum(weights(d))
