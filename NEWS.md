@@ -1,4 +1,6 @@
-# convey 2.1.0.9000
+# convey 2.1.1
+
+This version brings several variables to `svylorenz()`. No estimate or standard error changes in the calls that worked before.
 
 ## New
 
