@@ -76,6 +76,8 @@ The element of each dimension depends on the kind of variable:
 Relative thresholds are estimated from the full sample when a measure is computed, also if the design is a domain.
 
 In numeric dimensions, people exactly at the threshold are not deprived, as in Alkire and Foster (2011). This is different from \code{\link{svyfgt}}, which counts them as poor by default. To count them, use \code{strict = FALSE} in the list of the dimension.
+
+Relative thresholds and \code{strict = FALSE} are experimental: \code{\link{svyafc}} and \code{\link{svyafcdec}} give a warning, because they were not matched with a published result.
 }
 
 \section{Choice of k}{

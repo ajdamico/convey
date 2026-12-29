@@ -85,7 +85,7 @@ svyrich(formula, design, ...)
 \item{return.replicates}{Return the replicate estimates?}
 }
 \value{
-Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
+Object of class \code{cvystat}, and also \code{svystat} or, in replicate-weighted designs, \code{svrepstat}: the estimates, with the attributes \code{var}, their variance or, if there are several, their covariance matrix, and \code{statistic}, the name of the measure. The functions \code{coef}, \code{SE}, \code{vcov} and \code{confint} work on it. With \code{return.replicates = TRUE}, the result of a replicate-weighted design is a list with this object, \code{mean}, and the estimates of the replicates, \code{replicates}.
 }
 \description{
 Estimate Peichl, Schaefer and Scheicher (2010) richness measures.
@@ -114,7 +114,9 @@ With \code{type_measure = "FGTT1"} and \eqn{0 < g < 1}, \eqn{h_t} goes to infini
 
 The standard errors of linearized designs depend on an estimated density of the incomes in two cases: with \code{type_thresh = "relq"}, at the quantile and, for the headcount (\code{type_measure = "FGTT1"} with \code{g = 0}), also at the threshold; and with \code{type_thresh = "relm"}, at the threshold, only for the headcount. The other standard errors do not depend on the bandwidth, nor do the ones of replicate-weighted designs, where the bandwidth changes only the linearized variables and the design effects.
 
-The default is \code{"robust"}, the rule of Silverman (1986) with the interquartile range. Richness measures are often used for incomes with a heavy upper tail. The rule \code{"N"}, which is the default of the other functions, is proportional to the standard deviation. In these distributions the standard deviation can be very large, and then the standard errors are too large. With \code{"robust"}, the function reproduces the 24 rejection rates in Table 2 of Brzezinski (2014) for samples of 1,000 and 5,000 people, with Pareto incomes of shape parameters 1.5, 2 and 2.5. With \code{"N"}, it reproduces the 18 rates for the shapes 2 and 2.5, but none of the 6 for 1.5, which is the heaviest tail. The samples of 100 and 500 people of that table were not compared.
+The default is \code{"robust"}, the rule of Silverman (1986) with the interquartile range. Richness measures are often used for incomes with a heavy upper tail. The rule \code{"N"}, which is the default of the other functions, is proportional to the standard deviation. In these distributions the standard deviation can be very large, and then the standard errors are too large. With \code{"robust"}, the function gives the 24 rejection rates in Table 2 of Brzezinski (2014), within the error of the simulation, for samples of 1,000 and 5,000 people, with Pareto incomes of shape parameters 1.5, 2 and 2.5. With \code{"N"}, it gives the 18 rates for the shapes 2 and 2.5, but none of the 6 for 1.5, which is the heaviest tail. The samples of 100 and 500 people of that table were not compared.
+
+Agreeing with that table does not mean that the tests are good. With \code{type_measure = "FGTT2"} and these incomes, a test with a nominal level of 5\% rejects a true hypothesis in 24\% to 61\% of the samples, so the 95\% confidence intervals have the true value much less often than they should. This measure depends on a few very high incomes. With a heavy upper tail, prefer \code{"Cha"} or \code{"FGTT1"}.
 
 That table has a line relative to the median. With a line of 1.5 means (\code{type_thresh = "relm"}), in a simulation with samples of 1,000 people, the mean of the estimated variances of the headcount with \code{"robust"} was within 4\% of the variance of the estimates in two lognormal distributions and in the Pareto distribution of shape 2.5. With shape 1.5, neither rule is good: it was 36\% smaller with \code{"robust"}, and more than twice as large with \code{"N"}.
 
@@ -140,6 +142,10 @@ The attribute is a matrix with one row for each row of the design and one column
 
 The attribute \code{index} tells which row of the data each row of the matrix is. After \code{\link{convey_prep}}, it is the position of the row. In a design without \code{convey_prep}, whose domains may have only a part of the rows, it is the name of the row, which is its position only if the data were not sorted or filtered before the design was created. If the names are not numbers, it is the position in the design.
 
+Some measures always return the attribute \code{lin} too, for the other functions of the package. Use \code{return.if} in its place.
+
+If nobody is in the domain, the estimate and its standard error are missing. \code{\link{svyrmir}} stops, because it needs people in the two age groups.
+
 The weighted mean of the recentered influence function is the estimate. For the Gini coefficient with the default estimator, \code{"osier"}, the difference is \eqn{1 / \hat{N}}. For quantiles, and measures that depend on one, such as the ones with a threshold relative to the median, the mean is close to the estimate but not equal, because the share of the population up to the estimated median is not exactly one half. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
 
 \code{\link{svyisq}} estimates a total, which grows with the population. Its influence function takes \eqn{\hat{N}} as known: \eqn{\hat{N} z_k - \hat{\theta}} in \code{"hampel"}, and \eqn{\hat{N} z_k} in \code{"rif"}.
@@ -154,7 +160,7 @@ The weighted mean of the recentered influence function is the estimate. For the 
 
 \section{Incomes with many equal values}{
 
-The standard errors of linearized designs that use a density suppose that few people have the same income. This is the case of quantiles, of relative thresholds, and of the measures that depend on them. If incomes are rounded to large units, many people can have an income equal to the quantile or to the threshold, or close to it, and the estimate jumps between a few values from sample to sample. The standard errors can then be much too small or too large, and larger samples do not correct it. In a simulation with lognormal incomes rounded to a unit of 5\% of the median, the mean of the estimated variances of the poverty rate (\code{\link{svyarpr}}) was 38\% smaller than the variance of the estimates with samples of 1,000 people, and 32\% smaller with 5,000. For the median, it was 23\% smaller with 1,000 and 93\% larger with 5,000. With a relative threshold, the same can happen to the proportion of poor or of rich people. A replicate-weighted design does not use a density, so a large difference between the standard errors of the two designs is a sign of this problem.
+The standard errors of linearized designs that use a density suppose that few people have the same income. This is the case of quantiles, of relative thresholds, and of the measures that depend on them. If incomes are rounded to large units, many people can have an income equal to the quantile or to the threshold, or close to it, and the estimate jumps between a few values from sample to sample. The standard errors can then be much too small or too large, and larger samples do not correct it. In simulations with lognormal incomes rounded to a unit of 5\% of the median, and samples of 5,000 people, the mean of the estimated variances of the poverty rate (\code{\link{svyarpr}}) was from about 20\% to 60\% smaller than the variance of the estimates, depending on the dispersion of the incomes. For the median, it was from about 20\% smaller to five times as large. For \code{\link{svywatts}} with a threshold relative to the median, the errors were smaller, of 12\% or less. With a relative threshold, the same can happen to the proportion of poor or of rich people. A replicate-weighted design does not use a density, so a large difference between the standard errors of the two designs is a sign of this problem.
 }
 
 \examples{
@@ -177,13 +183,13 @@ des_eusilc_rep <- convey_prep( des_eusilc_rep )
 svyrich(~eqincome, des_eusilc, type_measure = "Cha" , g=3,  abs_thresh=30000)
 # g=1 parameter computes the richness gap index, richness threshold fixed
 svyrich(~eqincome, des_eusilc, type_measure = "Cha" , g=1,  abs_thresh=30000)
-# higher g= parameters tend toward headcount ratio, richness threshold equal to the median
+# higher g= parameters tend toward headcount ratio, richness threshold equal to 1.5 times the median
 svyrich(~eqincome, des_eusilc, type_measure = "Cha" , g=3, type_thresh= "relq" )
-# g=1 parameter computes the richness gap index, richness threshold equal to the median
+# g=1 parameter computes the richness gap index, richness threshold equal to 1.5 times the median
 svyrich(~eqincome, des_eusilc, type_measure = "Cha" , g=1, type_thresh= "relq" )
-# higher g= parameters tend toward headcount ratio, richness threshold equal to the mean
+# higher g= parameters tend toward headcount ratio, richness threshold equal to 1.5 times the mean
 svyrich(~eqincome, des_eusilc, type_measure = "Cha" , g=3, type_thresh= "relm" )
-# g=1 parameter computes the richness gap index, richness threshold equal to the mean
+# g=1 parameter computes the richness gap index, richness threshold equal to 1.5 times the mean
 svyrich(~eqincome, des_eusilc, type_measure = "Cha" , g=1, type_thresh= "relm" )
 
 # standard error with the bandwidth of the versions before 1.3.0
@@ -194,13 +200,13 @@ svyrich(~eqincome, des_eusilc, type_measure = "Cha" , g=1, type_thresh= "relq" ,
 svyrich(~eqincome, des_eusilc_rep, type_measure = "Cha" , g=3, abs_thresh=30000 )
 # g=1 parameter computes the richness gap index, richness threshold fixed
 svyrich(~eqincome, des_eusilc_rep, type_measure = "Cha" , g=1, abs_thresh=30000 )
-# higher g= parameters tend toward headcount ratio, richness threshold equal to the median
+# higher g= parameters tend toward headcount ratio, richness threshold equal to 1.5 times the median
 svyrich(~eqincome, des_eusilc_rep, type_measure = "Cha" , g=3, type_thresh= "relq" )
-# g=1 parameter computes the richness gap index, richness threshold equal to the median
+# g=1 parameter computes the richness gap index, richness threshold equal to 1.5 times the median
 svyrich(~eqincome, des_eusilc_rep, type_measure = "Cha" , g=1, type_thresh= "relq" )
-# higher g= parameters tend toward headcount ratio, richness threshold equal to the mean
+# higher g= parameters tend toward headcount ratio, richness threshold equal to 1.5 times the mean
 svyrich(~eqincome, des_eusilc_rep, type_measure = "Cha" , g=3, type_thresh= "relm" )
-# g=1 parameter computes the richness gap index, richness threshold equal to the mean
+# g=1 parameter computes the richness gap index, richness threshold equal to 1.5 times the mean
 svyrich(~eqincome, des_eusilc_rep, type_measure = "Cha" , g=1, type_thresh= "relm" )
 
 \dontrun{
@@ -229,13 +235,13 @@ dbd_eusilc <- convey_prep( dbd_eusilc )
 svyrich(~eqincome, dbd_eusilc, type_measure = "Cha" , g=3, abs_thresh=30000 )
 # g=1 parameter computes the richness gap index, richness threshold fixed
 svyrich(~eqincome, dbd_eusilc, type_measure = "Cha" , g=1, abs_thresh=30000 )
-# higher g= parameters tend toward headcount ratio, richness threshold equal to the median
+# higher g= parameters tend toward headcount ratio, richness threshold equal to 1.5 times the median
 svyrich(~eqincome, dbd_eusilc, type_measure = "Cha" , g=3, type_thresh= "relq" )
-# g=1 parameter computes the richness gap index, richness threshold equal to the median
+# g=1 parameter computes the richness gap index, richness threshold equal to 1.5 times the median
 svyrich(~eqincome, dbd_eusilc, type_measure = "Cha" , g=1, type_thresh= "relq" )
-# higher g= parameters tend toward headcount ratio, richness threshold equal to the mean
+# higher g= parameters tend toward headcount ratio, richness threshold equal to 1.5 times the mean
 svyrich(~eqincome, dbd_eusilc, type_measure = "Cha" , g=3, type_thresh= "relm" )
-# g=1 parameter computes the richness gap index, richness threshold equal to the mean
+# g=1 parameter computes the richness gap index, richness threshold equal to 1.5 times the mean
 svyrich(~eqincome, dbd_eusilc, type_measure = "Cha" , g=1, type_thresh= "relm" )
 
 dbRemoveTable( conn , 'eusilc' )

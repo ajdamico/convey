@@ -1,10 +1,10 @@
 #' At-risk-of-poverty threshold
 #'
-#' The standard definition is to use 60\% of the median income.
+#' Estimate the at-risk-of-poverty threshold, a proportion of a quantile of the income. The standard definition is 60\% of the median.
 #'
 #' @param formula a formula specifying the income variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
-#' @param quantiles income quantile quantiles, usually .50 (median)
+#' @param quantiles order of the income quantile, usually .50 (the median)
 #' @param percent fraction of the quantile, usually .60
 #' @param na.rm Should cases with missing values be dropped?
 #' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
@@ -30,7 +30,7 @@
 #' @inheritSection linearized_variables Several variables
 #' @inheritSection linearized_variables Incomes with many equal values
 #'
-#' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
+#' @return Object of class \code{cvystat}, and also \code{svystat} or, in replicate-weighted designs, \code{svrepstat}: the estimates, with the attributes \code{var}, their variance or, if there are several, their covariance matrix, and \code{statistic}, the name of the measure. The functions \code{coef}, \code{SE}, \code{vcov} and \code{confint} work on it. With \code{return.replicates = TRUE}, the result of a replicate-weighted design is a list with this object, \code{mean}, and the estimates of the replicates, \code{replicates}.
 #'
 #' @author Djalma Pessoa and Anthony Damico
 #'

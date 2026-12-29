@@ -4,7 +4,7 @@ note <- sprintf("R package version %s", meta$Version)
 citHeader("To cite the convey package in publications use one or more of:")
 
 bibentry( bibtype = "misc",
-          title = "convey: Estimation of indicators on social exclusion and poverty and its linearization, variance estimation",
+          title = "convey: Income Concentration Analysis with Complex Survey Samples",
           author = c(person("Djalma", "Pessoa"),
                      person("Anthony", "Damico"),
                      person("Guilherme", "Jacob")),

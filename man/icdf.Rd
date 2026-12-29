@@ -2,7 +2,7 @@
 % Please edit documentation in R/all_funs.R
 \name{icdf}
 \alias{icdf}
-\title{Linearization of the cumulative distribution function (cdf) of a variable}
+\title{Cumulative distribution function of a variable at a point}
 \usage{
 icdf(formula, design, x, na.rm = FALSE, ...)
 }
@@ -18,11 +18,19 @@ icdf(formula, design, x, na.rm = FALSE, ...)
 \item{...}{future expansion}
 }
 \value{
-Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
+Object of class \code{cvystat}, and also \code{svystat} or, in replicate-weighted designs, \code{svrepstat}: the estimate, without a name, with the attributes \code{var}, its variance, and \code{statistic}, the name of the statistic. The functions \code{coef}, \code{SE}, \code{vcov} and \code{confint} work on it.
 }
 \description{
-Computes the linearized variable of the cdf function in a point.
+Estimate the proportion of people with a value of the variable up to \code{x}, and its standard error.
 }
+\section{Formulas}{
+
+Let \eqn{y_k} be the value of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, and \eqn{A_k} an indicator that is 1 if \eqn{y_k \leq x} and 0 otherwise. The estimator is
+\deqn{\hat{F} ( x ) = \frac{1}{\hat{N}} \sum_k w_k A_k}
+and its linearized variable, in the domain, is
+\deqn{z_k = \frac{A_k - \hat{F} ( x )}{\hat{N}}}
+}
+
 \examples{
 \dontshow{if (requireNamespace("laeken", quietly = TRUE)) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}
 library(laeken)

@@ -21,10 +21,10 @@
 #'
 #' @details this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
-#' Notice that the 'empirical' curve is observation-based and is the one actually used to calculate the Gini index.
+#' The empirical curve joins the points of the observations. One minus twice the area under it is the Gini coefficient of \code{\link{svygini}} with \code{estimator = "eurostat"}. The default estimator is larger by about one over the number of people in the sample, if the weights are large.
 #' On the other hand, the quantile-based curve is used to estimate the shares, SEs and confidence intervals.
 #'
-#' This way, as the number of quantiles of the quantile-based function increases, the quantile-based curve approaches the observation-based curve.
+#' This way, as the number of quantiles of the quantile-based function increases, the quantile-based curve approaches the empirical curve. With few quantiles, the area under it gives a Gini coefficient that is too low, as with grouped data (Lerman and Yitzhaki, 1989).
 #'
 #' The curve is a share of the total income. If negative incomes make the total zero or negative, the shares have no clear meaning, and there is no warning.
 #'
@@ -43,7 +43,7 @@
 #' @section Curves of several variables:
 #' With several variables, the result has the curve of each one: all the \code{quantiles} of the first variable, then the ones of the second, with names such as \code{y1.L(0.5)}. The covariances are between all of them, so \code{\link[survey]{svycontrast}} can compare two curves at the same quantile. People are sorted by each variable in its own curve. The curves are drawn in the same graph, with a legend, unless \code{add = TRUE}, which draws no legend.
 #'
-#' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic. Each estimate has the name of its quantile, such as \code{L(0.5)}.
+#' @return Object of class \code{cvystat}, and also \code{svystat} or, in replicate-weighted designs, \code{svrepstat}: the estimates, with the attributes \code{var}, their variance or, if there are several, their covariance matrix, and \code{statistic}, the name of the measure. The functions \code{coef}, \code{SE}, \code{vcov} and \code{confint} work on it. With \code{return.replicates = TRUE}, the result of a replicate-weighted design is a list with this object, \code{mean}, and the estimates of the replicates, \code{replicates}. Each estimate has the name of its quantile, such as \code{L(0.5)}.
 #'
 #' @author Guilherme Jacob, Djalma Pessoa and Anthony Damico
 #'
@@ -51,7 +51,7 @@
 #'
 #' @references Milorad Kovacevic and David Binder (1997). Variance Estimation for Measures of Income
 #' Inequality and Polarization - The Estimating Equations Approach. \emph{Journal of Official Statistics},
-#' Vol.13, No.1, 1997. pp. 41 58. URL \url{https://www.scb.se/contentassets/ca21efb41fee47d293bbee5bf7be7fb3/variance-estimation-for-measures-of-income-inequality-and-polarization---the-estimating-equations-approach.pdf}.
+#' Vol.13, No.1, pp. 41-58. URL \url{https://www.scb.se/contentassets/ca21efb41fee47d293bbee5bf7be7fb3/variance-estimation-for-measures-of-income-inequality-and-polarization---the-estimating-equations-approach.pdf}.
 #'
 #' Robert I. Lerman and Shlomo Yitzhaki (1989). Improving the accuracy of estimates of Gini coefficients.
 #' \emph{Journal of Econometrics}, Vol.42(1), pp. 43-47, September.
@@ -116,7 +116,7 @@
 #'
 #' svylorenz( ~eqincome , dbd_eusilc, seq(0,1,.05), alpha = .01 )
 #'
-#' # highlithing the difference between the quantile-based curve and the empirical version:
+#' # highlighting the difference between the quantile-based curve and the empirical version:
 #' svylorenz( ~eqincome , dbd_eusilc, seq(0,1,.5), empirical = TRUE, ci = FALSE, curve.col = "green" )
 #' svylorenz( ~eqincome , dbd_eusilc, seq(0,1,.5), alpha = .01, add = TRUE )
 #' legend( "topleft", c("Quantile-based", "Empirical"), lwd = c(1,1), col = c("red", "green"))

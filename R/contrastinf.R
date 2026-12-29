@@ -4,9 +4,9 @@
 #' @param exprlist a call
 #' @param infunlist a list of lists, each having two components: value - the estimate value and lin - the linearized variable
 #'
-#' @details The call must use function that \code{deriv} knows how to differentiate. It allows to compute the linearized variable of a complex indicator from the linearized variables of simpler component variables, avoiding the formal derivatives calculations.
+#' @details The expression can only use functions that \code{deriv} knows how to differentiate. It allows to compute the linearized variable of a complex indicator from the linearized variables of simpler component variables, avoiding the formal derivatives calculations.
 #'
-#' @return a list with two components: values - the estimate value and lin - the linearized variable
+#' @return a list with two components: \code{value}, the estimate, and \code{lin}, its linearized variable
 #'
 #' @author Djalma Pessoa, Guilherme Jacob, and Anthony Damico
 #'

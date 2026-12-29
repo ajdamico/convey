@@ -73,7 +73,7 @@ svyrmir(formula, design, ...)
 \item{return.replicates}{Return the replicate estimates?}
 }
 \value{
-Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
+Object of class \code{cvystat}, and also \code{svystat} or, in replicate-weighted designs, \code{svrepstat}: the estimates, with the attributes \code{var}, their variance or, if there are several, their covariance matrix, and \code{statistic}, the name of the measure. The functions \code{coef}, \code{SE}, \code{vcov} and \code{confint} work on it. With \code{return.replicates = TRUE}, the result of a replicate-weighted design is a list with this object, \code{mean}, and the estimates of the replicates, \code{replicates}.
 }
 \description{
 Estimate the ratio between the median income of the people aged 65 or older and the median income of the people younger than 65, or of another age given in \code{agelim}.
@@ -108,6 +108,10 @@ The attribute is a matrix with one row for each row of the design and one column
 
 The attribute \code{index} tells which row of the data each row of the matrix is. After \code{\link{convey_prep}}, it is the position of the row. In a design without \code{convey_prep}, whose domains may have only a part of the rows, it is the name of the row, which is its position only if the data were not sorted or filtered before the design was created. If the names are not numbers, it is the position in the design.
 
+Some measures always return the attribute \code{lin} too, for the other functions of the package. Use \code{return.if} in its place.
+
+If nobody is in the domain, the estimate and its standard error are missing. \code{\link{svyrmir}} stops, because it needs people in the two age groups.
+
 The weighted mean of the recentered influence function is the estimate. For the Gini coefficient with the default estimator, \code{"osier"}, the difference is \eqn{1 / \hat{N}}. For quantiles, and measures that depend on one, such as the ones with a threshold relative to the median, the mean is close to the estimate but not equal, because the share of the population up to the estimated median is not exactly one half. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
 
 \code{\link{svyisq}} estimates a total, which grows with the population. Its influence function takes \eqn{\hat{N}} as known: \eqn{\hat{N} z_k - \hat{\theta}} in \code{"hampel"}, and \eqn{\hat{N} z_k} in \code{"rif"}.
@@ -122,7 +126,7 @@ The weighted mean of the recentered influence function is the estimate. For the 
 
 \section{Incomes with many equal values}{
 
-The standard errors of linearized designs that use a density suppose that few people have the same income. This is the case of quantiles, of relative thresholds, and of the measures that depend on them. If incomes are rounded to large units, many people can have an income equal to the quantile or to the threshold, or close to it, and the estimate jumps between a few values from sample to sample. The standard errors can then be much too small or too large, and larger samples do not correct it. In a simulation with lognormal incomes rounded to a unit of 5\% of the median, the mean of the estimated variances of the poverty rate (\code{\link{svyarpr}}) was 38\% smaller than the variance of the estimates with samples of 1,000 people, and 32\% smaller with 5,000. For the median, it was 23\% smaller with 1,000 and 93\% larger with 5,000. With a relative threshold, the same can happen to the proportion of poor or of rich people. A replicate-weighted design does not use a density, so a large difference between the standard errors of the two designs is a sign of this problem.
+The standard errors of linearized designs that use a density suppose that few people have the same income. This is the case of quantiles, of relative thresholds, and of the measures that depend on them. If incomes are rounded to large units, many people can have an income equal to the quantile or to the threshold, or close to it, and the estimate jumps between a few values from sample to sample. The standard errors can then be much too small or too large, and larger samples do not correct it. In simulations with lognormal incomes rounded to a unit of 5\% of the median, and samples of 5,000 people, the mean of the estimated variances of the poverty rate (\code{\link{svyarpr}}) was from about 20\% to 60\% smaller than the variance of the estimates, depending on the dispersion of the incomes. For the median, it was from about 20\% smaller to five times as large. For \code{\link{svywatts}} with a threshold relative to the median, the errors were smaller, of 12\% or less. With a relative threshold, the same can happen to the proportion of poor or of rich people. A replicate-weighted design does not use a density, so a large difference between the standard errors of the two designs is a sign of this problem.
 }
 
 \examples{
@@ -132,6 +136,7 @@ library(laeken)
 data(eusilc) ; names( eusilc ) <- tolower( names( eusilc ) )
 
 # missing completely at random, missingness rate = .20
+set.seed( 1 )
 ind_miss <- rbinom(nrow(eusilc), 1, .20 )
 eusilc$eqincome_miss <- eusilc$eqincome
 is.na(eusilc$eqincome_miss)<- ind_miss==1

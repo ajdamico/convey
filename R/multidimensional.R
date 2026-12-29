@@ -28,6 +28,8 @@
 #'
 #' In numeric dimensions, people exactly at the threshold are not deprived, as in Alkire and Foster (2011). This is different from \code{\link{svyfgt}}, which counts them as poor by default. To count them, use \code{strict = FALSE} in the list of the dimension.
 #'
+#' Relative thresholds and \code{strict = FALSE} are experimental: \code{\link{svyafc}} and \code{\link{svyafcdec}} give a warning, because they were not matched with a published result.
+#'
 #' @section Choice of k:
 #' Which deprivations make a person poor is a normative choice. With weights of 1, \code{k = 2} means at least two dimensions. With blocks, \code{k} counts blocks: with three blocks, \code{k = 1} is one third of the total weight, the cutoff of the global Multidimensional Poverty Index (Alkire and others, 2015, section 5.6). To count dimensions and keep the blocks in the reports, give each dimension a weight of 1, such as in \code{update(md, weights = rep(1, length(md)), k = 2)}. The index then uses these weights too, because the same weights decide who is poor and measure the intensity (section 5.2.3). \code{\link{summary.multidimensional}} shows who is poor with each value.
 #'

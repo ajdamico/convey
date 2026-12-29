@@ -7,9 +7,11 @@ Authors@R: c(person("Djalma", "Pessoa", role = "aut"),
             person("Guilherme", "Jacob", email= "guilhermejacob91@gmail.com", role= "aut"))
 URL: https://www.convey-r.org/
 BugReports: https://github.com/ajdamico/convey/issues
-Description: Variance estimation on indicators of income concentration and
-    poverty using complex sample survey designs. Wrapper around the
-    'survey' package.
+Description: Estimates measures of income concentration, inequality, poverty and
+    richness, their decompositions, and the multidimensional poverty measures of
+    Alkire and Foster (2011) <doi:10.1016/j.jpubeco.2010.11.006>, with standard
+    errors for complex survey designs, by linearization or with replicate
+    weights. Extends the 'survey' package.
 Depends:
     R (>= 4.0.0)
 Imports:

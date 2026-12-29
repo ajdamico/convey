@@ -32,6 +32,8 @@
 #' In \code{\link{svyby.convey.design}}, relative thresholds, weights and blocks are the same in all the domains. For thresholds that differ by group, use a variable of the design, such as \code{income = ~ z}.
 #'
 #' @section Formulas:
+#' In this page, \eqn{i} is a person and \eqn{k} is the poverty cutoff. In the pages of the other measures, \eqn{k} is a person.
+#'
 #' Let \eqn{w_i} be the sampling weight of person \eqn{i}, which is zero outside the domain, \eqn{\hat{N} = \sum_i w_i}, \eqn{\omega_j} the weight of dimension \eqn{j}, \eqn{\Omega = \sum_j \omega_j}, and \eqn{d_{ij}} an indicator that is 1 if the person is deprived in the dimension. The count of person \eqn{i}, as a share of the total weight, is \eqn{c_i = \sum_j \omega_j d_{ij} / \Omega}. The indicator \eqn{\rho_i} is 1 if the person is poor (\eqn{\Omega c_i \geq k} or, with \eqn{k = 0}, \eqn{c_i > 0}). The estimators are
 #' \deqn{\hat{H} = \frac{1}{\hat{N}} \sum_i w_i \rho_i , \qquad \hat{A} = \frac{\sum_i w_i \rho_i c_i}{\sum_i w_i \rho_i} , \qquad \hat{M} = \frac{1}{\hat{N}} \sum_i w_i \rho_i s_i}
 #' where \eqn{s_i = c_i} if \code{g = 0}, so that \eqn{\hat{M}_0 = \hat{H} \hat{A}}. With \eqn{g > 0}, let \eqn{y_{ij}} be the value of the dimension and \eqn{t_j} its threshold: \eqn{s_i = \sum_j \omega_j d_{ij} [ ( t_j - y_{ij} ) / t_j ]^g / \Omega}. With \code{count_fun}, \eqn{s_i = f ( c_i )}. The index is equal to \eqn{\hat{H} \hat{A}} only in the first case.
@@ -53,6 +55,7 @@
 #' The other estimators reproduce the examples of Alkire and others (2015, box 5.5 and table 5.6), and, in simple random samples, the standard errors of the poverty rate and of the intensity are equal to their formulas (equations 8.14 and 8.17), if the variances and the covariance in equation 8.17 have the same denominator. As printed, it mixes \eqn{n}, the number of people in the sample, and \eqn{n - 1}. The variance of the index is their equation 8.11 times \eqn{( n - 1 ) / n}: the equation divides by \eqn{n - 1} twice, and this function by \eqn{n} and by \eqn{n - 1}, the usual variance of a mean.
 #'
 #' @inheritSection linearized_variables Linearized variables and influence functions
+#' @inheritSection linearized_variables Incomes with many equal values
 #'
 #' @return Object of class "\code{cvystat}", with three estimates for each \code{k}: the poverty rate, \code{H}, the intensity, \code{A}, which is the mean count of the poor as a share of the total weight, and the index, \code{M0}, \code{M1}, \code{M2} or, with \code{count_fun}, \code{index}. With several values of \code{k}, the names have the value, such as \code{H_1}. The "\code{var}" attribute has the covariances between the estimates. The attribute "\code{dimensions}" has a table with the dimensions and the thresholds, "\code{parameters}" the values of the arguments, and "\code{extra}" the counts of missing values.
 #'

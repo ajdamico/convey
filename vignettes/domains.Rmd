@@ -41,7 +41,7 @@ raw <- svydesign(ids = ~rb030, strata = ~db040, weights = ~rb050, data = eusilc)
 svyarpr(~eqincome, subset(raw, db040 == "Tyrol"))
 ```
 
-They are `svyarpt()`, `svyarpr()`, `svypoormed()`, `svyrmpg()`, and the poverty and richness measures with `type_thresh = "relq"` or `"relm"`. All other measures use only the rows of the domain, and work on any design:
+They are `svyarpt()`, `svyarpr()`, `svypoormed()`, `svyrmpg()`, the poverty and richness measures with `type_thresh = "relq"` or `"relm"`, and the multidimensional measures, `svyafc()` and `svyafcdec()`, with any threshold. All other measures use only the rows of the domain, and work on any design:
 
 ```{r any}
 svygini(~eqincome, subset(raw, db040 == "Tyrol"))

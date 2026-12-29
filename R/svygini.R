@@ -36,7 +36,7 @@
 #' @inheritSection linearized_variables Linearized variables and influence functions
 #' @inheritSection linearized_variables Several variables
 #'
-#' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
+#' @return Object of class \code{cvystat}, and also \code{svystat} or, in replicate-weighted designs, \code{svrepstat}: the estimates, with the attributes \code{var}, their variance or, if there are several, their covariance matrix, and \code{statistic}, the name of the measure. The functions \code{coef}, \code{SE}, \code{vcov} and \code{confint} work on it. With \code{return.replicates = TRUE}, the result of a replicate-weighted design is a list with this object, \code{mean}, and the estimates of the replicates, \code{replicates}.
 #'
 #' @author Djalma Pessoa, Guilherme Jacob, and Anthony Damico
 #'
@@ -52,11 +52,11 @@
 #'
 #' Andreas Alfons and Matthias Templ (2013). Estimation of social exclusion indicators from
 #' complex surveys: the R package laeken. \emph{Journal of Statistical Software}, Vol.54, No.15,
-#' pp. 1-25, URL \doi{10.18637/jss.v054.i15}.
+#' pp. 1-25, DOI \doi{10.18637/jss.v054.i15}.
 #'
 #' Matti Langel and Yves Tille (2013). Variance estimation of the Gini index: revisiting a
 #' result several times published. \emph{Journal of the Royal Statistical Society: Series A},
-#' Vol.176, No.2, pp. 521-540, URL \doi{10.1111/j.1467-985X.2012.01048.x}.
+#' Vol.176, No.2, pp. 521-540, DOI \doi{10.1111/j.1467-985X.2012.01048.x}.
 #'
 #' @keywords survey
 #'

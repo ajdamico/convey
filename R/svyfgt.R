@@ -7,7 +7,7 @@
 #' @param type_thresh type of poverty threshold. If "abs" the threshold is fixed and given the value
 #' of abs_thresh; if "relq" it is given by percent times the quantile; if "relm" it is percent times the mean.
 #' @param abs_thresh poverty threshold if type_thresh is "abs". Either one value for everyone, or one value for each row of the design: a formula with a variable of the design, such as \code{abs_thresh = ~ z}, or a numeric vector. Use the formula when the thresholds vary by row, because the variable follows the rows of the design in domains. With \code{na.rm = TRUE}, rows with a missing threshold are dropped.
-#' @param g If g=0 estimates the headcount ratio; If g=1 estimates the average normalised poverty gap, and if g=2 estimates the average squared normalised poverty gap
+#' @param g If g=0 estimates the headcount ratio; If g=1 estimates the average normalised poverty gap, and if g=2 estimates the average squared normalised poverty gap. It must be an integer, zero or larger
 #' @param percent the multiple of the quantile or mean used in the poverty threshold definition
 #' @param quantiles the quantile used in the poverty threshold definition
 #' @param thresh return the poverty threshold value
@@ -24,12 +24,12 @@
 #' @details with a relative threshold (\code{type_thresh = "relq"} or \code{"relm"}), which is estimated from the full sample, you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration. With an absolute threshold, any design works.
 #'
 #' The FGT poverty measures have three special cases.
-#' When \code{g = 0}, the FGT measure is the headcount poverty rate, assigning the same "poverty-weight" to all persons below the poverty line.
+#' When \code{g = 0}, the FGT measure is the headcount poverty rate, assigning the same "poverty-weight" to all persons with incomes up to the poverty line.
 #' When \code{g = 1}, it becomes the poverty gap ratio, a measure which accounts for the intensity of income shortfall among the poor.
-#' When \code{g = 2}. it becomes the squared poverty gap ratio, a measure that also accounts for inequality of poverty intensity across the poor.
+#' When \code{g = 2}, it becomes the squared poverty gap ratio, a measure that also accounts for inequality of poverty intensity across the poor.
 #' The \code{g} is a poverty sensitivity parameter, adding more weight to people with greater income shortfalls as it increases.
 #'
-#' People with incomes equal to the poverty threshold count as poor. With \code{g = 0}, they enter the variance of a relative threshold only through the density of the incomes at the threshold.
+#' With the default, \code{strict = FALSE}, people with incomes equal to the poverty threshold count as poor. With \code{g = 0}, they enter the variance of a relative threshold only through the density of the incomes at the threshold.
 #'
 #' With \code{g > 0}, the function stops if the threshold is zero or negative, because the measure divides by it. With \code{g = 0}, it gives a warning if a relative threshold is zero or negative.
 #'
@@ -47,7 +47,7 @@
 #' @inheritSection linearized_variables Several variables
 #' @inheritSection linearized_variables Incomes with many equal values
 #'
-#' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
+#' @return Object of class \code{cvystat}, and also \code{svystat} or, in replicate-weighted designs, \code{svrepstat}: the estimates, with the attributes \code{var}, their variance or, if there are several, their covariance matrix, and \code{statistic}, the name of the measure. The functions \code{coef}, \code{SE}, \code{vcov} and \code{confint} work on it. With \code{return.replicates = TRUE}, the result of a replicate-weighted design is a list with this object, \code{mean}, and the estimates of the replicates, \code{replicates}.
 #'
 #' @author Djalma Pessoa, Anthony Damico, and Guilherme Jacob
 #'

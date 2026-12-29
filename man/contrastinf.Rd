@@ -12,13 +12,13 @@ contrastinf(exprlist, infunlist)
 \item{infunlist}{a list of lists, each having two components: value - the estimate value and lin - the linearized variable}
 }
 \value{
-a list with two components: values - the estimate value and lin - the linearized variable
+a list with two components: \code{value}, the estimate, and \code{lin}, its linearized variable
 }
 \description{
 Generalized linearization of a smooth function of survey statistics
 }
 \details{
-The call must use function that \code{deriv} knows how to differentiate. It allows to compute the linearized variable of a complex indicator from the linearized variables of simpler component variables, avoiding the formal derivatives calculations.
+The expression can only use functions that \code{deriv} knows how to differentiate. It allows to compute the linearized variable of a complex indicator from the linearized variables of simpler component variables, avoiding the formal derivatives calculations.
 }
 \examples{
 \dontshow{if (requireNamespace("laeken", quietly = TRUE)) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}

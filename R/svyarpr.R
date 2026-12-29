@@ -1,6 +1,6 @@
 #' At-risk-of-poverty rate
 #'
-#' Estimate the proportion of persons with income below the at-risk-of-poverty threshold.
+#' Estimate the proportion of persons with income up to the at-risk-of-poverty threshold.
 #'
 #' @param formula a formula specifying the income variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
@@ -29,7 +29,7 @@
 #' @inheritSection linearized_variables Several variables
 #' @inheritSection linearized_variables Incomes with many equal values
 #'
-#' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
+#' @return Object of class \code{cvystat}, and also \code{svystat} or, in replicate-weighted designs, \code{svrepstat}: the estimates, with the attributes \code{var}, their variance or, if there are several, their covariance matrix, and \code{statistic}, the name of the measure. The functions \code{coef}, \code{SE}, \code{vcov} and \code{confint} work on it. With \code{return.replicates = TRUE}, the result of a replicate-weighted design is a list with this object, \code{mean}, and the estimates of the replicates, \code{replicates}.
 #'
 #' @author Djalma Pessoa and Anthony Damico
 #'

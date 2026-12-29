@@ -15,6 +15,8 @@
 #'
 #' @details this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
+#' Incomes can be zero, but the function stops if there are negative ones in the domain.
+#'
 #' @section Formulas:
 #' Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, and \eqn{\hat{Y} = \sum_k w_k y_k} the estimated total income. With the people of the domain sorted by income, let \eqn{H_k = \sum_{j \leq k} w_j} and \eqn{K_k = \sum_{j \geq k} w_j y_j}. With \code{estimator = "barabesi"}, the estimator is
 #' \deqn{\hat{Z} = 1 - \sum_k w_k \frac{( \hat{N} - H_k ) ( \hat{Y} - K_k )}{\hat{N} H_k K_k}}
@@ -43,7 +45,7 @@
 #' @inheritSection linearized_variables Linearized variables and influence functions
 #' @inheritSection linearized_variables Several variables
 #'
-#' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
+#' @return Object of class \code{cvystat}, and also \code{svystat} or, in replicate-weighted designs, \code{svrepstat}: the estimates, with the attributes \code{var}, their variance or, if there are several, their covariance matrix, and \code{statistic}, the name of the measure. The functions \code{coef}, \code{SE}, \code{vcov} and \code{confint} work on it. With \code{return.replicates = TRUE}, the result of a replicate-weighted design is a list with this object, \code{mean}, and the estimates of the replicates, \code{replicates}.
 #'
 #' @note In a simulation with simple random samples of 1,000 and 3,000 people from three populations, \code{"barabesi"} overestimated the index, by up to 0.6\%, and \code{"langel"} underestimated it, by up to 0.15\%, and \code{"barabesi"} had the smaller variance. Neither had the smaller mean squared error in all cases: \code{"langel"} did in the two populations with moderate inequality, where its bias was much smaller, and \code{"barabesi"} in the one with high inequality. The differences were small, and smaller with 3,000 people. The simulation is in \code{vignette("zenga-estimators", package = "convey")}, with code that can be run on other populations. It also shows how to average the two estimates and to compute the standard error of the average.
 #'

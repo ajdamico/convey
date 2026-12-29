@@ -43,8 +43,7 @@
 #'
 #' The function was verified through measures that were compared with published results. The estimates and the standard errors of the four components are equal to the ones computed from \code{\link{svywatts}} and from \code{\link{svyfgt}}, with \code{g} equal to 0 and 1, and the delta method on their linearized variables. This was done with absolute lines and with lines relative to the median and to the mean, in the full sample and in a domain.
 #'
-#' @return Object of class "\code{cvystat}", with estimates for the Watts index, FGT(0), Watts Poverty Gap Ratio, and Theil(poor incomes) with a "\code{var}" attribute giving the variance-covariance matrix.
-#' A "\code{statistic}" attribute giving the name of the statistic.
+#' @return Object of class \code{cvystat}, and also \code{svystat} or, in replicate-weighted designs, \code{svrepstat}: the estimates of the Watts index, FGT(0), the Watts poverty gap ratio and Theil(poor incomes), with the attributes \code{var}, their covariance matrix, and \code{statistic}, the name of the measure. The functions \code{coef}, \code{SE}, \code{vcov} and \code{confint} work on it. With \code{return.replicates = TRUE}, the result of a replicate-weighted design is a list with this object, \code{mean}, and the estimates of the replicates, \code{replicates}.
 #'
 #' @author Guilherme Jacob, Djalma Pessoa, and Anthony Damico
 #'

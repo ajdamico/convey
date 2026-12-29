@@ -42,7 +42,7 @@ svyatk(formula, design, ...)
 
 \item{...}{future expansion}
 
-\item{epsilon}{a parameter that determines the sensitivity towards inequality in the bottom of the distribution. Defaults to \code{epsilon = 1}.}
+\item{epsilon}{a parameter that determines the sensitivity towards inequality in the bottom of the distribution. It must be one positive number. Defaults to \code{epsilon = 1}.}
 
 \item{na.rm}{Should cases with missing values be dropped?}
 
@@ -57,17 +57,19 @@ svyatk(formula, design, ...)
 \item{return.replicates}{Return the replicate estimates?}
 }
 \value{
-Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
+Object of class \code{cvystat}, and also \code{svystat} or, in replicate-weighted designs, \code{svrepstat}: the estimates, with the attributes \code{var}, their variance or, if there are several, their covariance matrix, and \code{statistic}, the name of the measure. The functions \code{coef}, \code{SE}, \code{vcov} and \code{confint} work on it. With \code{return.replicates = TRUE}, the result of a replicate-weighted design is a list with this object, \code{mean}, and the estimates of the replicates, \code{replicates}.
 }
 \description{
 Estimate the Atkinson index, an inequality measure
 }
 \details{
 this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+
+The incomes must be positive: the function stops if there are zero or negative ones in the domain. To leave them out, use \code{subset(design, income > 0)}, which changes the population of the estimate.
 }
 \section{Formulas}{
 
-Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, \eqn{\hat{Y} = \sum_k w_k y_k} the estimated total income, and \eqn{\varepsilon} the argument \code{epsilon}. Only positive incomes are used. With \eqn{\hat{U} = \sum_k w_k y_k^{1 - \varepsilon}} and \eqn{\hat{L} = \sum_k w_k \log ( y_k )}, the estimator is
+Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, \eqn{\hat{Y} = \sum_k w_k y_k} the estimated total income, and \eqn{\varepsilon} the argument \code{epsilon}. With \eqn{\hat{U} = \sum_k w_k y_k^{1 - \varepsilon}} and \eqn{\hat{L} = \sum_k w_k \log ( y_k )}, the estimator is
 \deqn{\hat{A} = 1 - \frac{\hat{U}^{1 / ( 1 - \varepsilon )}}{\hat{N}^{\varepsilon / ( 1 - \varepsilon )} \hat{Y}} \quad \mathrm{if} \; \varepsilon \neq 1}
 \deqn{\hat{A} = 1 - \frac{\hat{N}}{\hat{Y}} \exp \left( \frac{\hat{L}}{\hat{N}} \right) \quad \mathrm{if} \; \varepsilon = 1}
 and its linearized variable, in the domain, is
@@ -91,6 +93,10 @@ The argument \code{return.if} chooses what is returned, in an attribute with the
 The attribute is a matrix with one row for each row of the design and one column for each estimate. Rows outside the domain have zeros, except in measures with a relative threshold: the threshold is estimated from the full sample, so \eqn{z_k} is not zero for people outside the domain. For them, \eqn{w_k} in \code{"influence"} is the weight of the full sample, and \code{"rif"} does not add \eqn{\hat{\theta}}. With \code{na.rm = TRUE}, rows of the domain that are dropped have zeros in the first two scales, as they do not count in the variance, and \code{NA} in the last two, so that a regression drops them too.
 
 The attribute \code{index} tells which row of the data each row of the matrix is. After \code{\link{convey_prep}}, it is the position of the row. In a design without \code{convey_prep}, whose domains may have only a part of the rows, it is the name of the row, which is its position only if the data were not sorted or filtered before the design was created. If the names are not numbers, it is the position in the design.
+
+Some measures always return the attribute \code{lin} too, for the other functions of the package. Use \code{return.if} in its place.
+
+If nobody is in the domain, the estimate and its standard error are missing. \code{\link{svyrmir}} stops, because it needs people in the two age groups.
 
 The weighted mean of the recentered influence function is the estimate. For the Gini coefficient with the default estimator, \code{"osier"}, the difference is \eqn{1 / \hat{N}}. For quantiles, and measures that depend on one, such as the ones with a threshold relative to the median, the mean is close to the estimate but not equal, because the share of the population up to the estimated median is not exactly one half. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
 

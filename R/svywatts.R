@@ -1,6 +1,6 @@
 #' Watts measure of poverty
 #'
-#' Estimate the Watts (1968) poverty index: the mean, over the whole population, of the logarithm of the ratio between the poverty threshold and the income of each poor person, which is zero for the people who are not poor.
+#' Estimate the Watts (1968) poverty index: the mean, over the whole population, of the logarithm of the ratio between the poverty threshold and the income of each poor person, which is zero for the people who are not poor. Atkinson (1987) compares it with other poverty measures.
 #'
 #' @param formula a formula specifying the income variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
@@ -38,11 +38,12 @@
 #'
 #' @inheritSection linearized_variables Linearized variables and influence functions
 #' @inheritSection linearized_variables Several variables
+#' @inheritSection linearized_variables Incomes with many equal values
 #'
 #' @section Comparison with published results:
-#' The function reproduces the examples of Haughton and Khandker (2009, chapter 4) and, with incomes limited from below, the index that IBGE published for Brazil with the survey of family budgets (POF) of 2017-2018. No published standard error was found. The standard errors are equal to the ones computed with the formulas of Zheng (2001), for absolute and relative thresholds.
+#' The function reproduces the examples of Haughton and Khandker (2009, chapter 4) and, with incomes limited from below, the index that IBGE published for Brazil with the survey of family budgets (POF) of 2017-2018. No published standard error was found. The standard errors are equal to the ones computed with the formulas of Zheng (2001), for absolute and relative thresholds. Verma and Betti (2011) discuss the linearization of other poverty measures with a relative threshold.
 #'
-#' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
+#' @return Object of class \code{cvystat}, and also \code{svystat} or, in replicate-weighted designs, \code{svrepstat}: the estimates, with the attributes \code{var}, their variance or, if there are several, their covariance matrix, and \code{statistic}, the name of the measure. The functions \code{coef}, \code{SE}, \code{vcov} and \code{confint} work on it. With \code{return.replicates = TRUE}, the result of a replicate-weighted design is a list with this object, \code{mean}, and the estimates of the replicates, \code{replicates}.
 #'
 #' @author Guilherme Jacob, Djalma Pessoa, and Anthony Damico
 #'

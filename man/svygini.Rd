@@ -57,7 +57,7 @@ svygini(formula, design, ...)
 \item{return.replicates}{Return the replicate estimates?}
 }
 \value{
-Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
+Object of class \code{cvystat}, and also \code{svystat} or, in replicate-weighted designs, \code{svrepstat}: the estimates, with the attributes \code{var}, their variance or, if there are several, their covariance matrix, and \code{statistic}, the name of the measure. The functions \code{coef}, \code{SE}, \code{vcov} and \code{confint} work on it. With \code{return.replicates = TRUE}, the result of a replicate-weighted design is a list with this object, \code{mean}, and the estimates of the replicates, \code{replicates}.
 }
 \description{
 Estimate the Gini coefficient, an inequality measure
@@ -101,6 +101,10 @@ The argument \code{return.if} chooses what is returned, in an attribute with the
 The attribute is a matrix with one row for each row of the design and one column for each estimate. Rows outside the domain have zeros, except in measures with a relative threshold: the threshold is estimated from the full sample, so \eqn{z_k} is not zero for people outside the domain. For them, \eqn{w_k} in \code{"influence"} is the weight of the full sample, and \code{"rif"} does not add \eqn{\hat{\theta}}. With \code{na.rm = TRUE}, rows of the domain that are dropped have zeros in the first two scales, as they do not count in the variance, and \code{NA} in the last two, so that a regression drops them too.
 
 The attribute \code{index} tells which row of the data each row of the matrix is. After \code{\link{convey_prep}}, it is the position of the row. In a design without \code{convey_prep}, whose domains may have only a part of the rows, it is the name of the row, which is its position only if the data were not sorted or filtered before the design was created. If the names are not numbers, it is the position in the design.
+
+Some measures always return the attribute \code{lin} too, for the other functions of the package. Use \code{return.if} in its place.
+
+If nobody is in the domain, the estimate and its standard error are missing. \code{\link{svyrmir}} stops, because it needs people in the two age groups.
 
 The weighted mean of the recentered influence function is the estimate. For the Gini coefficient with the default estimator, \code{"osier"}, the difference is \eqn{1 / \hat{N}}. For quantiles, and measures that depend on one, such as the ones with a threshold relative to the median, the mean is close to the estimate but not equal, because the share of the population up to the estimated median is not exactly one half. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
 
@@ -183,11 +187,11 @@ URL \url{https://www150.statcan.gc.ca/n1/en/catalogue/12-001-X19990024882}.
 
 Andreas Alfons and Matthias Templ (2013). Estimation of social exclusion indicators from
 complex surveys: the R package laeken. \emph{Journal of Statistical Software}, Vol.54, No.15,
-pp. 1-25, URL \doi{10.18637/jss.v054.i15}.
+pp. 1-25, DOI \doi{10.18637/jss.v054.i15}.
 
 Matti Langel and Yves Tille (2013). Variance estimation of the Gini index: revisiting a
 result several times published. \emph{Journal of the Royal Statistical Society: Series A},
-Vol.176, No.2, pp. 521-540, URL \doi{10.1111/j.1467-985X.2012.01048.x}.
+Vol.176, No.2, pp. 521-540, DOI \doi{10.1111/j.1467-985X.2012.01048.x}.
 }
 \seealso{
 \code{\link{svyarpr}}

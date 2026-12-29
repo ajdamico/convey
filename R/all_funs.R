@@ -1,6 +1,6 @@
-#'Computes the bandwidth needed to compute the derivative of the cdf function
+#' Bandwidth of the kernel density estimator
 #'
-#'Computes the bandwidth used to get the linearized variable, from the incomes and weights of the full sample or of a domain
+#' Computes the bandwidth of the densities that the linearized variables of quantiles and thresholds use, from the incomes and weights of the full sample or of a domain
 #'
 #' @param incvar income variable used in the estimation of the indicators
 #' @param w vector of design weights
@@ -22,9 +22,9 @@
 #'
 #' The third is the rule that Silverman (1986, section 3.4.2) recommends. The first two are proportional to the standard deviation, which a few very large incomes can multiply. The bandwidth is then too large, the density at the center of the distribution is underestimated, and the standard errors of quantiles are too large. The ones of measures with relative thresholds can be too large or too small, because they depend on the densities at two points. The quartiles do not depend on the largest incomes, so the third rule does not have this problem. Use it for wealth, or for incomes with a heavy upper tail.
 #'
-#' The rule \code{"N"} is the only one that depends on the scale of the weights: if they are divided by a constant, as in files where they add up to the number of observations, \eqn{\hat{N}} is smaller and the bandwidth is larger. In a simulation with samples of 1,000 people from a lognormal distribution, the mean of the estimated variances of the poverty rate (\code{\link{svyarpr}}) was 12\% smaller than the variance of the estimates with weights of 1, and 3\% smaller with weights of 1,000. The estimates do not depend on the scale of the weights.
+#' The rule \code{"N"} is the only one that depends on the scale of the weights: if they are divided by a constant, as in files where they add up to the number of observations, \eqn{\hat{N}} is smaller and the bandwidth is larger. In a simulation with samples of 1,000 people from a lognormal distribution, the mean of the estimated variances of the poverty rate (\code{\link{svyarpr}}) was from 7\% to 14\% smaller than the variance of the estimates with weights of 1, depending on the dispersion of the incomes, and close to it with weights of 1,000. The estimates do not depend on the scale of the weights.
 #'
-#' In a simulation with samples of 1,000 people from a Pareto distribution with shape parameter 1.5, which has an infinite variance, the mean of the estimated variances of the richness headcount (\code{\link{svyrich}}, with a line of three medians) was 46\% larger than the variance of the estimates with \code{"N"} and weights of 1,000, about 440\% larger with \code{"n"}, and 1\% larger with \code{"robust"}. With weights of 1, \code{"N"} is equal to \code{"n"}. In lognormal distributions, the three rules had errors of 12\% or less for this headcount, the median and the poverty rate. With \code{"robust"}, \code{svyrich} reproduces the rejection rates in Table 2 of Brzezinski (2014) in samples of 1,000 and 5,000 people. This is why it is the default of \code{svyrich}. The default of the other functions is \code{"N"}, which matches the package \code{vardpoor} and the results of the previous versions.
+#' In a simulation with samples of 1,000 people from a Pareto distribution with shape parameter 1.5, which has an infinite variance, the mean of the estimated variances of the richness headcount (\code{\link{svyrich}}, with a line of three medians) was 46\% larger than the variance of the estimates with \code{"N"} and weights of 1,000, about 440\% larger with \code{"n"}, and 1\% larger with \code{"robust"}. With weights of 1, \code{"N"} is equal to \code{"n"}. In lognormal distributions, the three rules had errors of about 14\% or less for this headcount, the median and the poverty rate. With \code{"robust"}, \code{svyrich} gives the rejection rates in Table 2 of Brzezinski (2014), within the error of the simulation, in samples of 1,000 and 5,000 people. This is why it is the default of \code{svyrich}. The default of the other functions is \code{"N"}, which matches the package \code{vardpoor} and the results of the previous versions.
 #'
 #' The argument \code{bandwidth} of the other functions accepts the name of one of these rules, or the value of \eqn{h}. It changes the standard errors of linearized designs, but not the estimates, nor the standard errors of replicate-weighted designs.
 #'
@@ -73,15 +73,15 @@ h_fun <- function(incvar, w, rule = "N") {
   h
 }
 
-#'Estimate the derivative of the cdf function using kernel estimator
+#' Kernel estimate of a density
 #'
-#'computes the derivative of a function in a point using kernel estimation
+#' Estimates, at a point, the density of the incomes, which is the derivative of the cumulative distribution function (cdf), or the derivative of the total income of the people up to that point.
 #'
 #' @param formula a formula specifying the income variable
-#' @param design a design object of class \code{survey.design} from the \code{survey} library.
+#' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
 #' @param x the point where the derivative is calculated, which must be one number
 #' @param h value of the bandwidth, which must be positive, or the name of one of the rules of \code{\link{h_fun}}. If \code{NULL}, the default, it is the one of the rule \code{"N"}
-#' @param FUN if \code{F} estimates the derivative of the cdf function; if \code{big_s} estimates the derivative of total in the tails of the distribution
+#' @param FUN \code{"F"}, the default, for the density, which the standard errors of quantiles and poverty rates use, or \code{"big_s"} for the derivative of the total income of the people with incomes up to \code{x}, which the ones of \code{\link{svyisq}} and \code{\link{svyqsr}} use. Their formulas are in \code{\link{h_fun}} and \code{\link{svyisq}}
 #' @param na.rm Should cases with missing values be dropped?
 #' @param ... future expansion
 #'
@@ -124,9 +124,9 @@ densfun <-
     kernel_density(incvar , w , x , h = if (is.null(h)) "N" else h , FUN = FUN)
   }
 
-#' Linearization of the cumulative distribution function (cdf) of a variable
+#' Cumulative distribution function of a variable at a point
 #'
-#' Computes the linearized variable of the cdf function in a point.
+#' Estimate the proportion of people with a value of the variable up to \code{x}, and its standard error.
 #'
 #' @param formula a formula specifying the income variable
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
@@ -134,7 +134,13 @@ densfun <-
 #' @param na.rm Should cases with missing values be dropped?
 #' @param ... future expansion
 #'
-#' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
+#' @section Formulas:
+#' Let \eqn{y_k} be the value of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, and \eqn{A_k} an indicator that is 1 if \eqn{y_k \leq x} and 0 otherwise. The estimator is
+#' \deqn{\hat{F} ( x ) = \frac{1}{\hat{N}} \sum_k w_k A_k}
+#' and its linearized variable, in the domain, is
+#' \deqn{z_k = \frac{A_k - \hat{F} ( x )}{\hat{N}}}
+#'
+#' @return Object of class \code{cvystat}, and also \code{svystat} or, in replicate-weighted designs, \code{svrepstat}: the estimate, without a name, with the attributes \code{var}, its variance, and \code{statistic}, the name of the statistic. The functions \code{coef}, \code{SE}, \code{vcov} and \code{confint} work on it.
 #'
 #' @author Djalma Pessoa and Anthony Damico
 #'

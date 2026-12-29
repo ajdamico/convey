@@ -34,7 +34,7 @@
 #' @inheritSection linearized_variables Several variables
 #' @inheritSection linearized_variables Incomes with many equal values
 #'
-#' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
+#' @return Object of class \code{cvystat}, and also \code{svystat} or, in replicate-weighted designs, \code{svrepstat}: the estimates, with the attributes \code{var}, their variance or, if there are several, their covariance matrix, and \code{statistic}, the name of the measure. The functions \code{coef}, \code{SE}, \code{vcov} and \code{confint} work on it. With \code{return.replicates = TRUE}, the result of a replicate-weighted design is a list with this object, \code{mean}, and the estimates of the replicates, \code{replicates}.
 #'
 #' @author Djalma Pessoa and Anthony Damico
 #' @seealso \code{\link{svyarpt}}
@@ -69,12 +69,14 @@
 #'
 #' \dontrun{
 #'
-#' # linearized design using a variable with missings
-#' svyqsr( ~ db090 , design = des_eusilc )
-#' svyqsr( ~ db090 , design = des_eusilc , na.rm = TRUE )
+#' # linearized design using a variable with missings, without the people who have none of it
+#' des_eusilc_py <- subset( des_eusilc , py010n > 0 | is.na( py010n ) )
+#' svyqsr( ~ py010n , design = des_eusilc_py )
+#' svyqsr( ~ py010n , design = des_eusilc_py , na.rm = TRUE )
 #' # replicate-weighted design using a variable with missings
-#' svyqsr( ~ db090 , design = des_eusilc_rep )
-#' svyqsr( ~ db090 , design = des_eusilc_rep , na.rm = TRUE )
+#' des_eusilc_rep_py <- subset( des_eusilc_rep , py010n > 0 | is.na( py010n ) )
+#' svyqsr( ~ py010n , design = des_eusilc_rep_py )
+#' svyqsr( ~ py010n , design = des_eusilc_rep_py , na.rm = TRUE )
 #'
 #' # database-backed design
 #' library(RSQLite)

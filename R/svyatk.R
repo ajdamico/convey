@@ -4,7 +4,7 @@
 #'
 #' @param formula a formula specifying the income variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
-#' @param epsilon a parameter that determines the sensitivity towards inequality in the bottom of the distribution. Defaults to \code{epsilon = 1}.
+#' @param epsilon a parameter that determines the sensitivity towards inequality in the bottom of the distribution. It must be one positive number. Defaults to \code{epsilon = 1}.
 #' @param na.rm Should cases with missing values be dropped?
 #' @param deff Return the design effect (see \code{survey::svymean})
 #' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
@@ -15,8 +15,10 @@
 #'
 #' @details this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
+#' The incomes must be positive: the function stops if there are zero or negative ones in the domain. To leave them out, use \code{subset(design, income > 0)}, which changes the population of the estimate.
+#'
 #' @section Formulas:
-#' Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, \eqn{\hat{Y} = \sum_k w_k y_k} the estimated total income, and \eqn{\varepsilon} the argument \code{epsilon}. Only positive incomes are used. With \eqn{\hat{U} = \sum_k w_k y_k^{1 - \varepsilon}} and \eqn{\hat{L} = \sum_k w_k \log ( y_k )}, the estimator is
+#' Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, \eqn{\hat{Y} = \sum_k w_k y_k} the estimated total income, and \eqn{\varepsilon} the argument \code{epsilon}. With \eqn{\hat{U} = \sum_k w_k y_k^{1 - \varepsilon}} and \eqn{\hat{L} = \sum_k w_k \log ( y_k )}, the estimator is
 #' \deqn{\hat{A} = 1 - \frac{\hat{U}^{1 / ( 1 - \varepsilon )}}{\hat{N}^{\varepsilon / ( 1 - \varepsilon )} \hat{Y}} \quad \mathrm{if} \; \varepsilon \neq 1}
 #' \deqn{\hat{A} = 1 - \frac{\hat{N}}{\hat{Y}} \exp \left( \frac{\hat{L}}{\hat{N}} \right) \quad \mathrm{if} \; \varepsilon = 1}
 #' and its linearized variable, in the domain, is
@@ -26,7 +28,7 @@
 #' @inheritSection linearized_variables Linearized variables and influence functions
 #' @inheritSection linearized_variables Several variables
 #'
-#' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
+#' @return Object of class \code{cvystat}, and also \code{svystat} or, in replicate-weighted designs, \code{svrepstat}: the estimates, with the attributes \code{var}, their variance or, if there are several, their covariance matrix, and \code{statistic}, the name of the measure. The functions \code{coef}, \code{SE}, \code{vcov} and \code{confint} work on it. With \code{return.replicates = TRUE}, the result of a replicate-weighted design is a list with this object, \code{mean}, and the estimates of the replicates, \code{replicates}.
 #'
 #' @author Guilherme Jacob, Djalma Pessoa and Anthony Damico
 #'

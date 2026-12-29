@@ -86,8 +86,7 @@ of abs_thresh; if "relq" it is given by percent times the quantile; if "relm" it
 \item{return.replicates}{Return the replicate estimates?}
 }
 \value{
-Object of class "\code{cvystat}", with estimates for the FGT(g), FGT(0), FGT(1), income gap ratio and GEI(income gaps; epsilon = g) with a "\code{var}" attribute giving the variance-covariance matrix.
-A "\code{statistic}" attribute giving the name of the statistic.
+Object of class \code{cvystat}, and also \code{svystat} or, in replicate-weighted designs, \code{svrepstat}: the estimates of FGT(g), FGT(0), FGT(1), the income gap ratio and GEI(income gaps; epsilon = g), with the attributes \code{var}, their covariance matrix, and \code{statistic}, the name of the measure. The functions \code{coef}, \code{SE}, \code{vcov} and \code{confint} work on it. With \code{return.replicates = TRUE}, the result of a replicate-weighted design is a list with this object, \code{mean}, and the estimates of the replicates, \code{replicates}.
 }
 \description{
 Estimate the Foster et al. (1984) poverty class and its components
@@ -112,7 +111,7 @@ People with incomes equal to the threshold are poor in all the components, unles
 
 The income gap ratio (\code{igr}) and the inequality among the poor (\code{gei(poor;epsilon=2)}) were computed from the FGT indices in Table 1 of Aristondo, Lasso De La Vega and Urrutia (2010), with the formulas above. They are equal to the components in that table for the four years, within the rounding. So is the inequality for \code{g = 3}.
 
-That table has no standard errors. It has bootstrap confidence intervals of the FGT indices, which cannot be compared without the microdata. The standard errors were verified in two ways. First, the estimates and the standard errors of the five components are equal to the ones computed from \code{\link{svyfgt}}, with \code{g} equal to 0, 1 and 2, and the delta method on its linearized variables. This was done with absolute lines and with lines relative to the median and to the mean, in the full sample and in a domain. Second, in a simulation with 5,000 samples, the mean of the estimated variances was between 0.1\% below and 3.8\% above the variance of the estimates.
+That table has no standard errors. It has bootstrap confidence intervals of the FGT indices, which cannot be compared without the microdata. The standard errors were verified in two ways. First, the estimates and the standard errors of the five components are equal to the ones computed from \code{\link{svyfgt}}, with \code{g} equal to 0, 1 and 2, and the delta method on its linearized variables. This was done with absolute lines and with lines relative to the median and to the mean, in the full sample and in a domain. Second, in a simulation with 5,000 samples of 2,000 people and a line relative to the median, in the full sample and in a domain with a third of the people, the mean of the estimated variances of the components was between 6\% below and 4\% above the variance of the estimates.
 }
 
 \section{Linearized variables and influence functions}{
@@ -132,6 +131,10 @@ The attribute is a matrix with one row for each row of the design and one column
 
 The attribute \code{index} tells which row of the data each row of the matrix is. After \code{\link{convey_prep}}, it is the position of the row. In a design without \code{convey_prep}, whose domains may have only a part of the rows, it is the name of the row, which is its position only if the data were not sorted or filtered before the design was created. If the names are not numbers, it is the position in the design.
 
+Some measures always return the attribute \code{lin} too, for the other functions of the package. Use \code{return.if} in its place.
+
+If nobody is in the domain, the estimate and its standard error are missing. \code{\link{svyrmir}} stops, because it needs people in the two age groups.
+
 The weighted mean of the recentered influence function is the estimate. For the Gini coefficient with the default estimator, \code{"osier"}, the difference is \eqn{1 / \hat{N}}. For quantiles, and measures that depend on one, such as the ones with a threshold relative to the median, the mean is close to the estimate but not equal, because the share of the population up to the estimated median is not exactly one half. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
 
 \code{\link{svyisq}} estimates a total, which grows with the population. Its influence function takes \eqn{\hat{N}} as known: \eqn{\hat{N} z_k - \hat{\theta}} in \code{"hampel"}, and \eqn{\hat{N} z_k} in \code{"rif"}.
@@ -141,7 +144,7 @@ The weighted mean of the recentered influence function is the estimate. For the 
 
 \section{Incomes with many equal values}{
 
-The standard errors of linearized designs that use a density suppose that few people have the same income. This is the case of quantiles, of relative thresholds, and of the measures that depend on them. If incomes are rounded to large units, many people can have an income equal to the quantile or to the threshold, or close to it, and the estimate jumps between a few values from sample to sample. The standard errors can then be much too small or too large, and larger samples do not correct it. In a simulation with lognormal incomes rounded to a unit of 5\% of the median, the mean of the estimated variances of the poverty rate (\code{\link{svyarpr}}) was 38\% smaller than the variance of the estimates with samples of 1,000 people, and 32\% smaller with 5,000. For the median, it was 23\% smaller with 1,000 and 93\% larger with 5,000. With a relative threshold, the same can happen to the proportion of poor or of rich people. A replicate-weighted design does not use a density, so a large difference between the standard errors of the two designs is a sign of this problem.
+The standard errors of linearized designs that use a density suppose that few people have the same income. This is the case of quantiles, of relative thresholds, and of the measures that depend on them. If incomes are rounded to large units, many people can have an income equal to the quantile or to the threshold, or close to it, and the estimate jumps between a few values from sample to sample. The standard errors can then be much too small or too large, and larger samples do not correct it. In simulations with lognormal incomes rounded to a unit of 5\% of the median, and samples of 5,000 people, the mean of the estimated variances of the poverty rate (\code{\link{svyarpr}}) was from about 20\% to 60\% smaller than the variance of the estimates, depending on the dispersion of the incomes. For the median, it was from about 20\% smaller to five times as large. For \code{\link{svywatts}} with a threshold relative to the median, the errors were smaller, of 12\% or less. With a relative threshold, the same can happen to the proportion of poor or of rich people. A replicate-weighted design does not use a density, so a large difference between the standard errors of the two designs is a sign of this problem.
 }
 
 \examples{

@@ -14,7 +14,7 @@
 #'
 #' @details this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
-#' This measure only allows for strictly positive variables.
+#' The incomes must be positive: the function stops if there are zero or negative ones in the domain. To leave them out, use \code{subset(design, income > 0)}, which changes the population of the estimate.
 #'
 #' @section Formulas:
 #' Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, \eqn{\hat{Y} = \sum_k w_k y_k} the estimated total income, \eqn{\hat{\mu} = \hat{Y} / \hat{N}} the mean income, \eqn{u_k = y_k / \hat{\mu}}, and \eqn{\hat{I}_1 = \sum_k w_k u_k \log ( u_k ) / \hat{N}} the Theil-T index. The estimator is
@@ -30,7 +30,7 @@
 #'
 #' The standard error was verified in three ways. First, the estimate and the standard error are equal to the ones of the sum of the generalized entropy indices with \code{epsilon} equal to 0 and to 1, and the function \code{\link{svygei}} reproduces published values of both, with their standard errors. Second, the standard error is equal to the one computed from the derivative of equation 4 with respect to the weights. Third, Rohde (2016) notes that the index of lognormal incomes is the variance of the logarithms. In simulations with 4,000 samples of 2,000 lognormal incomes, the mean of the estimates was within 0.1\% of that value, the mean standard error was within 1.5\% of the standard deviation of the estimates, and the 95\% confidence intervals had the true value in 93.8\% to 94.5\% of the samples.
 #'
-#' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
+#' @return Object of class \code{cvystat}, and also \code{svystat} or, in replicate-weighted designs, \code{svrepstat}: the estimates, with the attributes \code{var}, their variance or, if there are several, their covariance matrix, and \code{statistic}, the name of the measure. The functions \code{coef}, \code{SE}, \code{vcov} and \code{confint} work on it. With \code{return.replicates = TRUE}, the result of a replicate-weighted design is a list with this object, \code{mean}, and the estimates of the replicates, \code{replicates}.
 #'
 #' @author Guilherme Jacob, Djalma Pessoa, and Anthony Damico
 #'

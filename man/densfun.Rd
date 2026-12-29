@@ -2,20 +2,20 @@
 % Please edit documentation in R/all_funs.R
 \name{densfun}
 \alias{densfun}
-\title{Estimate the derivative of the cdf function using kernel estimator}
+\title{Kernel estimate of a density}
 \usage{
 densfun(formula, design, x, h = NULL, FUN = "F", na.rm = FALSE, ...)
 }
 \arguments{
 \item{formula}{a formula specifying the income variable}
 
-\item{design}{a design object of class \code{survey.design} from the \code{survey} library.}
+\item{design}{a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.}
 
 \item{x}{the point where the derivative is calculated, which must be one number}
 
 \item{h}{value of the bandwidth, which must be positive, or the name of one of the rules of \code{\link{h_fun}}. If \code{NULL}, the default, it is the one of the rule \code{"N"}}
 
-\item{FUN}{if \code{F} estimates the derivative of the cdf function; if \code{big_s} estimates the derivative of total in the tails of the distribution}
+\item{FUN}{\code{"F"}, the default, for the density, which the standard errors of quantiles and poverty rates use, or \code{"big_s"} for the derivative of the total income of the people with incomes up to \code{x}, which the ones of \code{\link{svyisq}} and \code{\link{svyqsr}} use. Their formulas are in \code{\link{h_fun}} and \code{\link{svyisq}}}
 
 \item{na.rm}{Should cases with missing values be dropped?}
 
@@ -25,7 +25,7 @@ densfun(formula, design, x, h = NULL, FUN = "F", na.rm = FALSE, ...)
 the value of the derivative at \code{x}
 }
 \description{
-computes the derivative of a function in a point using kernel estimation
+Estimates, at a point, the density of the incomes, which is the derivative of the cumulative distribution function (cdf), or the derivative of the total income of the people up to that point.
 }
 \examples{
 \dontshow{if (requireNamespace("laeken", quietly = TRUE)) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}

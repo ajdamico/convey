@@ -1,6 +1,6 @@
-#' Linearization of the gender pay (wage) gap
+#' Gender pay gap
 #'
-#' Estimate the difference between the average gross hourly earnings of men and women expressed as a percentage of the average gross hourly earnings of men.
+#' Estimate the difference between the average gross hourly earnings of men and women, as a proportion of the average of men: 0.10 is a gap of 10\%. It is the definition of Eurostat, as in section 3.3 of Alfons and Templ (2013).
 #'
 #'
 #' @param formula a formula specifying the gross hourly earnings variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})
@@ -28,13 +28,17 @@
 #' @inheritSection linearized_variables Linearized variables and influence functions
 #' @inheritSection linearized_variables Several variables
 #'
-#'@return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
+#' @return Object of class \code{cvystat}, and also \code{svystat} or, in replicate-weighted designs, \code{svrepstat}: the estimates, with the attributes \code{var}, their variance or, if there are several, their covariance matrix, and \code{statistic}, the name of the measure. The functions \code{coef}, \code{SE}, \code{vcov} and \code{confint} work on it. With \code{return.replicates = TRUE}, the result of a replicate-weighted design is a list with this object, \code{mean}, and the estimates of the replicates, \code{replicates}.
 #'
 #' @author Djalma Pessoa and Anthony Damico
 #'
 #' @seealso \code{\link{svyarpt}}
 #'
-#' @references Guillaume Osier (2009). Variance estimation for complex indicators
+#' @references Andreas Alfons and Matthias Templ (2013). Estimation of social exclusion indicators from
+#' complex surveys: The R package laeken. \emph{Journal of Statistical Software}, Vol.54, No.15,
+#' pp. 1-25, DOI \doi{10.18637/jss.v054.i15}.
+#'
+#' Guillaume Osier (2009). Variance estimation for complex indicators
 #' of poverty and inequality using linearization techniques. \emph{Survey Research Methods}, Vol.3, No.3, pp. 167-195,
 #' ISSN 1864-3361, URL \url{https://ojs.ub.uni-konstanz.de/srm/article/view/369}.
 #'

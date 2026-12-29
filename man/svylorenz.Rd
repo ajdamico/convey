@@ -81,7 +81,7 @@ svylorenz(formula, design, ...)
 \item{return.replicates}{Return the replicate estimates?}
 }
 \value{
-Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic. Each estimate has the name of its quantile, such as \code{L(0.5)}.
+Object of class \code{cvystat}, and also \code{svystat} or, in replicate-weighted designs, \code{svrepstat}: the estimates, with the attributes \code{var}, their variance or, if there are several, their covariance matrix, and \code{statistic}, the name of the measure. The functions \code{coef}, \code{SE}, \code{vcov} and \code{confint} work on it. With \code{return.replicates = TRUE}, the result of a replicate-weighted design is a list with this object, \code{mean}, and the estimates of the replicates, \code{replicates}. Each estimate has the name of its quantile, such as \code{L(0.5)}.
 }
 \description{
 Estimate the Lorenz curve, an inequality graph
@@ -89,10 +89,10 @@ Estimate the Lorenz curve, an inequality graph
 \details{
 this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 
-Notice that the 'empirical' curve is observation-based and is the one actually used to calculate the Gini index.
+The empirical curve joins the points of the observations. One minus twice the area under it is the Gini coefficient of \code{\link{svygini}} with \code{estimator = "eurostat"}. The default estimator is larger by about one over the number of people in the sample, if the weights are large.
 On the other hand, the quantile-based curve is used to estimate the shares, SEs and confidence intervals.
 
-This way, as the number of quantiles of the quantile-based function increases, the quantile-based curve approaches the observation-based curve.
+This way, as the number of quantiles of the quantile-based function increases, the quantile-based curve approaches the empirical curve. With few quantiles, the area under it gives a Gini coefficient that is too low, as with grouped data (Lerman and Yitzhaki, 1989).
 
 The curve is a share of the total income. If negative incomes make the total zero or negative, the shares have no clear meaning, and there is no warning.
 }
@@ -127,6 +127,10 @@ The argument \code{return.if} chooses what is returned, in an attribute with the
 The attribute is a matrix with one row for each row of the design and one column for each estimate. Rows outside the domain have zeros, except in measures with a relative threshold: the threshold is estimated from the full sample, so \eqn{z_k} is not zero for people outside the domain. For them, \eqn{w_k} in \code{"influence"} is the weight of the full sample, and \code{"rif"} does not add \eqn{\hat{\theta}}. With \code{na.rm = TRUE}, rows of the domain that are dropped have zeros in the first two scales, as they do not count in the variance, and \code{NA} in the last two, so that a regression drops them too.
 
 The attribute \code{index} tells which row of the data each row of the matrix is. After \code{\link{convey_prep}}, it is the position of the row. In a design without \code{convey_prep}, whose domains may have only a part of the rows, it is the name of the row, which is its position only if the data were not sorted or filtered before the design was created. If the names are not numbers, it is the position in the design.
+
+Some measures always return the attribute \code{lin} too, for the other functions of the package. Use \code{return.if} in its place.
+
+If nobody is in the domain, the estimate and its standard error are missing. \code{\link{svyrmir}} stops, because it needs people in the two age groups.
 
 The weighted mean of the recentered influence function is the estimate. For the Gini coefficient with the default estimator, \code{"osier"}, the difference is \eqn{1 / \hat{N}}. For quantiles, and measures that depend on one, such as the ones with a threshold relative to the median, the mean is close to the estimate but not equal, because the share of the population up to the estimated median is not exactly one half. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
 
@@ -197,7 +201,7 @@ dbd_eusilc <- convey_prep( dbd_eusilc )
 
 svylorenz( ~eqincome , dbd_eusilc, seq(0,1,.05), alpha = .01 )
 
-# highlithing the difference between the quantile-based curve and the empirical version:
+# highlighting the difference between the quantile-based curve and the empirical version:
 svylorenz( ~eqincome , dbd_eusilc, seq(0,1,.5), empirical = TRUE, ci = FALSE, curve.col = "green" )
 svylorenz( ~eqincome , dbd_eusilc, seq(0,1,.5), alpha = .01, add = TRUE )
 legend( "topleft", c("Quantile-based", "Empirical"), lwd = c(1,1), col = c("red", "green"))
@@ -216,7 +220,7 @@ dbDisconnect( conn , shutdown = TRUE )
 \references{
 Milorad Kovacevic and David Binder (1997). Variance Estimation for Measures of Income
 Inequality and Polarization - The Estimating Equations Approach. \emph{Journal of Official Statistics},
-Vol.13, No.1, 1997. pp. 41 58. URL \url{https://www.scb.se/contentassets/ca21efb41fee47d293bbee5bf7be7fb3/variance-estimation-for-measures-of-income-inequality-and-polarization---the-estimating-equations-approach.pdf}.
+Vol.13, No.1, pp. 41-58. URL \url{https://www.scb.se/contentassets/ca21efb41fee47d293bbee5bf7be7fb3/variance-estimation-for-measures-of-income-inequality-and-polarization---the-estimating-equations-approach.pdf}.
 
 Robert I. Lerman and Shlomo Yitzhaki (1989). Improving the accuracy of estimates of Gini coefficients.
 \emph{Journal of Econometrics}, Vol.42(1), pp. 43-47, September.
