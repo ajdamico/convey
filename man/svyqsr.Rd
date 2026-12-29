@@ -54,9 +54,9 @@ svyqsr(formula, design, ...)
 
 \item{...}{future expansion}
 
-\item{alpha1}{order of the lower quintile}
+\item{alpha1}{order of the quantile that limits the group with the lowest incomes, between 0 and 1. The default is 0.2, the first quintile.}
 
-\item{alpha2}{order of the upper quintile}
+\item{alpha2}{order of the quantile that limits the group with the highest incomes. It cannot be smaller than \code{alpha1}. The default is \code{1 - alpha1}.}
 
 \item{na.rm}{Should cases with missing values be dropped?}
 
@@ -122,6 +122,11 @@ The weighted mean of the recentered influence function is the estimate. For the 
 \section{Several variables}{
 
 \code{formula} accepts several variables, such as \code{~ y1 + y2}. The result has one estimate for each variable (or one curve, in \code{\link{svylorenz}}), and the covariances between them, which \code{\link[survey]{svycontrast}} uses to compute the standard error of a difference. Each estimate and each standard error is the one of the call with that variable alone. With \code{na.rm = TRUE}, each variable drops only its own missing values. The design effects are the ones of each estimate: the elements outside the diagonal of the attribute \code{deff} are missing. The decompositions (\code{\link{svyfgtdec}}, \code{\link{svygeidec}}, \code{\link{svyjdivdec}} and \code{\link{svywattsdec}}) accept only one variable.
+}
+
+\section{Incomes with many equal values}{
+
+The standard errors of linearized designs that use a density suppose that few people have the same income. This is the case of quantiles, of relative thresholds, and of the measures that depend on them. If incomes are rounded to large units, many people can have an income equal to the quantile or to the threshold, or close to it, and the estimate jumps between a few values from sample to sample. The standard errors can then be much too small or too large, and larger samples do not correct it. In a simulation with lognormal incomes rounded to a unit of 5\% of the median, the mean of the estimated variances of the poverty rate (\code{\link{svyarpr}}) was 38\% smaller than the variance of the estimates with samples of 1,000 people, and 32\% smaller with 5,000. For the median, it was 23\% smaller with 1,000 and 93\% larger with 5,000. With a relative threshold, the same can happen to the proportion of poor or of rich people. A replicate-weighted design does not use a density, so a large difference between the standard errors of the two designs is a sign of this problem.
 }
 
 \examples{

@@ -60,6 +60,8 @@ Estimate the difference between the average gross hourly earnings of men and wom
 }
 \details{
 this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+
+In replicate-weighted designs, the replicates without men or without women in the domain are left out of the variance, with a warning. Each variable leaves out only its own.
 }
 \section{Formulas}{
 

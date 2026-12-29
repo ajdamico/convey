@@ -6,7 +6,7 @@
 #' @param formula a formula specifying the income variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
 #' @param alpha the order of the quantile
-#' @param upper return the total in the total in the upper tail. Defaults to \code{FALSE}.
+#' @param upper return the total in the upper tail. Defaults to \code{FALSE}.
 #' @param quantile return the upper bound of the lower tail
 #' @param na.rm Should cases with missing values be dropped?
 #' @param deff Return the design effect (see \code{survey::svymean})
@@ -29,6 +29,7 @@
 #'
 #' @inheritSection linearized_variables Linearized variables and influence functions
 #' @inheritSection linearized_variables Several variables
+#' @inheritSection linearized_variables Incomes with many equal values
 #'
 #' @section Comparison with published results:
 #' Divided by the total income, the results reproduce the shares of the bottom 20\% and of the top 5\% in the household income of the United States in 2022, and their margins of error, in Table A-3 of the report P60-279 of the U.S. Census Bureau: 3.0\% (0.05) and 23.5\% (0.40). For the top 20\%, the margin of error is the same (0.34) and the share is 52.2\%, against 52.1\% in the table. These margins of error come from replicate weights.

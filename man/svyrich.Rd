@@ -54,11 +54,11 @@ svyrich(formula, design, ...)
 
 \item{design}{a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.}
 
-\item{...}{passed to \code{svyarpt}}
+\item{...}{in linearized designs with \code{type_thresh = "relq"}, arguments of \code{\link[survey]{oldsvyquantile}}, of which only \code{f} can change the results, and only if \code{formula} is given by its name, as in \code{formula = ~ y}. Without it, R takes \code{f} as \code{formula}. The quantiles always use \code{method = "constant"}: another \code{method} is ignored. Replicate-weighted designs ignore all these arguments}
 
 \item{type_measure}{A string "Cha", "FGTT1" or "FGTT2" defining the richness measure.}
 
-\item{g}{Richness preference parameter.}
+\item{g}{Richness preference parameter. It must be larger than 0 with \code{type_measure = "Cha"}, between 0 and 1 with \code{"FGTT1"}, and larger than 1 with \code{"FGTT2"}.}
 
 \item{type_thresh}{type of richness threshold. If "abs" the threshold is fixed and given the value of abs_thresh; if "relq" it is given by \code{percent} times the quantile; if "relm" it is \code{percent} times the mean.}
 
@@ -66,7 +66,7 @@ svyrich(formula, design, ...)
 
 \item{percent}{the multiple of the quantile or mean used in the richness threshold definition. Defaults to \code{percent = 1.5}; i.e., 1.5 times the quantile or mean.}
 
-\item{quantiles}{the quantile used used in the richness threshold definition. Defaults to \code{quantiles = .5}, the median.}
+\item{quantiles}{the quantile used in the richness threshold definition. Defaults to \code{quantiles = .5}, the median.}
 
 \item{thresh}{return the richness threshold value}
 
@@ -104,6 +104,8 @@ where \eqn{\hat{R}' = \sum_k w_k h_t ( y_k , t ) / \hat{N}}, and \eqn{h_t} is th
 If the threshold is relative, its own linearized variable is \eqn{z_k^{t}}, computed from the full sample. With \code{type_thresh = "relq"}, it is the one of \code{\link{svyarpt}}. With \code{type_thresh = "relm"}, \eqn{t} is the product of \code{percent} (\eqn{\pi}) and the mean income of the full sample, \eqn{\hat{\mu}_F}, and \eqn{z_k^{t} = \pi ( y_k - \hat{\mu}_F ) / \hat{N}_F}, where \eqn{\hat{N}_F} is the sum of the weights of the full sample. With \code{type_thresh = "abs"}, \eqn{z_k^{t} = 0}.
 
 People with incomes equal to the threshold are not rich.
+
+With \code{type_measure = "FGTT1"} and \eqn{0 < g < 1}, \eqn{h_t} goes to infinity as the income approaches the threshold from above. If the threshold is relative and \code{g} is smaller than 0.5, one person with an income just above it can make the standard error of a linearized design much too large, and the function gives a warning. The estimate is not affected, nor is the standard error of a replicate-weighted design.
 }
 
 \section{Bandwidth}{
@@ -144,6 +146,11 @@ The weighted mean of the recentered influence function is the estimate. For the 
 \section{Several variables}{
 
 \code{formula} accepts several variables, such as \code{~ y1 + y2}. The result has one estimate for each variable (or one curve, in \code{\link{svylorenz}}), and the covariances between them, which \code{\link[survey]{svycontrast}} uses to compute the standard error of a difference. Each estimate and each standard error is the one of the call with that variable alone. With \code{na.rm = TRUE}, each variable drops only its own missing values. The design effects are the ones of each estimate: the elements outside the diagonal of the attribute \code{deff} are missing. The decompositions (\code{\link{svyfgtdec}}, \code{\link{svygeidec}}, \code{\link{svyjdivdec}} and \code{\link{svywattsdec}}) accept only one variable.
+}
+
+\section{Incomes with many equal values}{
+
+The standard errors of linearized designs that use a density suppose that few people have the same income. This is the case of quantiles, of relative thresholds, and of the measures that depend on them. If incomes are rounded to large units, many people can have an income equal to the quantile or to the threshold, or close to it, and the estimate jumps between a few values from sample to sample. The standard errors can then be much too small or too large, and larger samples do not correct it. In a simulation with lognormal incomes rounded to a unit of 5\% of the median, the mean of the estimated variances of the poverty rate (\code{\link{svyarpr}}) was 38\% smaller than the variance of the estimates with samples of 1,000 people, and 32\% smaller with 5,000. For the median, it was 23\% smaller with 1,000 and 93\% larger with 5,000. With a relative threshold, the same can happen to the proportion of poor or of rich people. A replicate-weighted design does not use a density, so a large difference between the standard errors of the two designs is a sign of this problem.
 }
 
 \examples{

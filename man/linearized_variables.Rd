@@ -42,7 +42,12 @@ It is still a good practice to run \code{convey_prep} in every design, right aft
 
 \section{Bandwidth}{
 
-Quantiles and relative thresholds need an estimate of the density of the incomes at a point, which depends on a bandwidth. See \code{\link{h_fun}} for the formula of the density and of the three rules, and for when to use the robust one. The default is \code{"N"}, except in \code{\link{svyrich}}, where it is \code{"robust"}.
+Quantiles and relative thresholds need an estimate of the density of the incomes at a point, which depends on a bandwidth. See \code{\link{h_fun}} for the formula of the density and of the three rules, and for when to use the robust one. The default is \code{"N"}, except in \code{\link{svyrich}}, where it is \code{"robust"}. The rule \code{"N"} depends on the sum of the weights, so the standard errors of linearized designs change if all the weights are multiplied by a constant.
+}
+
+\section{Incomes with many equal values}{
+
+The standard errors of linearized designs that use a density suppose that few people have the same income. This is the case of quantiles, of relative thresholds, and of the measures that depend on them. If incomes are rounded to large units, many people can have an income equal to the quantile or to the threshold, or close to it, and the estimate jumps between a few values from sample to sample. The standard errors can then be much too small or too large, and larger samples do not correct it. In a simulation with lognormal incomes rounded to a unit of 5\% of the median, the mean of the estimated variances of the poverty rate (\code{\link{svyarpr}}) was 38\% smaller than the variance of the estimates with samples of 1,000 people, and 32\% smaller with 5,000. For the median, it was 23\% smaller with 1,000 and 93\% larger with 5,000. With a relative threshold, the same can happen to the proportion of poor or of rich people. A replicate-weighted design does not use a density, so a large difference between the standard errors of the two designs is a sign of this problem.
 }
 
 \section{Experimental features}{

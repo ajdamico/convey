@@ -11,7 +11,7 @@ icdf(formula, design, x, na.rm = FALSE, ...)
 
 \item{design}{a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.}
 
-\item{x}{the point where the cdf is calculated}
+\item{x}{the point where the cdf is calculated, which must be one number}
 
 \item{na.rm}{Should cases with missing values be dropped?}
 

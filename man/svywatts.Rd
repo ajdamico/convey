@@ -52,16 +52,16 @@ svywatts(formula, design, ...)
 
 \item{design}{a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.}
 
-\item{...}{passed to \code{svyarpr} and \code{svyarpt}}
+\item{...}{in linearized designs with \code{type_thresh = "relq"}, arguments of \code{\link[survey]{oldsvyquantile}}, of which only \code{f} can change the results, and only if \code{formula} is given by its name, as in \code{formula = ~ y}. Without it, R takes \code{f} as \code{formula}. The quantiles always use \code{method = "constant"}: another \code{method} is ignored. Replicate-weighted designs ignore all these arguments}
 
 \item{type_thresh}{type of poverty threshold. If "abs" the threshold is fixed and given the value
 of abs_thresh; if "relq" it is given by percent times the quantile; if "relm" it is percent times the mean.}
 
 \item{abs_thresh}{poverty threshold if type_thresh is "abs". Either one value for everyone, or one value for each row of the design: a formula with a variable of the design, such as \code{abs_thresh = ~ z}, or a numeric vector. Use the formula when the thresholds vary by row, because the variable follows the rows of the design in domains. With \code{na.rm = TRUE}, rows with a missing threshold are dropped.}
 
-\item{percent}{the multiple of the the quantile or mean used in the poverty threshold definition}
+\item{percent}{the multiple of the quantile or mean used in the poverty threshold definition}
 
-\item{quantiles}{the quantile used used in the poverty threshold definition}
+\item{quantiles}{the quantile used in the poverty threshold definition}
 
 \item{thresh}{return the poverty threshold value}
 

@@ -26,8 +26,11 @@ This version brings several variables to `svylorenz()` and corrects results in s
 
 * The descriptions of `svywatts()`, `svyjdivdec()` and `svypoormed()`, which were the ones of other measures, and the one of `svyqsr()`, which was cut at a percent sign, are corrected. The page of `svyafc()` explains the difference between the variance of the index and equation 8.11 of Alkire and others (2015).
 * The examples of the help pages run only if the `laeken` package, whose data they use, is installed. Before, without it, they stopped with an error in `R CMD check`.
-* The pages of `svyarpt()`, `svyiqalpha()`, `svypoormed()` and `svyrmir()` say which arguments of `survey::oldsvyquantile()` they use. The references to Osier (2009) and to Lerman and Yitzhaki (1989) are corrected.
+* The pages of `svyarpt()`, `svyiqalpha()`, `svypoormed()` and `svyrmir()` say which arguments of `survey::oldsvyquantile()` they use, and how to give them. So do the ones of `svyarpr()`, `svyfgt()`, `svywatts()` and `svyrich()`, which named other functions. The references to Osier (2009) and to Lerman and Yitzhaki (1989) are corrected.
 * The page of `svygini()` says when the difference between the two estimators matters.
+* The pages of the measures that depend on a quantile or on a relative threshold have a section about incomes with many equal values, such as rounded incomes, with which the standard errors of linearized designs can be wrong.
+* The page of `h_fun()` says that the bandwidth `"N"` depends on the scale of the weights, and that a bandwidth that is too wide can make the standard errors of measures with relative thresholds too small, not only too large.
+* The page of `svyiqalpha()` says that a quantile at an exact share of the population can change with the scale of the weights, as in the `survey` package. The page of `svyrich()` gives the values of `g` of each measure. Small errors in the pages of `svyrmir()`, `svyrmpg()`, `svyisq()`, `densfun()` and `h_fun()` are corrected.
 
 ## Tests
 

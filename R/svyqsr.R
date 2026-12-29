@@ -5,8 +5,8 @@
 #'
 #' @param formula a formula specifying the income variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
-#' @param alpha1 order of the lower quintile
-#' @param alpha2 order of the upper quintile
+#' @param alpha1 order of the quantile that limits the group with the lowest incomes, between 0 and 1. The default is 0.2, the first quintile.
+#' @param alpha2 order of the quantile that limits the group with the highest incomes. It cannot be smaller than \code{alpha1}. The default is \code{1 - alpha1}.
 #' @param na.rm Should cases with missing values be dropped?
 #' @param upper_quant return the lower bound of highest earners
 #' @param lower_quant return the upper bound of lowest earners
@@ -30,6 +30,7 @@
 #'
 #' @inheritSection linearized_variables Linearized variables and influence functions
 #' @inheritSection linearized_variables Several variables
+#' @inheritSection linearized_variables Incomes with many equal values
 #'
 #' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
 #'

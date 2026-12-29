@@ -56,7 +56,7 @@ svyrmpg(formula, design, ...)
 
 \item{na.rm}{Should cases with missing values be dropped?}
 
-\item{thresh}{return the poverty poverty threshold}
+\item{thresh}{return the poverty threshold}
 
 \item{poor_median}{return the median income of poor people}
 
@@ -76,10 +76,12 @@ svyrmpg(formula, design, ...)
 Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
 }
 \description{
-Estimate the difference between the at-risk-of-poverty threshold (\code{arpt}) and the median of incomes less than the \code{arpt} relative to the \code{arpt}.
+Estimate the difference between the at-risk-of-poverty threshold (\code{arpt}) and the median income of the people with incomes up to it, relative to the \code{arpt}.
 }
 \details{
 the poverty threshold is estimated from the full sample, so you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+
+If all the poor people of the domain have incomes of zero, the gap is one and the standard error is missing in linearized designs, with a warning, because the density cannot be estimated where many people have the same income.
 }
 \section{Formulas}{
 
@@ -116,6 +118,11 @@ The weighted mean of the recentered influence function is the estimate. For the 
 \section{Several variables}{
 
 \code{formula} accepts several variables, such as \code{~ y1 + y2}. The result has one estimate for each variable (or one curve, in \code{\link{svylorenz}}), and the covariances between them, which \code{\link[survey]{svycontrast}} uses to compute the standard error of a difference. Each estimate and each standard error is the one of the call with that variable alone. With \code{na.rm = TRUE}, each variable drops only its own missing values. The design effects are the ones of each estimate: the elements outside the diagonal of the attribute \code{deff} are missing. The decompositions (\code{\link{svyfgtdec}}, \code{\link{svygeidec}}, \code{\link{svyjdivdec}} and \code{\link{svywattsdec}}) accept only one variable.
+}
+
+\section{Incomes with many equal values}{
+
+The standard errors of linearized designs that use a density suppose that few people have the same income. This is the case of quantiles, of relative thresholds, and of the measures that depend on them. If incomes are rounded to large units, many people can have an income equal to the quantile or to the threshold, or close to it, and the estimate jumps between a few values from sample to sample. The standard errors can then be much too small or too large, and larger samples do not correct it. In a simulation with lognormal incomes rounded to a unit of 5\% of the median, the mean of the estimated variances of the poverty rate (\code{\link{svyarpr}}) was 38\% smaller than the variance of the estimates with samples of 1,000 people, and 32\% smaller with 5,000. For the median, it was 23\% smaller with 1,000 and 93\% larger with 5,000. With a relative threshold, the same can happen to the proportion of poor or of rich people. A replicate-weighted design does not use a density, so a large difference between the standard errors of the two designs is a sign of this problem.
 }
 
 \examples{

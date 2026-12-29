@@ -11,9 +11,9 @@ densfun(formula, design, x, h = NULL, FUN = "F", na.rm = FALSE, ...)
 
 \item{design}{a design object of class \code{survey.design} from the \code{survey} library.}
 
-\item{x}{the point where the derivative is calculated}
+\item{x}{the point where the derivative is calculated, which must be one number}
 
-\item{h}{value of the bandwidth based on the whole sample}
+\item{h}{value of the bandwidth, which must be positive, or the name of one of the rules of \code{\link{h_fun}}. If \code{NULL}, the default, it is the one of the rule \code{"N"}}
 
 \item{FUN}{if \code{F} estimates the derivative of the cdf function; if \code{big_s} estimates the derivative of total in the tails of the distribution}
 

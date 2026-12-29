@@ -7,9 +7,9 @@
 #' @param type_measure A string "Cha", "FGTT1" or "FGTT2" defining the richness measure.
 #' @param type_thresh type of richness threshold. If "abs" the threshold is fixed and given the value of abs_thresh; if "relq" it is given by \code{percent} times the quantile; if "relm" it is \code{percent} times the mean.
 #' @param abs_thresh richness threshold if type_thresh is "abs". Either one value for everyone, or one value for each row of the design: a formula with a variable of the design, such as \code{abs_thresh = ~ z}, or a numeric vector. Use the formula when the thresholds vary by row, because the variable follows the rows of the design in domains. With \code{na.rm = TRUE}, rows with a missing threshold are dropped.
-#' @param g Richness preference parameter.
+#' @param g Richness preference parameter. It must be larger than 0 with \code{type_measure = "Cha"}, between 0 and 1 with \code{"FGTT1"}, and larger than 1 with \code{"FGTT2"}.
 #' @param percent the multiple of the quantile or mean used in the richness threshold definition. Defaults to \code{percent = 1.5}; i.e., 1.5 times the quantile or mean.
-#' @param quantiles the quantile used used in the richness threshold definition. Defaults to \code{quantiles = .5}, the median.
+#' @param quantiles the quantile used in the richness threshold definition. Defaults to \code{quantiles = .5}, the median.
 #' @param thresh return the richness threshold value
 #' @param na.rm Should cases with missing values be dropped?
 #' @param deff Return the design effect (see \code{survey::svymean})
@@ -18,7 +18,7 @@
 #' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
 #' @param return.if Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.
 #' @param bandwidth bandwidth of the estimated densities: \code{"robust"} (the default), \code{"N"} or \code{"n"}, which are the rules of \code{\link{h_fun}}, or a positive number, in the unit of the incomes. The default of the other functions is \code{"N"}. The rule \code{"n"} and numbers are experimental, and give a warning: they were not matched with published results. It changes the standard errors of linearized designs, not the estimates (see the section \emph{Bandwidth}).
-#' @param ... passed to \code{svyarpt}
+#' @param ... in linearized designs with \code{type_thresh = "relq"}, arguments of \code{\link[survey]{oldsvyquantile}}, of which only \code{f} can change the results, and only if \code{formula} is given by its name, as in \code{formula = ~ y}. Without it, R takes \code{f} as \code{formula}. The quantiles always use \code{method = "constant"}: another \code{method} is ignored. Replicate-weighted designs ignore all these arguments
 #'
 #' @details with a relative threshold (\code{type_thresh = "relq"} or \code{"relm"}), which is estimated from the full sample, you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration. With an absolute threshold, any design works.
 #'
@@ -33,8 +33,11 @@
 #'
 #' People with incomes equal to the threshold are not rich.
 #'
+#' With \code{type_measure = "FGTT1"} and \eqn{0 < g < 1}, \eqn{h_t} goes to infinity as the income approaches the threshold from above. If the threshold is relative and \code{g} is smaller than 0.5, one person with an income just above it can make the standard error of a linearized design much too large, and the function gives a warning. The estimate is not affected, nor is the standard error of a replicate-weighted design.
+#'
 #' @inheritSection linearized_variables Linearized variables and influence functions
 #' @inheritSection linearized_variables Several variables
+#' @inheritSection linearized_variables Incomes with many equal values
 #'
 #' @section Bandwidth:
 #' The standard errors of linearized designs depend on an estimated density of the incomes in two cases: with \code{type_thresh = "relq"}, at the quantile and, for the headcount (\code{type_measure = "FGTT1"} with \code{g = 0}), also at the threshold; and with \code{type_thresh = "relm"}, at the threshold, only for the headcount. The other standard errors do not depend on the bandwidth, nor do the ones of replicate-weighted designs, where the bandwidth changes only the linearized variables and the design effects.

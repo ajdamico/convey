@@ -15,6 +15,8 @@
 #'
 #' @details this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
+#' In replicate-weighted designs, the replicates without men or without women in the domain are left out of the variance, with a warning. Each variable leaves out only its own.
+#'
 #' @section Formulas:
 #' Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, and, for each sex \eqn{s} (\eqn{F} for women and \eqn{M} for men), \eqn{S_{k s}} an indicator that is 1 if person \eqn{k} is of that sex and 0 otherwise, \eqn{\hat{N}_s = \sum_k w_k S_{k s}}, and \eqn{\hat{\mu}_s = \sum_k w_k S_{k s} y_k / \hat{N}_s}. The estimator is
 #' \deqn{\hat{\Delta} = 1 - \frac{\hat{\mu}_F}{\hat{\mu}_M}}

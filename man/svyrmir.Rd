@@ -48,7 +48,7 @@ svyrmir(formula, design, ...)
 
 \item{design}{a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.}
 
-\item{...}{in linearized designs, arguments of \code{\link[survey]{oldsvyquantile}}, of which only \code{f} can change the results. The quantiles always use \code{method = "constant"}: another \code{method} is ignored. Replicate-weighted designs ignore all these arguments}
+\item{...}{in linearized designs, arguments of \code{\link[survey]{oldsvyquantile}}, of which only \code{f} can change the results, and only if \code{formula} is given by its name, as in \code{formula = ~ y}. Without it, R takes \code{f} as \code{formula}. The quantiles always use \code{method = "constant"}: another \code{method} is ignored. Replicate-weighted designs ignore all these arguments}
 
 \item{age}{formula defining the variable age}
 
@@ -58,9 +58,9 @@ svyrmir(formula, design, ...)
 
 \item{na.rm}{Should cases with missing values be dropped, in the income or in the age? If \code{FALSE}, the result is \code{NA} if one of them is missing in the domain.}
 
-\item{med_old}{return the median income of people older than agelim}
+\item{med_old}{return the median income of people with age \code{agelim} or older}
 
-\item{med_young}{return the median income of people younger than agelim}
+\item{med_young}{return the median income of people younger than \code{agelim}}
 
 \item{linearized}{Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.}
 
@@ -76,7 +76,7 @@ svyrmir(formula, design, ...)
 Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
 }
 \description{
-Estimate the ratio between the median income of people with age above 65 and the median income of people with age below 65.
+Estimate the ratio between the median income of the people aged 65 or older and the median income of the people younger than 65, or of another age given in \code{agelim}.
 }
 \details{
 this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
@@ -114,6 +114,11 @@ The weighted mean of the recentered influence function is the estimate. For the 
 \section{Several variables}{
 
 \code{formula} accepts several variables, such as \code{~ y1 + y2}. The result has one estimate for each variable (or one curve, in \code{\link{svylorenz}}), and the covariances between them, which \code{\link[survey]{svycontrast}} uses to compute the standard error of a difference. Each estimate and each standard error is the one of the call with that variable alone. With \code{na.rm = TRUE}, each variable drops only its own missing values. The design effects are the ones of each estimate: the elements outside the diagonal of the attribute \code{deff} are missing. The decompositions (\code{\link{svyfgtdec}}, \code{\link{svygeidec}}, \code{\link{svyjdivdec}} and \code{\link{svywattsdec}}) accept only one variable.
+}
+
+\section{Incomes with many equal values}{
+
+The standard errors of linearized designs that use a density suppose that few people have the same income. This is the case of quantiles, of relative thresholds, and of the measures that depend on them. If incomes are rounded to large units, many people can have an income equal to the quantile or to the threshold, or close to it, and the estimate jumps between a few values from sample to sample. The standard errors can then be much too small or too large, and larger samples do not correct it. In a simulation with lognormal incomes rounded to a unit of 5\% of the median, the mean of the estimated variances of the poverty rate (\code{\link{svyarpr}}) was 38\% smaller than the variance of the estimates with samples of 1,000 people, and 32\% smaller with 5,000. For the median, it was 23\% smaller with 1,000 and 93\% larger with 5,000. With a relative threshold, the same can happen to the proportion of poor or of rich people. A replicate-weighted design does not use a density, so a large difference between the standard errors of the two designs is a sign of this problem.
 }
 
 \examples{

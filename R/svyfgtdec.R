@@ -8,8 +8,8 @@
 #' of abs_thresh; if "relq" it is given by percent times the quantile; if "relm" it is percent times the mean.
 #' @param abs_thresh poverty threshold if type_thresh is "abs". Either one value for everyone, or one value for each row of the design: a formula with a variable of the design, such as \code{abs_thresh = ~ z}, or a numeric vector. Use the formula when the thresholds vary by row, because the variable follows the rows of the design in domains. With \code{na.rm = TRUE}, rows with a missing threshold are dropped.
 #' @param g If g=2 estimates the average squared normalised poverty gap. This function is defined for g >= 2 only,
-#' @param percent the multiple of the the quantile or mean used in the poverty threshold definition
-#' @param quantiles the quantile used used in the poverty threshold definition
+#' @param percent the multiple of the quantile or mean used in the poverty threshold definition
+#' @param quantiles the quantile used in the poverty threshold definition
 #' @param thresh return the poverty threshold value
 #' @param na.rm Should cases with missing values be dropped?
 #' @param return.replicates Return the replicate estimates?
@@ -33,6 +33,7 @@
 #' People with incomes equal to the threshold are poor in all the components, unless \code{strict = TRUE}.
 #'
 #' @inheritSection linearized_variables Linearized variables and influence functions
+#' @inheritSection linearized_variables Incomes with many equal values
 #'
 #' @section Comparison with published results:
 #' The poverty gap ratio (\code{igr}) and the inequality among the poor (\code{gei(poor;epsilon=2)}) were computed from the FGT indices in Table 1 of Aristondo, Lasso De La Vega and Urrutia (2010), with the formulas above. They are equal to the components in that table for the four years, within the rounding.
