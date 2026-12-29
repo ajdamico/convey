@@ -1,7 +1,7 @@
 Package: convey
 Title: Income Concentration Analysis with Complex Survey Samples
-Version: 2.0.0.9000
-Date: 2026-12-27
+Version: 2.1.0
+Date: 2026-12-28
 Authors@R: c(person("Djalma", "Pessoa", role = "aut"),
             person("Anthony", "Damico", email= "ajdamico@gmail.com", role= c("aut","cre")),
             person("Guilherme", "Jacob", email= "guilhermejacob91@gmail.com", role= "aut"))

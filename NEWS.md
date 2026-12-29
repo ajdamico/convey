@@ -1,6 +1,38 @@
+# convey 2.1.0
+
+This version completes the multidimensional measures of version 2.0.0 and corrects `svyrmir()`. No other estimate or standard error changes.
+
+## New
+
+* `svygini()` has the argument `estimator`. The default, `"osier"`, is the estimator of the previous versions, by Osier (2009), whose result changes if all the weights are multiplied by a constant. `"eurostat"` is the one of Eurostat and of `laeken::gini()`, which does not depend on the scale of the weights. The help page has the formulas of both, and explains when the difference matters (#484).
+* `svyafcdec()` has `type = "poor"`, the share of the poor that is deprived in each dimension. With `type = "censored"`, the result also shows the raw rates, the share of the whole population deprived in each dimension, in the table and in the graph.
+
+## Corrections
+
+* `svyrmir()` with a missing age and `na.rm = FALSE` returns `NA` in linearized designs, as it already did in replicate-weighted designs. Before, the people with a missing age were left out without a warning. The results with `na.rm = TRUE` do not change.
+* `svyrmir()` in replicate-weighted designs stops with an error if nobody in the domain is above or below `agelim`, as it already did in linearized designs. Before, it returned `NA` without a message.
+* In designs without `convey_prep()` whose rows have text as names, the attribute `index` of the linearized variables has the positions of the rows. Before, it was missing, with a warning.
+* The methods for objects of class `cvydstat`, which no function returns, were taken out. The help pages of the decompositions now give the class of their results, `cvystat`.
+
+## Printed results and documentation
+
+* `summary()` of a `multidimensional()` object shows all the values of `k` that make a difference if there are up to 60, and the combinations of deprivations if there are up to 20. Before, with more than 20, the table had only 12 equally spaced values, without saying so, and the graph drew steps between them, as if nothing changed there. With more than 60, the table still has 12 values and the `k` of the object, a line says that they are only some, and the graph joins them with lines.
+* The tables of `multidimensional()` and of its `summary()` show the shares of the weights with one decimal. With whole numbers, two dimensions with 12.5% each appeared as 12% and 12% in a block of 25%.
+* A share that is not zero but would be printed as 0% is printed as "<0.1%", or as "<1%" where the shares have no decimals. In the same way, ">99.9%" or ">99%" is printed in place of 100%.
+* `summary()` with `type = "missing"` does not print the numbers of missing dimensions that nobody has.
+* The errors about a threshold that does not fit its variable say what the variable is and what the threshold must be.
+* The vignette on multidimensional poverty defines the three measures before showing them, and its design has the household as the sampling unit.
+
+## Tests
+
+* `test-svygini-estimator.R` compares `estimator = "eurostat"` with `laeken::gini()` and with the formulas of Langel and Tillé (2013). The tests that run on all the measures now include this estimator.
+* `test-properties.R` checks properties that the measures must have, whatever the way they are computed: the unit of the incomes, repeated populations, transfers from the rich to the poor, and the focus and monotonicity of poverty measures, including the ones of `svyafc()`.
+* `test-designs.R` checks calibrated weights, strata with only one cluster, and variables created by `update()` in databases.
+* `test-multidimensional.R` and `test-summary-multidimensional.R` have the new texts of the errors, the shares with one decimal and the values of `k` of measures with more than 20 of them. New tests cover small shares, 8 dimensions in 4 blocks, and tables that have only some of the values of `k`.
+
 # convey 2.0.0
 
-This version brings the multidimensional poverty measures. The results of the other functions do not change, except for the covariances and the corrections described below.
+This version brings the multidimensional poverty measures. The results of the other functions do not change, except for the covariances described below.
 
 ## New
 
@@ -12,7 +44,7 @@ This version brings the multidimensional poverty measures. The results of the ot
     * the counts are compared with `k` with a tolerance. Before, a person whose count was equal to `k` could be counted as not poor because of rounding;
     * thresholds can be relative, and their variance is part of the standard errors;
     * `count_fun` applies a function to the count of deprivations, for measures such as the ones of Chakravarty and D'Ambrosio (2006).
-* `svyafcdec()` is also back, with the decompositions of the index of `svyafc()`: the contribution of each dimension, block of dimensions or subgroup, the share of the population deprived in each dimension, the share that is both poor and deprived in it, and the share of the poor that is deprived in it. Each call gives one of them, chosen with `type`, with its covariances, instead of a list with all of them. It accepts the same designs and thresholds as `svyafc()`.
+* `svyafcdec()` is also back, with the decompositions of the index of `svyafc()`: the contribution of each dimension, block of dimensions or subgroup, and the share of people deprived in each dimension, for everyone or only for the poor. Each call gives one of them, chosen with `type`, with its covariances, instead of a list with all of them. It accepts the same designs and thresholds as `svyafc()`.
 * `plot()` of the results of `svyafc()` and `svyafcdec()` draws the estimates with 95% confidence intervals.
 * The vignette "Multidimensional poverty: from the dimensions to the decompositions" follows one example through these functions.
 
@@ -20,18 +52,9 @@ This version brings the multidimensional poverty measures. The results of the ot
 
 * In `svyby()` with `covmat = TRUE`, an estimate that does not exist in a domain has missing covariances, and the ones of the other estimates are computed. This happens with the intensity of `svyafc()` where nobody is poor.
 
-## Corrections
-
-* `svyrmir()` with a missing age and `na.rm = FALSE` returns `NA` in linearized designs, as it already did in replicate-weighted designs. Before, the people with a missing age were left out without a warning. The results with `na.rm = TRUE` do not change.
-* `svyrmir()` in replicate-weighted designs stops with an error if nobody in the domain is above or below `agelim`, as it already did in linearized designs. Before, it returned `NA` without a message.
-* In designs without `convey_prep()` whose rows have text as names, the attribute `index` of the linearized variables has the positions of the rows. Before, it was missing, with a warning.
-* The methods for objects of class `cvydstat`, which no function returns, were taken out. The help pages of the decompositions now give the class of their results, `cvystat`.
-
 ## Tests
 
 * New files for `multidimensional()`, its `summary()`, `svyafc()` and `svyafcdec()`. They include the examples of Alkire and others (2015, box 5.5 and tables 5.3, 5.4, 5.6 and 7.2), and the results of the functions of the branch `svyafc`, stored in `reference-svyafc.rds` and `reference-svyafcdec.rds`, to `1e-10`. `test-quick.R`, which also runs on CRAN, has one more test, of `svyafc()`.
-* `test-properties.R` checks properties that the measures must have, whatever the way they are computed: the unit of the incomes, repeated populations, transfers from the rich to the poor, and the focus and monotonicity of poverty measures, including the ones of `svyafc()`.
-* `test-designs.R` checks calibrated weights, strata with only one cluster, and variables created by `update()` in databases.
 
 # convey 1.3.1
 
