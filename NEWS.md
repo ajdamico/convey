@@ -4,7 +4,7 @@ This version completes the multidimensional measures of version 2.0.0 and correc
 
 ## New
 
-* `svygini()` has the argument `estimator`. The default, `"osier"`, is the estimator of the previous versions, by Osier (2009), whose result changes if all the weights are multiplied by a constant. `"eurostat"` is the one of Eurostat and of `laeken::gini()`, which does not depend on the scale of the weights. The help page has the formulas of both, and explains when the difference matters (#484).
+* The argument `estimator` of `svygini()`, from version 1.2.2, also works with several variables and with `return.if`.
 * `svyafcdec()` has `type = "poor"`, the share of the poor that is deprived in each dimension. With `type = "censored"`, the result also shows the raw rates, the share of the whole population deprived in each dimension, in the table and in the graph.
 
 ## Corrections
@@ -106,6 +106,10 @@ The defaults of the new arguments keep the previous results, except for the band
 ## Tests
 
 * New test files for the new arguments. In `test-extract_svyrich.R`, the comparison of the standard errors of domains with the bootstrap uses `bandwidth = "N"`, the previous default. A new one, with the same limit, uses the new default and leaves out the household size with only two households.
+
+# convey 1.2.2
+
+* `svygini()` has the argument `estimator`. The default, `"osier"`, is the estimator of Osier (2009) that it always used, whose result changes if all the weights are multiplied by a constant. `"eurostat"` is the one of Eurostat and of `laeken::gini()`, which does not depend on the scale of the weights. The help page has both formulas, and explains when the difference matters (#484).
 
 # convey 1.2.1
 
