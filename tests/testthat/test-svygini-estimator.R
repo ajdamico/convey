@@ -24,6 +24,42 @@ test_that("estimator = 'eurostat' matches laeken" , {
   expect_equal(as.numeric(r$replicates) , as.numeric(hand) , tolerance = 1e-10)
 })
 
+test_that("the estimators are the same in database-backed designs" , {
+  skip_if_not_installed("RSQLite")
+  dbfile <- tempfile()
+  conn <- DBI::dbConnect(RSQLite::SQLite() , dbfile)
+  on.exit({
+    DBI::dbDisconnect(conn)
+    unlink(dbfile)
+  })
+  DBI::dbWriteTable(conn , "eusilc" , eusilc)
+  dbd <- convey_prep(svydesign(ids = ~ rb030 , strata = ~ db040 , weights = ~ rb050 ,
+    data = "eusilc" , dbname = dbfile , dbtype = "SQLite"))
+  dbr <- convey_prep(svrepdesign(weights = ~ rb050 , repweights = rep$repweights , scale = rep$scale ,
+    rscales = rep$rscales , type = "bootstrap" , combined.weights = FALSE ,
+    data = "eusilc" , dbname = dbfile , dbtype = "SQLite"))
+  on.exit({
+    DBI::dbDisconnect(dbd$db$connection)
+    DBI::dbDisconnect(dbr$db$connection)
+  } , add = TRUE , after = FALSE)
+
+  # the whole sample, a domain, and all the domains
+  measures <- function(d , estimator) list(
+    svygini(~ eqincome , d , estimator = estimator) ,
+    svygini(~ eqincome , subset(d , hsize == 1) , estimator = estimator) ,
+    svyby(~ eqincome , ~ hsize , d , svygini , estimator = estimator))
+  for (estimator in c("osier" , "eurostat")) for (type in 1:2) {
+    a <- measures(list(des , rep)[[type]] , estimator)
+    b <- measures(list(dbd , dbr)[[type]] , estimator)
+    for (i in seq_along(a)) {
+      expect_equal(coef(b[[i]]) , coef(a[[i]]) , tolerance = 1e-10)
+      expect_equal(as.numeric(SE(b[[i]])) , as.numeric(SE(a[[i]])) , tolerance = 1e-10)
+    }
+  }
+  expect_equal(as.numeric(coef(svygini(~ eqincome , dbd , estimator = "eurostat"))) , by_laeken(eusilc) , tolerance = 1e-10)
+  expect_equal(as.numeric(coef(svygini(~ eqincome , dbr , estimator = "eurostat"))) , by_laeken(eusilc) , tolerance = 1e-10)
+})
+
 test_that("the default is the estimator of osier" , {
   for (d in list(des , rep , subset(des , age >= 80)))
     expect_identical(svygini(~ eqincome , d) , svygini(~ eqincome , d , estimator = "osier"))
