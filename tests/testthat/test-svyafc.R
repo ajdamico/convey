@@ -148,6 +148,60 @@ test_that("the derivative with respect to a threshold is the change in the estim
   }
 })
 
+test_that("linearized variables with relative thresholds, by hand" , {
+  x <- afc_data()
+  wf <- x$rb050
+  w <- ifelse(x$ag == "old" , wf , 0)
+  convex <- function(c) (exp(c) - 1) / (exp(1) - 1)
+  for (type in c("relq" , "relm")) for (na in c("omit" , "not deprived")) for (domain in c(FALSE , TRUE)) {
+    line <- line_by_hand(x$ym , wf , type)
+    now <- if (domain) w else wf
+    if (na == "omit") now[is.na(x$ym)] <- 0
+    dims <- list(c(list(y = x$ym) , line) , list(y = x$wealth , t = 9000) , list(d = x$nowater))
+    md <- multidimensional(list(ym = list(type_thresh = type) , wealth = 9000 , nowater = TRUE) , weights = c(2 , 1 , 1) , na.rm = na)
+    for (kind in c("linearized" , "replicates")) {
+      d <- afc_designs()[[kind]]
+      if (domain) d <- subset(d , ag == "old")
+      for (k in 1:3) for (case in c("g0" , "g1" , "g2" , "count_fun")) {
+        # the gaps need numeric dimensions
+        n <- if (case %in% c("g1" , "g2")) 2 else 3
+        g <- switch(case , g1 = 1 , g2 = 2 , 0)
+        fun <- if (case == "count_fun") convex
+        hand <- afc_by_hand(dims[1:n] , c(2 , 1 , 1)[1:n] , k , g , now , if (is.null(fun)) identity else fun)
+        info <- paste(type , na , domain , kind , k , case)
+        a <- quietly(svyafc(md[1:n] , d , k = k , g = g , count_fun = fun , linearized = TRUE))
+        expect_equal(as.numeric(coef(a)) , hand$measures$value , info = info)
+        for (i in 1:3) expect_same_scale(as.numeric(attr(a , "linearized")[, i]) , hand$measures$lin[, i] , info = paste(info , i))
+        if (is.null(fun)) {
+          a <- quietly(svyafcdec(md[1:n] , d , k = k , g = g , linearized = TRUE))
+          expect_equal(as.numeric(coef(a)) , hand$contributions$value , info = info)
+          for (i in 1:n) expect_same_scale(as.numeric(attr(a , "linearized")[, i]) , hand$contributions$lin[, i] , info = paste(info , "contribution" , i))
+        }
+      }
+    }
+  }
+})
+
+test_that("design effects are the ones of survey" , {
+  # the ones of the total of the linearized variable. the design has the rows of the full
+  # sample, as with an absolute threshold in the other measures
+  md <- multidimensional(list(y = relq() , wealth = 9000 , nowater = TRUE) , k = 1)
+  d <- afc_designs()$linearized
+  for (s in list(d , subset(d , ag == "old"))) for (deff in list(TRUE , "replace")) {
+    calls <- list(
+      measures = quietly(svyafc(md , s , deff = deff , linearized = TRUE)) ,
+      contributions = quietly(svyafcdec(md , s , deff = deff , linearized = TRUE)) ,
+      rates = quietly(svyafcdec(md , s , type = "censored" , deff = deff , linearized = TRUE))
+    )
+    for (name in names(calls)) {
+      a <- calls[[name]]
+      lin <- attr(a , "linearized")
+      b <- svytotal(~ z1 + z2 + z3 , update(small_design(afc_data()) , z1 = lin[, 1] , z2 = lin[, 2] , z3 = lin[, 3]) , deff = deff)
+      expect_equal(unname(diag(attr(a , "deff"))) , unname(diag(attr(b , "deff"))) , tolerance = 1e-6 , info = paste(name , deff))
+    }
+  }
+})
+
 test_that("linearized and replicate designs are close with several relative thresholds" , {
   d <- afc_designs()$linearized
   r <- convey_prep(with_seed(5 , as.svrepdesign(small_design(afc_data()) , type = "bootstrap" , replicates = 300)))
@@ -312,6 +366,47 @@ test_that("count_fun" , {
   expect_error(svyafc(afc_dimensions() , d , k = 0 , count_fun = exp) , "give 0")
   expect_error(svyafc(afc_dimensions() , d , k = 0 , count_fun = function(c) sum(c)) , "one finite number")
   expect_error(svyafc(afc_dimensions() , d , k = 0 , g = 1 , count_fun = f) , "replaces")
+})
+
+test_that("count_fun with a step, whatever the rounding" , {
+  # one person with each set of deprivations
+  x <- expand.grid(a = c(FALSE , TRUE) , b = c(FALSE , TRUE) , c = c(FALSE , TRUE))
+  d <- convey_prep(suppressWarnings(svydesign(~ 1 , data = x)))
+  step <- function(at) function(c) 1 * (c >= at)
+  sets <- rbind(c(1 , 1 , 6) , c(1 , 4 , 1) , c(3 , 3 , 1) , c(1 , 1 , 1) , c(7 , 2 , 9) , c(2 , 3 , 8))
+  lost <- 0
+  for (i in seq_len(nrow(sets))) for (unit in c(1 , 10 , 7 , 18)) {
+    whole <- sets[i ,]
+    weights <- whole / unit
+    lost <- lost + sum(drop(as.matrix(x) %*% (weights / sum(weights)))[8] < 1)
+    md <- multidimensional(list(a = TRUE , b = TRUE , c = TRUE) , weights = weights)
+    index <- function(at) coef(quietly(svyafc(md , d , k = 0 , count_fun = step(at))))[["index"]]
+    expect_equal(index(1) , 1 / 8 , info = paste(whole , unit))
+    # the share of the first two dimensions, and of the first one
+    for (some in list(1:2 , 1)) {
+      reach <- drop(as.matrix(x) %*% whole) >= sum(whole[some])
+      expect_equal(index(sum(whole[some]) / sum(whole)) , mean(reach) , info = paste(whole , unit))
+    }
+  }
+  # sums of the shares would lose some of them
+  expect_gt(lost , 0)
+  # weights that are not multiples of a simple fraction: who has all the deprivations is found
+  x <- as.data.frame(expand.grid(rep(list(c(FALSE , TRUE)) , 5)))
+  d <- convey_prep(suppressWarnings(svydesign(~ 1 , data = x)))
+  for (unit in c(29 , 47 , 101 , 110 , 209 , 218 , 227 , 263 , 317 , 398)) {
+    md <- multidimensional(stats::setNames(rep(list(TRUE) , 5) , names(x)) , weights = sqrt(2:6) / unit)
+    expect_equal(coef(quietly(svyafc(md , d , k = 0 , count_fun = step(1))))[["index"]] , 1 / 32 , info = paste("unit" , unit))
+  }
+
+  # the sample and the replicates agree, also with a relative threshold: the index is the
+  # poverty rate with the same cutoff
+  md <- multidimensional(list(y = relq() , nowater = TRUE , wealth = 9000 , water = list(deprived = c("well" , "river"))) , weights = c(1 , 1 , 6 , 2) / 10)
+  for (d in afc_designs()) for (cut in c(1 , 0.8 , 0.2)) {
+    a <- quietly(svyafc(md , d , k = 0 , count_fun = step(cut)))
+    b <- quietly(svyafc(md , d , k = cut))
+    expect_equal(coef(a)[["index"]] , coef(b)[["H"]] , info = paste("cut" , cut))
+    expect_equal(SE(a)[["index"]] , SE(b)[["H"]] , info = paste("cut" , cut))
+  }
 })
 
 test_that("arguments and experimental features" , {
@@ -505,6 +600,13 @@ test_that("people exactly at k are poor, whatever the rounding" , {
   counts <- drop(sets %*% (w / sum(w)))
   lost <- vapply(k , function(z) sum(whole >= z & counts < z / 720 / sum(w)) , 0)
   expect_gt(sum(lost) , 0)
+})
+
+test_that("a very small k is any deprivation" , {
+  for (d in afc_designs()) {
+    a <- quietly(svyafc(afc_dimensions() , d , k = 0))
+    for (k in c(1e-15 , 1e-10 , 1e-8)) expect_equal(numbers(quietly(svyafc(afc_dimensions() , d , k = k))) , numbers(a) , info = paste("k" , k))
+  }
 })
 
 test_that("arguments that are not of the expected type" , {

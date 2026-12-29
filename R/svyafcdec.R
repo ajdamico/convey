@@ -386,8 +386,8 @@ afcdec_slope <- function(dec , v , thresh , w , bandwidth) {
   if (dec$g > 0) {
     dgap <- rep(0 , length(y))
     dgap[known] <- afc_gap_slope(y[known] , thresh , dec$dep[known , v] , dec$g)
-    poor <- dec$dep %*% dec$omega
-    poor <- afc_values(dec , drop(poor) , 0 * drop(poor))[, 1]
+    count <- afc_count(dec , dec$dep)
+    poor <- afc_values(dec , count , 0 * count)[, 1]
     growth <- sum(w * poor * dec$omega[[v]] * dgap) / N
     last <- length(slope)
     slope[last] <- slope[last] + growth

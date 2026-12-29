@@ -8,7 +8,7 @@
 #' @param k the poverty cutoff, or several, in the same unit as the weights: a person is poor if the weights of the dimensions in which they are deprived add up to \code{k} or more. If it is \code{NA}, the default, the one of \code{md} is used. If that one is also \code{NA}, there is a warning, and \code{k = 0}.
 #' @param g the power of the normalized gaps. If \code{g = 0}, the index is the adjusted headcount ratio, \eqn{M_0}; if \code{g = 1}, the adjusted poverty gap, \eqn{M_1}; if \code{g = 2}, the adjusted squared gap, \eqn{M_2}. Only \code{g = 0} accepts dimensions that are not numeric.
 #' @param na.rm what to do with people with a missing dimension: \code{"keep"} (or \code{FALSE}), \code{"omit"} (or \code{TRUE}) or \code{"not deprived"}. If it is \code{NA}, the default, the choice of \code{md} is used. See the section \emph{Missing values}.
-#' @param count_fun a function of the count of deprivations, as a share of the total weight, from 0 to 1. It replaces \code{g}, and must give 0 for a count of 0.
+#' @param count_fun a function of the count of deprivations, as a share of the total weight, from 0 to 1. It replaces \code{g}, and must give 0 for a count of 0. See the details for functions with a step.
 #' @param deff Return the design effect (see \code{survey::svymean})
 #' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation has no effect on the estimate.
 #' @param influence Should a matrix of (weighted) influence functions be returned? (for compatibility with \code{\link[survey]{svyby}}). Only for linearized designs.
@@ -24,6 +24,8 @@
 #' With \code{k = 0}, a person is poor if deprived in at least one dimension. With many dimensions, almost everyone can be poor by this rule. See \code{\link{summary.multidimensional}} for the results with other values.
 #'
 #' A person exactly at the threshold of a numeric dimension is not deprived, as in Alkire and Foster (2011), but \code{\link{svyfgt}} counts them as poor by default. See \code{strict} in \code{\link{multidimensional}}.
+#'
+#' A \code{count_fun} with a step, such as \code{function(c) c >= 1/3}, needs shares without rounding errors. They have none if all the weights are multiples of the same fraction, 1, 1/2, 1/3 and so on up to 1/1000, as with weights of 2, 0.25 or 1/18. With other weights, such as 0.1234567, a share can be slightly below the step, and people at it can be left out: write it as \code{c >= 1/3 - 1e-9}. A step at 1, for the people deprived in all the dimensions, works with any weights, and \code{k} already allows for this rounding.
 #'
 #' If nobody is poor in the domain, the poverty rate and the index are 0. The intensity is a mean among the poor, so it does not exist: it is \code{NA}, with a warning. In a replicate-weighted design, nobody may be poor in some of the replicates. These replicates use the estimate of the intensity in the sample, and a message says how many they are. If an estimate is missing in the sample, its replicates are zeros without a meaning.
 #'
@@ -48,7 +50,7 @@
 #' @section Experimental features:
 #' These were not matched with a published result, and give a warning of class \code{convey_experimental}: relative thresholds, dimensions with \code{strict = FALSE}, any \code{bandwidth} other than \code{"N"}, and \code{count_fun} with \code{k} above 0. See \code{\link{linearized_variables}}.
 #'
-#' The other estimators reproduce the examples of Alkire and others (2015, box 5.5 and table 5.6), and, in simple random samples, the standard errors of the poverty rate and of the intensity are equal to their formulas (equations 8.14 and 8.17). The variance of the index is their equation 8.11 times \eqn{( n - 1 ) / n}, where \eqn{n} is the number of people in the sample: the equation divides by \eqn{n - 1} twice, and this function by \eqn{n} and by \eqn{n - 1}, the usual variance of a mean.
+#' The other estimators reproduce the examples of Alkire and others (2015, box 5.5 and table 5.6), and, in simple random samples, the standard errors of the poverty rate and of the intensity are equal to their formulas (equations 8.14 and 8.17), if the variances and the covariance in equation 8.17 have the same denominator. As printed, it mixes \eqn{n}, the number of people in the sample, and \eqn{n - 1}. The variance of the index is their equation 8.11 times \eqn{( n - 1 ) / n}: the equation divides by \eqn{n - 1} twice, and this function by \eqn{n} and by \eqn{n - 1}, the usual variance of a mean.
 #'
 #' @inheritSection linearized_variables Linearized variables and influence functions
 #'
@@ -414,6 +416,7 @@ afc_setup <- function(md , design , k , g = 0 , na.rm = NA , count_fun = NULL , 
       count_fun = count_fun ,
       na.rm = na.rm ,
       omega = weights / sum(weights) ,
+      whole = whole_weights(weights) ,
       total = sum(weights) ,
       missing = missing ,
       labels = afc_labels(k , g , count_fun)
@@ -459,10 +462,29 @@ afc_gaps <- function(afc , dep) {
   matrix(gaps , nrow(dep) , ncol(dep) , dimnames = dimnames(dep))
 }
 
-# count of each person, as a share of the total weight, and the score whose mean among
+# the weights as whole numbers, if they are multiples of 1, 1 / 2, ... or 1 / 1000. their sums
+# are then exact, and the shares are the numbers closest to the right ones
+whole_weights <- function(weights) {
+  for (m in 1:1000) {
+    whole <- round(weights * m)
+    if (all(whole > 0 & abs(weights * m - whole) <= 1e-12 * whole)) return(whole)
+  }
+  weights
+}
+
+# count of each person, as a share of the total weight. a function of the count can have a step,
+# such as the one at 1 / 3, so the shares cannot have the rounding errors of a sum of shares.
+# with weights that are not multiples as above, only the largest count is corrected.
+afc_count <- function(afc , dep) {
+  count <- drop(dep %*% afc$whole) / sum(afc$whole)
+  count[abs(count - 1) <= count_tolerance(1)] <- 1
+  count
+}
+
+# count of each person, and the score whose mean among
 # everyone, with zeros for people who are not poor, is the index
 afc_parts <- function(afc , dep , gaps) {
-  count <- drop(dep %*% afc$omega)
+  count <- afc_count(afc , dep)
   list(count = count , score = if (afc$g > 0) drop(gaps %*% afc$omega) else afc_score(afc , count))
 }
 
@@ -480,7 +502,8 @@ afc_score <- function(afc , count) {
 afc_values <- function(afc , count , score) {
   tolerance <- count_tolerance(1)
   values <- lapply(afc$k , function(k) {
-    poor <- if (k == 0) count > tolerance else count >= k / afc$total - tolerance
+    # with any k, only people with some deprivation can be poor
+    poor <- count > tolerance & count >= k / afc$total - tolerance
     cbind(1 * poor , count * poor , score * poor)
   })
   do.call(cbind , values)
@@ -565,12 +588,14 @@ afc_slope <- function(afc , v , thresh , w , bandwidth) {
   y <- afc$data$x[[v]][afc$rows][known]
   wk <- w[known]
   dep <- afc$dep[known , v]
-  count <- afc$parts$count[known]
 
   # without and with the deprivation in v, the other dimensions as they are. at the
   # threshold, the gap is zero, so the score only changes with g = 0
-  count0 <- count - omega * dep
-  count1 <- count0 + omega
+  without <- with <- afc$dep[known , , drop = FALSE]
+  without[, v] <- FALSE
+  with[, v] <- TRUE
+  count0 <- afc_count(afc , without)
+  count1 <- afc_count(afc , with)
   if (afc$g > 0) {
     score0 <- score1 <- afc$parts$score[known] - omega * afc$gaps[known , v]
   } else {
@@ -620,7 +645,6 @@ afc_replicates <- function(afc , design , estimate) {
   } else {
     # the part of the dimensions with absolute thresholds does not change
     fixed <- setdiff(names(afc$md) , relative)
-    count.fixed <- drop(afc$dep[, fixed , drop = FALSE] %*% afc$omega[fixed])
     score.fixed <- if (afc$g > 0) drop(afc$gaps[, fixed , drop = FALSE] %*% afc$omega[fixed])
 
     rows <- which(afc$wf != 0)
@@ -629,15 +653,16 @@ afc_replicates <- function(afc , design , estimate) {
     x <- lapply(stats::setNames(relative , relative) , function(v) afc$data$x[[v]][afc$rows])
 
     means <- replicate_estimates(design , afc$wf , rows , function(wi) {
-      count <- count.fixed
+      deprived <- afc$dep
       score <- score.fixed
       for (v in relative) {
         th <- thresholds[[v]](wi)
         dep <- is_poor(x[[v]] , th , afc$data$specs[[v]]$strict)
         dep[is.na(dep)] <- FALSE
-        count <- count + afc$omega[[v]] * dep
+        deprived[, v] <- dep
         if (afc$g > 0) score <- score + afc$omega[[v]] * afc_gap(x[[v]] , th , dep , afc$g)
       }
+      count <- afc_count(afc , deprived)
       if (afc$g == 0) score <- afc_score(afc , count)
       afc_means(afc_values(afc , count , score) , wi[domain])
     })

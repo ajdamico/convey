@@ -63,7 +63,7 @@ svyafc(formula, design, ...)
 
 \item{na.rm}{what to do with people with a missing dimension: \code{"keep"} (or \code{FALSE}), \code{"omit"} (or \code{TRUE}) or \code{"not deprived"}. If it is \code{NA}, the default, the choice of \code{md} is used. See the section \emph{Missing values}.}
 
-\item{count_fun}{a function of the count of deprivations, as a share of the total weight, from 0 to 1. It replaces \code{g}, and must give 0 for a count of 0.}
+\item{count_fun}{a function of the count of deprivations, as a share of the total weight, from 0 to 1. It replaces \code{g}, and must give 0 for a count of 0. See the details for functions with a step.}
 
 \item{deff}{Return the design effect (see \code{survey::svymean})}
 
@@ -89,6 +89,8 @@ You must run the \code{\link{convey_prep}} function on your survey design object
 With \code{k = 0}, a person is poor if deprived in at least one dimension. With many dimensions, almost everyone can be poor by this rule. See \code{\link{summary.multidimensional}} for the results with other values.
 
 A person exactly at the threshold of a numeric dimension is not deprived, as in Alkire and Foster (2011), but \code{\link{svyfgt}} counts them as poor by default. See \code{strict} in \code{\link{multidimensional}}.
+
+A \code{count_fun} with a step, such as \code{function(c) c >= 1/3}, needs shares without rounding errors. They have none if all the weights are multiples of the same fraction, 1, 1/2, 1/3 and so on up to 1/1000, as with weights of 2, 0.25 or 1/18. With other weights, such as 0.1234567, a share can be slightly below the step, and people at it can be left out: write it as \code{c >= 1/3 - 1e-9}. A step at 1, for the people deprived in all the dimensions, works with any weights, and \code{k} already allows for this rounding.
 
 If nobody is poor in the domain, the poverty rate and the index are 0. The intensity is a mean among the poor, so it does not exist: it is \code{NA}, with a warning. In a replicate-weighted design, nobody may be poor in some of the replicates. These replicates use the estimate of the intensity in the sample, and a message says how many they are. If an estimate is missing in the sample, its replicates are zeros without a meaning.
 
@@ -118,7 +120,7 @@ A relative threshold uses everyone with a known value of its variable, also peop
 
 These were not matched with a published result, and give a warning of class \code{convey_experimental}: relative thresholds, dimensions with \code{strict = FALSE}, any \code{bandwidth} other than \code{"N"}, and \code{count_fun} with \code{k} above 0. See \code{\link{linearized_variables}}.
 
-The other estimators reproduce the examples of Alkire and others (2015, box 5.5 and table 5.6), and, in simple random samples, the standard errors of the poverty rate and of the intensity are equal to their formulas (equations 8.14 and 8.17). The variance of the index is their equation 8.11 times \eqn{( n - 1 ) / n}, where \eqn{n} is the number of people in the sample: the equation divides by \eqn{n - 1} twice, and this function by \eqn{n} and by \eqn{n - 1}, the usual variance of a mean.
+The other estimators reproduce the examples of Alkire and others (2015, box 5.5 and table 5.6), and, in simple random samples, the standard errors of the poverty rate and of the intensity are equal to their formulas (equations 8.14 and 8.17), if the variances and the covariance in equation 8.17 have the same denominator. As printed, it mixes \eqn{n}, the number of people in the sample, and \eqn{n - 1}. The variance of the index is their equation 8.11 times \eqn{( n - 1 ) / n}: the equation divides by \eqn{n - 1} twice, and this function by \eqn{n} and by \eqn{n - 1}, the usual variance of a mean.
 }
 
 \section{Linearized variables and influence functions}{
@@ -138,7 +140,7 @@ The attribute is a matrix with one row for each row of the design and one column
 
 The attribute \code{index} tells which row of the data each row of the matrix is. After \code{\link{convey_prep}}, it is the position of the row. In a design without \code{convey_prep}, whose domains may have only a part of the rows, it is the name of the row, which is its position only if the data were not sorted or filtered before the design was created. If the names are not numbers, it is the position in the design.
 
-The weighted mean of the recentered influence function is the estimate. For the Gini coefficient with the default estimator, \code{"osier"}, the difference is \eqn{1 / \hat{N}}. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
+The weighted mean of the recentered influence function is the estimate. For the Gini coefficient with the default estimator, \code{"osier"}, the difference is \eqn{1 / \hat{N}}. For quantiles, and measures that depend on one, such as the ones with a threshold relative to the median, the mean is close to the estimate but not equal, because the share of the population up to the estimated median is not exactly one half. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
 
 \code{\link{svyisq}} estimates a total, which grows with the population. Its influence function takes \eqn{\hat{N}} as known: \eqn{\hat{N} z_k - \hat{\theta}} in \code{"hampel"}, and \eqn{\hat{N} z_k} in \code{"rif"}.
 
