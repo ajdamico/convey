@@ -11,6 +11,8 @@ This version brings several variables to `svylorenz()`. No estimate or standard 
 * `svylorenz()` returns `NA` if all the incomes are missing, and in `svyby()` with `covmat = TRUE` for the domains with a missing income in linearized designs. It also works if some replicates have nobody from the domain, which are left out, with a warning. Before, the three cases stopped with an error.
 * The confidence intervals in the graph of `svylorenz()` have the level `1 - alpha`: with the default, `alpha = .05`, they are now the estimate plus or minus 1.96 standard errors, a 95% interval. Before, they used 1.645 standard errors, a 90% interval. The estimates and the standard errors do not change.
 * In `svyfgtdec()` and `svywattsdec()` with replicate-weighted designs, `return.replicates` is again the argument after `thresh`, as in version 1.0.1. Since version 1.1.0, `linearized` was there, so a call that gave `return.replicates` by its position returned the linearized variables and not the replicates.
+* `svyatk()` works with values of `epsilon` close to 1, such as 0.99. Before, the estimate was `NaN`, without a message. The other results are the same, up to rounding.
+* `svyatk()` stops if `epsilon` is not one positive number, also if it is given by its position or with a shorter name. Before, `svyatk(~ y , design , -1)` returned a negative index.
 
 ## Documentation
 

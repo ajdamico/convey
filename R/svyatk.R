@@ -142,9 +142,6 @@
 svyatk <-
   function(formula, design, ...) {
     check_variables(formula)
-    if ('epsilon' %in% names(list(...)) &&
-        list(...)[["epsilon"]] <= 0)
-      stop("epsilon= must be positive.")
     UseMethod("svyatk", design)
   }
 
@@ -161,6 +158,8 @@ svyatk.survey.design <-
            return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
            ...) {
     # check the arguments and the design
+    if (!is.numeric(epsilon) || length(epsilon) != 1 || !is.finite(epsilon) || epsilon <= 0)
+      stop("epsilon= must be positive: one number, larger than zero.")
     return.if <- match.arg(return.if)
     check_design(design)
 
@@ -244,6 +243,8 @@ svyatk.svyrep.design <-
            return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
            ...) {
     # check the arguments and the design
+    if (!is.numeric(epsilon) || length(epsilon) != 1 || !is.finite(epsilon) || epsilon <= 0)
+      stop("epsilon= must be positive: one number, larger than zero.")
     return.if <- match.arg(return.if)
     check_design(design)
 
@@ -349,33 +350,38 @@ svyatk.DBIsvydesign <-
   }
 
 
+# the index is 1 - m / M , where M is the mean income and m the generalized mean of order
+# a = 1 - epsilon. the incomes are divided by a constant, and the logarithm of m is
+# computed with expm1() and log1p(), because the powers of the formula in the help page
+# overflow if epsilon is close to 1.
 CalcAtkinson <-
   function(y , w , epsilon , score = CalcAtkinson_Score(y , epsilon)) {
 
     # filter observations
     w[which(y <= 0)] <- 0
 
-    # compute intermediate statistics
-    U0 <- sum( w )
-    U1 <- weighted_total(y , w)
-    U.score <- weighted_total(score , w)
+    # logarithms of the two means, both of the incomes divided by the constant
+    N <- sum(w)
+    log.mean <- log(weighted_total(y , w) / N) - score$center
+    log.general <- weighted_total(score$value , w) / N
+    if (epsilon != 1) log.general <- log1p(log.general) / (1 - epsilon)
 
-    # compute values
-    if (epsilon == 1) {
-      1 - ( U0 / U1 ) * exp( U.score / U0 )
-    } else {
-      afac <- epsilon / ( 1 - epsilon )
-      bfac <- 1 / ( 1 - epsilon )
-      1 - ( U.score^bfac ) / ( U0^afac * U1)
-    }
+    # compute value
+    -expm1(log.general - log.mean)
 
   }
 
 # part of the index that depends only on the incomes. it is the same in all the
-# replicates, which compute it once.
+# replicates, which compute it once. center is the logarithm of the constant that divides
+# the incomes, their geometric mean without weights.
 CalcAtkinson_Score <- function(y , epsilon) {
-  y[which(y <= 0)] <- 1
-  if (epsilon == 1) log( y ) else y^( 1 - epsilon )
+  x <- y
+  x[which(y <= 0)] <- NA
+  x <- log(x)
+  center <- mean(x , na.rm = TRUE)
+  x <- x - center
+  x[which(y <= 0)] <- 0
+  list(center = center , value = if (epsilon == 1) x else expm1((1 - epsilon) * x))
 }
 
 CalcAtkinson_IF <-
@@ -383,27 +389,28 @@ CalcAtkinson_IF <-
 
     # filter observations
     w <- ifelse( y > 0 & w != 0 , w , 0 )
-    y <- ifelse( w !=0 , y , 1 )
+    y <- ifelse( w != 0 , y , 1 )
 
-    U0 <- sum( w )
-    U1 <- sum( w * y )
-    T0 <- sum( w * log( y ) )
-    T1 <- sum( w * y * log( y ) )
+    # logarithms of the incomes divided by their geometric mean. the rows that are not
+    # used have zero, so that they do not overflow
+    N <- sum( w )
+    log.geometric <- sum( w * log( y ) ) / N
+    x <- ifelse( w != 0 , log( y ) - log.geometric , 0 )
+
+    # logarithm of the generalized mean, and its derivative times N , which is the same as
+    # y^a / ( a * U / N ) - 1 / a , where U is the sum of w * y^a
+    a <- 1 - epsilon
     if (epsilon == 1) {
-      A1 <- CalcAtkinson( y , w , 1 )
-      L1 <- ( A1 - 1 ) * (1 - T0 / U0 ) / U0
-      L2 <- y * ( 1 - A1 ) / U1
-      L3 <- log( y ) * ( A1 - 1 ) / U0
-      lin <- rowSums( cbind( L1 , L2 , L3 ) )
+      log.general <- 0
+      general <- x
     } else {
-      U.neps <- sum( w * y^( 1 - epsilon ) )
-      afac <- epsilon / ( 1 - epsilon )
-      bfac <- 1 / ( 1 - epsilon )
-      L1 <- afac * ( U.neps^bfac ) / ( U1 * U0^bfac )
-      L2 <- y * ( U.neps^bfac ) / ( U0^afac * U1^2 )
-      L3 <- - bfac * ( y^( 1 - epsilon ) ) * ( U.neps^afac ) / ( U0^afac * U1 )
-      lin <- rowSums( cbind( L1 , L2 , L3 ) )
+      log.sum <- log1p( sum( w * expm1( a * x ) ) / N )
+      log.general <- log.sum / a
+      general <- expm1( a * x - log.sum ) / a
     }
-    lin <- ifelse( w != 0 , lin , 0 )
-    lin
+
+    # the derivative of the logarithm of the mean , times N , is y / M - 1
+    M <- sum( w * y ) / N
+    lin <- exp( log.general + log.geometric - log( M ) ) / N * ( y / M - 1 - general )
+    ifelse( w != 0 , lin , 0 )
   }
