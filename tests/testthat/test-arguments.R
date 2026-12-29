@@ -2,8 +2,8 @@ skip_on_cran()
 
 d <- small_prepared()$linearized
 
-test_that("only one income variable in the decompositions and in the lorenz curve" , {
-  for (name in c("lorenz" , "geidec" , "jdivdec" , grep("dec[.]" , names(measures()) , value = TRUE)))
+test_that("only one income variable in the decompositions" , {
+  for (name in c("geidec" , "jdivdec" , grep("dec[.]" , names(measures()) , value = TRUE)))
     expect_error(measures()[[name]](~ y + ym , d) , "one variable" , info = name)
 })
 

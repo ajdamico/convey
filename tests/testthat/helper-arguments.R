@@ -42,7 +42,7 @@ hide_experimental <- function(functions , quiet) {
   lapply(functions , function(f) function(...) suppressWarnings(f(...) , classes = "convey_experimental"))
 }
 
-# one call for each measure that accepts several variables
+# one call for each measure with one estimate for each variable, which accept several variables
 one_number <- function(quiet = TRUE)
   hide_experimental(list(
     arpt = function(f , d , ...) svyarpt(f , d , ...) ,
@@ -70,6 +70,8 @@ one_number <- function(quiet = TRUE)
     jdiv = function(f , d , ...) svyjdiv(f , d , ...)
   ) , quiet)
 
+# and for the ones with several estimates for each variable: the decompositions, which accept only
+# one variable, and the lorenz curve
 decompositions <- function(quiet = TRUE)
   hide_experimental(list(
     fgtdec.relq = function(f , d , ...) svyfgtdec(f , d , g = 2 , type_thresh = "relq" , ...) ,

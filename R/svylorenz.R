@@ -2,7 +2,7 @@
 #'
 #' Estimate the Lorenz curve, an inequality graph
 #'
-#' @param formula a formula specifying the income variable
+#' @param formula a formula specifying the income variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
 #' @param quantiles a sequence of probabilities that defines the quantiles sum to be calculated
 #' @param ci Should the confidence interval be plotted? Defaults to \code{TRUE}.
@@ -10,7 +10,7 @@
 #' @param empirical Should an empirical Lorenz curve be estimated as well? Defaults to \code{FALSE}.
 #' @param plot Should the Lorenz curve be plotted? Defaults to \code{TRUE}.
 #' @param add Should a new curve be plotted on the current graph?
-#' @param curve.col a string defining the color of the curve.
+#' @param curve.col the color of the curve or, with several variables, a vector with one color for each. The default, \code{NULL}, is red for one variable and a different color for each of several.
 #' @param na.rm Should cases with missing values be dropped? Defaults to \code{FALSE}.
 #' @param deff Return the design effect (see \code{survey::svymean})
 #' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
@@ -35,6 +35,11 @@
 #' It is zero for \eqn{p = 0} and \eqn{p = 1}, where the curve is known.
 #'
 #' @inheritSection linearized_variables Linearized variables and influence functions
+#'
+#' @inheritSection linearized_variables Several variables
+#'
+#' @section Curves of several variables:
+#' With several variables, the result has the curve of each one: all the \code{quantiles} of the first variable, then the ones of the second, with names such as \code{y1.L(0.5)}. The covariances are between all of them, so \code{\link[survey]{svycontrast}} can compare two curves at the same quantile. People are sorted by each variable in its own curve. The curves are drawn in the same graph, with a legend, unless \code{add = TRUE}, which draws no legend.
 #'
 #' @return Object of class "\code{survey::oldsvyquantile}", which are vectors with a "\code{quantiles}" attribute giving the proportion of income below that quantile,
 #' and a "\code{SE}" attribute giving the standard errors of the estimates.
@@ -70,6 +75,11 @@
 #' des_eusilc_rep <- convey_prep( des_eusilc_rep )
 #'
 #' svylorenz( ~eqincome , des_eusilc_rep, seq(0,1,.05), alpha = .01 )
+#'
+#' # two curves, and the difference between them at the median
+#' des_eusilc <- update( des_eusilc , after_transfer = eqincome + 5000 )
+#' curves <- svylorenz( ~eqincome + after_transfer , des_eusilc, c(.25,.5,.75) )
+#' svycontrast( curves , c( "eqincome.L(0.5)" = -1 , "after_transfer.L(0.5)" = 1 ) )
 #'
 #' \dontrun{
 #'
@@ -120,13 +130,13 @@
 #'
 #' }
 #'
-#' @importFrom grDevices adjustcolor
-#' @importFrom graphics abline lines plot points polygon
+#' @importFrom grDevices adjustcolor hcl.colors
+#' @importFrom graphics abline legend lines plot points polygon
 #' @importFrom utils tail
 #'
 #' @export
 svylorenz <- function(formula, design, ...) {
-  check_one_variable(formula)
+  check_variables(formula)
 
   UseMethod("svylorenz", design)
 
@@ -213,7 +223,7 @@ svylorenz.survey.design <-
             empirical = FALSE,
             plot = TRUE,
             add = FALSE,
-            curve.col = "red",
+            curve.col = NULL,
             ci = TRUE,
             alpha = .05,
             na.rm = FALSE ,
@@ -226,33 +236,33 @@ svylorenz.survey.design <-
     return.if <- match.arg(return.if)
     check_design(design)
 
-    # collect income data
-    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    # collect income data, with one column for each variable
+    incvar <-
+      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
 
-    # collect weights of the domain
-    w <- as.vector(weights(design , "sampling"))
+    # name of each estimate, and the column of its variable
+    variables <- income_names(formula)
+    labels <- lorenz_names(variables , quantiles)
+    variable <- rep(seq_along(variables) , each = length(quantiles))
+
+    # collect weights of the domain, with one column for each variable
+    w <- matrix(weights(design , "sampling") , nrow(incvar) , length(variables))
 
     # treat missing values: rows with a weight of zero do not count
     if (na.rm) w[is.na(incvar)] <- 0
     incvar[w == 0] <- 0
 
-    # treat remaining missing
-    if (anyNA(incvar[w > 0])) return(missing_lorenz(quantiles))
-
-    # calculate estimates
-    L.p <- CalcLorenz(incvar , w , quantiles)
-
-    # point estimates
-    estimate <- L.p
-
-    # name of each estimate
-    labels <- paste0("L(" , quantiles , ")")
-
-    # linearized variables, one column per estimate
-    lin <- sapply(quantiles , function(p) CalcLorenz_IF(incvar , w , p))
-    lin <- matrix(lin , ncol = length(quantiles))
-    lin[w == 0 , ] <- 0
+    # point estimates and linearized variables, one column per estimate
+    estimate <- lapply(seq_along(variables) , function(v) CalcLorenz(incvar[, v] , w[, v] , quantiles))
+    lin <- lorenz_linearized(incvar , w , quantiles)
     dimnames(lin) <- list(rownames(design$variables) , labels)
+
+    # weights and curve of each variable, for the graph
+    curves <- list(w = w , L.p = estimate)
+
+    # one weight for each estimate. with one variable, they are the same for all
+    estimate <- unlist(estimate)
+    w <- if (length(variables) == 1) as.vector(w) else w[, variable , drop = FALSE]
 
     # compute variance. it is missing if the estimate cannot be computed
     valid <- colSums(!is.finite(lin * w)) == 0 & !is.na(estimate)
@@ -260,7 +270,7 @@ svylorenz.survey.design <-
     if (any(valid))
       variance[valid , valid] <-
         survey::svyrecvar(
-          lin[, valid , drop = FALSE] * w ,
+          (lin * w)[, valid , drop = FALSE] ,
           design$cluster ,
           design$strata ,
           design$fpc ,
@@ -273,7 +283,7 @@ svylorenz.survey.design <-
       deff.estimate <- variance / srs_variance(lin , w , replace = identical(deff , "replace"))
 
     # build result object
-    rval <- as.vector(estimate)
+    rval <- estimate
     names(rval) <- labels
     attr(rval , "var") <- variance
     attr(rval , "statistic") <- "lorenz"
@@ -285,12 +295,12 @@ svylorenz.survey.design <-
     if (linearized || influence || return.if != "none")
       attr(rval , "index") <-
         if (is.null(design$full_weights)) row_numbers(design$variables)
-        else as.numeric(seq_along(w))
+        else as.numeric(seq_len(nrow(lin)))
     if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
     if (plot)
-      plot_lorenz(
-        incvar , w , quantiles , L.p , sqrt(diag(attr(rval , "var"))) ,
+      plot_curves(
+        incvar , curves , variables , quantiles , sqrt(diag(variance)) ,
         empirical , add , curve.col , ci , alpha , ...
       )
 
@@ -306,7 +316,7 @@ svylorenz.svyrep.design <-
            empirical = FALSE,
            plot = TRUE,
            add = FALSE,
-           curve.col = "red",
+           curve.col = NULL,
            ci = TRUE,
            alpha = .05,
            na.rm = FALSE ,
@@ -319,63 +329,76 @@ svylorenz.svyrep.design <-
     return.if <- match.arg(return.if)
     check_design(design)
 
-    # collect income data
-    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    # collect income data, with one column for each variable
+    incvar <-
+      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
 
-    # collect weights of the domain
-    w <- as.vector(weights(design , "sampling"))
+    # name of each estimate, and the column of its variable
+    variables <- income_names(formula)
+    labels <- lorenz_names(variables , quantiles)
+    variable <- rep(seq_along(variables) , each = length(quantiles))
+
+    # collect weights of the domain, with one column for each variable
+    w <- matrix(weights(design , "sampling") , nrow(incvar) , length(variables))
 
     # treat missing values: rows with a weight of zero do not count
     missings <- na.rm & is.na(incvar)
     w[missings] <- 0
 
-    # rows used by the replicates. without convey_prep, a row can have replicate
-    # weights and a sampling weight of zero
-    rows <- if (is.null(design$full_weights)) which(!missings) else which(w != 0)
-    rows <- rows[order(incvar[rows])]
-    y <- incvar[rows]
+    # point estimates and replicates
+    estimate <- qq <- list()
+    for (v in seq_along(variables)) {
+      # rows used by the replicates. without convey_prep, a row can have replicate
+      # weights and a sampling weight of zero
+      rows <- if (is.null(design$full_weights)) which(!missings[, v]) else which(w[, v] != 0)
+      rows <- rows[order(incvar[rows , v])]
+      y <- incvar[rows , v]
+
+      estimate[[v]] <- CalcLorenz(y , w[rows , v] , quantiles)
+      qq[[v]] <- as.matrix(replicate_estimates(design , w[, v] , rows , function(wi) CalcLorenz(y , wi , quantiles)))
+    }
+    qq <- do.call(cbind , qq)
     incvar[w == 0] <- 0
 
-    # treat remaining missing
-    if (anyNA(incvar[w > 0])) return(missing_lorenz(quantiles))
-
-    # compute point estimates and replicates
-    ComputeLorenz <- function(w) CalcLorenz(y , w , quantiles)
-    L.p <- ComputeLorenz(w[rows])
-    qq <- replicate_estimates(design , w , rows , ComputeLorenz)
-
-    # point estimates and replicates
-    estimate <- L.p
-
-    # name of each estimate
-    labels <- paste0("L(" , quantiles , ")")
-
-    # compute variance. it is missing if less than two replicates can be computed
+    # compute variance. it is missing if less than two replicates can be computed. each
+    # variable only leaves out the replicates where it cannot be computed
     variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
-    if (sum(stats::complete.cases(qq)) > 1)
-      variance[] <-
+    computed <- sapply(seq_along(variables) , function(v) stats::complete.cases(qq[, variable == v]))
+    for (v in seq_along(variables)) for (u in seq_len(v)) {
+      if (anyNA(estimate[[v]]) || anyNA(estimate[[u]]) || sum(computed[, v] & computed[, u]) < 2) next
+      pair <- which(variable %in% c(u , v))
+      covariances <-
         survey::svrVar(
-          qq ,
+          qq[, pair , drop = FALSE] ,
           design$scale ,
           design$rscales ,
           mse = design$mse ,
-          coef = as.vector(estimate)
+          coef = unlist(estimate)[pair]
         )
+      rows <- variable[pair] == v
+      variance[variable == v , variable == u] <- covariances[rows , variable[pair] == u]
+      variance[variable == u , variable == v] <- covariances[variable[pair] == u , rows]
+    }
 
     # linearized variables, one column per estimate
     if (linearized || return.if != "none" || is.character(deff) || deff) {
-      lin <- sapply(quantiles , function(p) CalcLorenz_IF(incvar , w , p))
-      lin <- matrix(lin , ncol = length(quantiles))
-      lin[w == 0 , ] <- 0
+      lin <- lorenz_linearized(incvar , w , quantiles)
       dimnames(lin) <- list(rownames(design$variables) , labels)
     }
+
+    # weights and curve of each variable, for the graph
+    curves <- list(w = w , L.p = estimate)
+
+    # one weight for each estimate. with one variable, they are the same for all
+    estimate <- unlist(estimate)
+    w <- if (length(variables) == 1) as.vector(w) else w[, variable , drop = FALSE]
 
     # compute deff
     if (is.character(deff) || deff)
       deff.estimate <- variance / srs_variance(lin , w , replace = identical(deff , "replace"))
 
     # build result object
-    rval <- as.vector(estimate)
+    rval <- estimate
     names(rval) <- labels
     attr(rval , "var") <- variance
     attr(rval , "statistic") <- "lorenz"
@@ -390,7 +413,7 @@ svylorenz.svyrep.design <-
 
     # keep replicates
     if (return.replicates) {
-      if (is.matrix(qq)) colnames(qq) <- labels
+      if (length(labels) == 1) qq <- as.vector(qq) else colnames(qq) <- labels
       attr(qq , "scale") <- design$scale
       attr(qq , "rscales") <- design$rscales
       attr(qq , "mse") <- design$mse
@@ -402,8 +425,8 @@ svylorenz.svyrep.design <-
     if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
     if (plot)
-      plot_lorenz(
-        incvar , w , quantiles , L.p , sqrt(diag(stats::vcov(rval))) ,
+      plot_curves(
+        incvar , curves , variables , quantiles , sqrt(diag(variance)) ,
         empirical , add , curve.col , ci , alpha , ...
       )
 
@@ -418,19 +441,57 @@ svylorenz.DBIsvydesign <-
     NextMethod("svylorenz", design)
   }
 
-# result when an income is missing in the domain
-missing_lorenz <- function(quantiles) {
-  variance <-
-    matrix(NA ,
-           ncol = length(quantiles) ,
-           nrow = length(quantiles))
-  rval <- rep(NA , length(quantiles))
-  names(rval) <- paste0("L(" , quantiles , ")")
-  attr(rval , "var") <- variance
-  attr(rval , "statistic") <- "lorenz"
-  class(rval) <- c("cvystat" , "svrepstat")
-  rval
+# name of each estimate: the quantile or, with several variables, the variable and the quantile
+lorenz_names <- function(variables , quantiles) {
+  labels <- paste0("L(" , quantiles , ")")
+  if (length(variables) == 1) labels
+  else paste0(rep(variables , each = length(quantiles)) , "." , labels)
 }
+
+# linearized variables, with one column for each quantile of the first variable, then of
+# the second, ... they are missing if the curve cannot be computed
+lorenz_linearized <- function(incvar , w , quantiles) {
+  lin <- lapply(seq_len(ncol(incvar)) , function(v) {
+    y <- incvar[, v]
+    wv <- w[, v]
+    if (!any(wv > 0) || anyNA(y[wv > 0]))
+      return(matrix(ifelse(wv == 0 , 0 , NA_real_) , length(y) , length(quantiles)))
+    matrix(sapply(quantiles , function(p) CalcLorenz_IF(y , wv , p)) , length(y) , length(quantiles))
+  })
+  do.call(cbind , lin)
+}
+
+# plot the curves of the variables, except the ones with missing incomes
+plot_curves <-
+  function(incvar ,
+           curves ,
+           variables ,
+           quantiles ,
+           se ,
+           empirical ,
+           add ,
+           curve.col ,
+           ci ,
+           alpha ,
+           ...) {
+    n <- length(variables)
+    if (is.null(curve.col)) curve.col <- if (n == 1) "red" else hcl.colors(n , "Dark 3")
+    if (n > 1 && !(length(curve.col) %in% c(1 , n)))
+      stop("curve.col= must have one color, or one color for each variable." , call. = FALSE)
+
+    drawn <- which(!vapply(curves$L.p , anyNA , NA))
+    for (v in drawn)
+      plot_lorenz(
+        incvar[, v] , curves$w[, v] , quantiles , curves$L.p[[v]] ,
+        se[(v - 1) * length(quantiles) + seq_along(quantiles)] ,
+        empirical , add || v != drawn[1] ,
+        if (n == 1) curve.col else rep_len(curve.col , n)[v] ,
+        ci , alpha , ...
+      )
+
+    if (n > 1 && !add && length(drawn) > 0)
+      legend("topleft" , legend = variables[drawn] , col = rep_len(curve.col , n)[drawn] , lwd = 1 , bty = "n")
+  }
 
 # plot the curve, with its confidence intervals
 plot_lorenz <-
@@ -508,6 +569,9 @@ CalcLorenz <- function(y , w , p) {
   # filter observations
   y <- y[w > 0]
   w <- w[w > 0]
+
+  # nobody in the domain, or in a replicate of it
+  if (length(y) == 0) return(rep(NA_real_ , length(p)))
 
   # population totals
   # N <- sum( w )

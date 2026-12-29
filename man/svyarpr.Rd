@@ -105,7 +105,7 @@ The weighted mean of the recentered influence function is the estimate. For the 
 
 \section{Several variables}{
 
-\code{formula} accepts several variables, such as \code{~ y1 + y2}. The result has one estimate for each variable, and the covariances between them, which \code{\link[survey]{svycontrast}} uses to compute the standard error of a difference. Each estimate and each standard error is the one of the call with that variable alone. With \code{na.rm = TRUE}, each variable drops only its own missing values. The design effects are the ones of each estimate: the elements outside the diagonal of the attribute \code{deff} are missing. The decompositions (\code{\link{svyfgtdec}}, \code{\link{svygeidec}}, \code{\link{svyjdivdec}} and \code{\link{svywattsdec}}) and \code{\link{svylorenz}} accept only one variable.
+\code{formula} accepts several variables, such as \code{~ y1 + y2}. The result has one estimate for each variable (or one curve, in \code{\link{svylorenz}}), and the covariances between them, which \code{\link[survey]{svycontrast}} uses to compute the standard error of a difference. Each estimate and each standard error is the one of the call with that variable alone. With \code{na.rm = TRUE}, each variable drops only its own missing values. The design effects are the ones of each estimate: the elements outside the diagonal of the attribute \code{deff} are missing. The decompositions (\code{\link{svyfgtdec}}, \code{\link{svygeidec}}, \code{\link{svyjdivdec}} and \code{\link{svywattsdec}}) accept only one variable.
 }
 
 \examples{

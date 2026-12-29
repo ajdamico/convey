@@ -1,7 +1,16 @@
 # convey 2.1.0.9000
 
+## New
+
+* `svylorenz()` accepts several variables, such as `~ y1 + y2`. The result has the curve of each one, with names such as `y1.L(0.5)`, and the covariances between them, so `svycontrast()` gives the standard error of the difference between two curves at a quantile. The curves are drawn in the same graph, with a legend, and `curve.col` can have one color for each. The results with one variable do not change.
+
+## Corrections
+
+* `svylorenz()` returns `NA` if all the incomes are missing, and in `svyby()` with `covmat = TRUE` for the domains with a missing income in linearized designs. It also works if some replicates have nobody from the domain, which are left out, with a warning. Before, the three cases stopped with an error.
+
 ## Tests
 
+* `test-svylorenz.R` compares the curves of two variables with the ones of separate calls, and the standard error of their difference with a calculation by hand. `test-arguments.R` and `test-several-variables.R` do not expect an error from `svylorenz()` with two variables anymore.
 * The helper `is_relative()` of the tests is now `is_relative_measure()`, because the package has a function with the first name, and the helpers attach `survey` where the functions loaded by devtools find it. Before, `devtools::test()` failed in many files if `survey` was not attached. The tests of `estimator = "eurostat"` are now in `test-svygini.R`.
 
 # convey 2.1.0
