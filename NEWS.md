@@ -1,6 +1,6 @@
-# convey 2.1.1
+# convey 2.1.2
 
-This version brings several variables to `svylorenz()` and corrects results in special cases. Estimates change only:
+This version corrects results in special cases. Estimates change only:
 
 * if people have an income equal to a relative threshold that the computer had rounded down or up;
 * if all the poor people of a domain have incomes of zero;
@@ -13,13 +13,10 @@ In these cases the standard errors change too. They also change in the replicate
 
 ## New
 
-* `svylorenz()` accepts several variables, such as `~ y1 + y2`. The result has the curve of each one, with names such as `y1.L(0.5)`, and the covariances between them, so `svycontrast()` gives the standard error of the difference between two curves at a quantile. The curves are drawn in the same graph, with a legend, and `curve.col` can have one color for each. The results with one variable do not change.
 * `svyfgtdec()` and `svywattsdec()` have the argument `deff`, which gives the design effects of the components, as the other decompositions have. Before, the first stopped with `deff = TRUE`, and the second ignored it. It is the last argument, so calls that give the others by their position do not change.
 
 ## Corrections
 
-* `svylorenz()` returns `NA` if all the incomes are missing, and in `svyby()` with `covmat = TRUE` for the domains with a missing income in linearized designs. It also works if some replicates have nobody from the domain, which are left out, with a warning. Before, the three cases stopped with an error.
-* The confidence intervals in the graph of `svylorenz()` have the level `1 - alpha`: with the default, `alpha = .05`, they are now the estimate plus or minus 1.96 standard errors, a 95% interval. Before, they used 1.645 standard errors, a 90% interval. The estimates and the standard errors do not change.
 * In `svyfgtdec()` and `svywattsdec()` with replicate-weighted designs, `return.replicates` is again the argument after `thresh`, as in version 1.0.1. Since version 1.1.0, `linearized` was there, so a call that gave `return.replicates` by its position returned the linearized variables and not the replicates.
 * `svyatk()` works with values of `epsilon` close to 1, such as 0.99. Before, the estimate was `NaN`, without a message. The other results are the same, up to rounding.
 * `svyatk()` stops if `epsilon` is not one positive number, also if it is given by its position or with a shorter name. Before, `svyatk(~ y , design , -1)` returned a negative index.
@@ -49,7 +46,6 @@ In these cases the standard errors change too. They also change in the replicate
 
 ## Documentation
 
-* The descriptions of `svywatts()`, `svyjdivdec()` and `svypoormed()`, which were the ones of other measures, and the one of `svyqsr()`, which was cut at a percent sign, are corrected. The page of `svyafc()` explains the difference between the variance of the index and equation 8.11 of Alkire and others (2015).
 * The examples of the help pages run only if the `laeken` package, whose data they use, is installed. Before, without it, they stopped with an error in `R CMD check`.
 * The pages of `svyarpt()`, `svyiqalpha()`, `svypoormed()` and `svyrmir()` say which arguments of `survey::oldsvyquantile()` they use, and how to give them. So do the ones of `svyarpr()`, `svyfgt()`, `svywatts()` and `svyrich()`, which named other functions. The references to Osier (2009) and to Lerman and Yitzhaki (1989) are corrected.
 * The page of `svygini()` says when the difference between the two estimators matters, and that negative incomes are accepted.
@@ -58,16 +54,36 @@ In these cases the standard errors change too. They also change in the replicate
 * The pages of the measures that depend on a quantile or on a relative threshold have a section about incomes with many equal values, such as rounded incomes, with which the standard errors of linearized designs can be wrong.
 * The page of `h_fun()` says that the bandwidth `"N"` depends on the scale of the weights, and that a bandwidth that is too wide can make the standard errors of measures with relative thresholds too small, not only too large.
 * The page of `svyiqalpha()` says that a quantile at an exact share of the population can change with the scale of the weights, as in the `survey` package. The page of `svyrich()` gives the values of `g` of each measure. Small errors in the pages of `svyrmir()`, `svyrmpg()`, `svyisq()`, `densfun()` and `h_fun()` are corrected.
-
 * The pages of `svygeidec()` and `svyjdivdec()` say that the inequality between groups is too high on average, and its standard error too large, if the means of the groups are close for the size of the sample. The page of `svyfgtdec()` calls the income gap ratio by its name.
 * The page of `svyafc()` says when the standard error of the intensity is equal to equation 8.17 of Alkire and others (2015). The page on linearized variables says that the mean of the recentered influence function is close, but not equal, to an estimate that depends on a quantile.
 
 ## Tests
 
-* `test-svylorenz.R` compares the curves of two variables with the ones of separate calls, and the standard error of their difference with a calculation by hand. `test-arguments.R` and `test-several-variables.R` do not expect an error from `svylorenz()` with two variables anymore. `test-arguments.R` also checks the position of `return.replicates` in the two decompositions, and that `svyatk()`, `svygei()` and `svyjdiv()` do not accept incomes of zero.
+* `test-arguments.R` checks the position of `return.replicates` in the two decompositions, and that `svyatk()`, `svygei()` and `svyjdiv()` do not accept incomes of zero.
 * `test-linearized.R` checks, by hand, the variance of all the measures in replicate-weighted designs with `mse = TRUE`, and compares the design effects of domains with the ones of the `survey` package. `test-return.if.R` checks the influence functions with missing incomes. `test-derivatives.R` covers `svyatk()`, `svygei()` and `svygeidec()` with other values of `epsilon`.
 * `test-derivatives.R` also compares with formulas by hand, in the two kinds of design, the measures with relative thresholds with other values of `quantiles`, `percent` and `g`, and with `strict = TRUE` and many people exactly at the threshold. `test-svyqsr.R` does the same for other groups. `test-icdf.R` compares `icdf()` in replicate-weighted designs with `svymean()`. The files of the corrections above check them.
 * `test-svygei.R` compares `svygei()` with the formulas of Biewen and Jenkins (2003), `test-svyzenga.R` the default estimator with the one of Barabesi and others (2016), and `test-svylorenz.R` the linearized variable of the curve, and what is drawn in the graph, all written by hand. `test-derivatives.R` does the same for the components of `svyfgtdec()` and `svywattsdec()` with relative thresholds, `test-svygeidec.R` for the components of Shorrocks (1984), and `test-svyafc.R` for the measures and the contributions of `svyafc()` and `svyafcdec()` with relative thresholds, several dimensions, gaps, `count_fun` and missing values. `test-published.R` has the components of Aristondo and others (2010) with `g = 3`, and `test-linearized.R` and `test-svyafc.R` compare design effects with the `survey` package. `test-designs.R` checks negative calibrated weights, and `test-without-convey_prep.R` replicate weights in rows with a sampling weight of zero, in all the measures that do not need `convey_prep()`.
+
+# convey 2.1.1
+
+This version brings several variables to `svylorenz()`. No estimate or standard error changes in the calls that worked before.
+
+## New
+
+* `svylorenz()` accepts several variables, such as `~ y1 + y2`. The result has the curve of each one, with names such as `y1.L(0.5)`, and the covariances between them, so `svycontrast()` gives the standard error of the difference between two curves at a quantile. The curves are drawn in the same graph, with a legend, and `curve.col` can have one color for each. The results with one variable do not change.
+
+## Corrections
+
+* `svylorenz()` returns `NA` if all the incomes are missing, and in `svyby()` with `covmat = TRUE` for the domains with a missing income in linearized designs. It also works if some replicates have nobody from the domain, which are left out, with a warning. Before, the three cases stopped with an error.
+* The confidence intervals in the graph of `svylorenz()` have the level `1 - alpha`: with the default, `alpha = .05`, they are now the estimate plus or minus 1.96 standard errors, a 95% interval. Before, they used 1.645 standard errors, a 90% interval. The estimates and the standard errors do not change.
+
+## Documentation
+
+* The descriptions of `svywatts()`, `svyjdivdec()` and `svypoormed()`, which were the ones of other measures, and the one of `svyqsr()`, which was cut at a percent sign, are corrected. The page of `svyafc()` explains the difference between the variance of the index and equation 8.11 of Alkire and others (2015).
+
+## Tests
+
+* `test-svylorenz.R` compares the curves of two variables with the ones of separate calls, and the standard error of their difference with a calculation by hand. `test-arguments.R` and `test-several-variables.R` do not expect an error from `svylorenz()` with two variables anymore.
 
 # convey 2.1.0
 
