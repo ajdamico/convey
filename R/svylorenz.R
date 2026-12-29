@@ -6,7 +6,7 @@
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
 #' @param quantiles a sequence of probabilities that defines the quantiles sum to be calculated
 #' @param ci Should the confidence interval be plotted? Defaults to \code{TRUE}.
-#' @param alpha a number that specifies de confidence level for the graph.
+#' @param alpha one minus the confidence level of the intervals in the graph. The default, \code{.05}, gives intervals of 95\%.
 #' @param empirical Should an empirical Lorenz curve be estimated as well? Defaults to \code{FALSE}.
 #' @param plot Should the Lorenz curve be plotted? Defaults to \code{TRUE}.
 #' @param add Should a new curve be plotted on the current graph?
@@ -543,7 +543,7 @@ plot_lorenz <-
 
     # add confidence intervals
     if (ci) {
-      half.width <- se * qnorm(alpha , mean = 0 , sd = 1 , lower.tail = FALSE)
+      half.width <- se * qnorm(1 - alpha / 2)
       CI.L <- as.numeric(L.p - half.width)
       CI.U <- as.numeric(L.p + half.width)
       X.Vec <-

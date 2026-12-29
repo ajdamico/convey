@@ -7,6 +7,7 @@
 ## Corrections
 
 * `svylorenz()` returns `NA` if all the incomes are missing, and in `svyby()` with `covmat = TRUE` for the domains with a missing income in linearized designs. It also works if some replicates have nobody from the domain, which are left out, with a warning. Before, the three cases stopped with an error.
+* The confidence intervals in the graph of `svylorenz()` have the level `1 - alpha`: with the default, `alpha = .05`, they are now the estimate plus or minus 1.96 standard errors, a 95% interval. Before, they used 1.645 standard errors, a 90% interval. The estimates and the standard errors do not change.
 
 ## Documentation
 

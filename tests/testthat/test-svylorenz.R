@@ -179,3 +179,19 @@ test_that("the graph of several curves" , {
     grDevices::dev.off()
   }
 })
+
+test_that("the intervals in the graph have the level 1 - alpha" , {
+  for (d in small_ready()) for (alpha in c(0.05 , 0.01)) {
+    grDevices::pdf(NULL)
+    grDevices::dev.control("enable")
+    a <- svylorenz(~ y1 , d , quantiles = p , alpha = alpha)
+    commands <- grDevices::recordPlot()[[1]]
+    grDevices::dev.off()
+    names <- vapply(commands , function(z) as.character(z[[2]][[1]]$name)[1] , "")
+    # the vertical coordinates of the band: the lower limits, and the upper ones in reverse
+    y <- commands[[which(names == "C_polygon")]][[2]][[3]]
+    z <- c("0.05" = 1.959964 , "0.01" = 2.575829)[[as.character(alpha)]]
+    expect_equal(y[1:3] , unname(coef(a) - z * SE(a)) , tolerance = 1e-6)
+    expect_equal(y[5:7] , rev(unname(coef(a) + z * SE(a))) , tolerance = 1e-6)
+  }
+})

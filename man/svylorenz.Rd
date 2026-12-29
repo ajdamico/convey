@@ -66,7 +66,7 @@ svylorenz(formula, design, ...)
 
 \item{ci}{Should the confidence interval be plotted? Defaults to \code{TRUE}.}
 
-\item{alpha}{a number that specifies de confidence level for the graph.}
+\item{alpha}{one minus the confidence level of the intervals in the graph. The default, \code{.05}, gives intervals of 95\%.}
 
 \item{na.rm}{Should cases with missing values be dropped? Defaults to \code{FALSE}.}
 
