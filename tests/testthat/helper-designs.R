@@ -3,6 +3,13 @@
 
 suppressPackageStartupMessages(library(survey))
 
+# devtools loads these files into the package, whose functions only see what comes after it in
+# the search path. so survey, which was attached before it, is moved to right after it
+if (match("package:survey" , search()) < match("package:convey" , search() , nomatch = 0)) {
+  detach("package:survey")
+  suppressPackageStartupMessages(library(survey , pos = match("package:convey" , search()) + 1))
+}
+
 kept <- new.env()
 once <- function(name , value) {
   if (!exists(name , kept , inherits = FALSE)) assign(name , value , kept)

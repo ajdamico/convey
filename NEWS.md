@@ -1,5 +1,9 @@
 # convey 2.1.0.9000
 
+## Tests
+
+* The helper `is_relative()` of the tests is now `is_relative_measure()`, because the package has a function with the first name, and the helpers attach `survey` where the functions loaded by devtools find it. Before, `devtools::test()` failed in many files if `survey` was not attached. The tests of `estimator = "eurostat"` are now in `test-svygini.R`.
+
 # convey 2.1.0
 
 This version completes the multidimensional measures of version 2.0.0 and corrects `svyrmir()`. No other estimate or standard error changes.
@@ -27,7 +31,7 @@ This version completes the multidimensional measures of version 2.0.0 and correc
 
 ## Tests
 
-* `test-svygini-estimator.R` compares `estimator = "eurostat"` with `laeken::gini()` and with the formulas of Langel and Tillé (2013). `test-published.R` has the values published with `laeken`.
+* `test-svygini.R` compares `estimator = "eurostat"` with `laeken::gini()` and with the formulas of Langel and Tillé (2013). `test-published.R` has the values published with `laeken`.
 * The tests that run on all the measures now include all the estimators: `estimator = "eurostat"` of `svygini()` and `estimator = "langel"` of `svyzenga()`, which was in only some of them. In `test-derivatives.R`, the second uses a larger change of the weights, because its estimate has a larger rounding error.
 * `test-properties.R` checks properties that the measures must have, whatever the way they are computed: the unit of the incomes, repeated populations, transfers from the rich to the poor, and the focus and monotonicity of poverty measures, including the ones of `svyafc()`.
 * `test-designs.R` checks calibrated weights, strata with only one cluster, and variables created by `update()` in databases.

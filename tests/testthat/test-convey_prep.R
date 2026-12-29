@@ -44,7 +44,7 @@ test_that("weights cannot change after convey_prep()" , {
 })
 
 test_that("only the measures with a relative threshold need convey_prep()" , {
-  needs <- c("arpt" , names(m)[is_relative(names(m))])
+  needs <- c("arpt" , names(m)[is_relative_measure(names(m))])
   for (k in c("linearized" , "replicates")) for (name in names(m)) {
     info <- paste(k , name)
     if (name %in% needs)

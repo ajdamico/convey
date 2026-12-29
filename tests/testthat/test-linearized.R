@@ -16,7 +16,7 @@ test_that("rows of the linearized variables and of the influence functions" , {
     expect_equal(nrow(lin) , n , info = info)
     expect_equal(as.integer(attr(a , "index")) , seq_len(n) , info = info)
     # only the part of a relative threshold is not zero outside the domain
-    if (is_relative(name)) expect_true(any(lin[outside ,] != 0) , info = info)
+    if (is_relative_measure(name)) expect_true(any(lin[outside ,] != 0) , info = info)
     else expect_true(all(lin[outside ,] == 0) , info = info)
 
     if (!has_replicates(s)) {
