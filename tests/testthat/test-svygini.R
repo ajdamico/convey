@@ -1,15 +1,20 @@
 skip_on_cran()
 
-for (keep in list(NULL , quote(eqincome > 0)))
+for (estimator in c("osier" , "eurostat")) for (keep in list(NULL , quote(eqincome > 0)))
   check_measure(
     svygini ,
+    args = list(estimator = estimator) ,
     keep = keep ,
     compared = 7 ,
     tolerance = list(cv = 0.05 , cv.by = 0.1 , se.by = 0.2 , cv.domain = 0.05)
   )
 
-test_that("svygini works on unweighted designs" , expect_unweighted(svygini))
+test_that("svygini works on unweighted designs" , {
+  expect_unweighted(svygini)
+  expect_unweighted(svygini , estimator = "eurostat")
+})
 
+# vardpoor has only the estimator of Osier (2009), the default
 test_that("svygini matches vardpoor" , {
   skip_if_not_installed("vardpoor")
   v <- vardpoor_results(vardpoor::lingini)

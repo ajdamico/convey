@@ -4,14 +4,17 @@ both <- function() small_prepared()[c("linearized" , "replicates")]
 
 test_that("print() shows the estimates, the standard errors and the design effects" , {
   for (d in both()) {
-    a <- svygini(~ y , d)
-    expect_output(print(a) , "gini +SE")
-    expect_output(print(a) , format(signif(coef(a)[[1]] , 4)) , fixed = TRUE)
-    expect_output(print(svygini(~ y , d , deff = TRUE)) , "gini +SE +DEff")
+    for (estimator in c("osier" , "eurostat")) {
+      a <- svygini(~ y , d , estimator = estimator)
+      expect_output(print(a) , "gini +SE")
+      expect_output(print(a) , format(signif(coef(a)[[1]] , 4)) , fixed = TRUE)
+      expect_output(print(svygini(~ y , d , estimator = estimator , deff = TRUE)) , "gini +SE +DEff")
+    }
     expect_output(print(svygeidec(~ y , d , subgroup = ~ ag)) , "total .*within .*between")
     expect_output(print(svyfgtdec(~ y , d , g = 2 , abs_thresh = 12000)) , "fgt2 .*fgt0 .*fgt1")
   }
-  expect_output(print(svygini(~ y , both()$replicates , return.replicates = TRUE)) , "gini +SE")
+  for (estimator in c("osier" , "eurostat"))
+    expect_output(print(svygini(~ y , both()$replicates , estimator = estimator , return.replicates = TRUE)) , "gini +SE")
 })
 
 test_that("the thresholds are returned" , {

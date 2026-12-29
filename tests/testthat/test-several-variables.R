@@ -46,7 +46,7 @@ test_that("the standard error of a difference is the one of the difference of th
 test_that("each variable drops its own missing values" , {
   for (d in small_ready()) {
     d <- update(d , y1 = ifelse(age < 5 , NA , y1) , y2 = ifelse(age > 80 , NA , y2))
-    for (name in c("gini" , "arpr" , "fgt.relm" , "fgt.abs" , "gpg" , "rmir" , "qsr")) {
+    for (name in c("gini" , "gini.eurostat" , "zenga" , "zenga.langel" , "arpr" , "fgt.relm" , "fgt.abs" , "gpg" , "rmir" , "qsr")) {
       f <- one_number()[[name]]
       both <- f(~ y1 + y2 , d , na.rm = TRUE)
       expect_equal(coef(both)[["y1"]] , coef(f(~ y1 , d , na.rm = TRUE))[[1]] , info = name)
@@ -55,23 +55,25 @@ test_that("each variable drops its own missing values" , {
     }
     # without na.rm, only the variable with missing values is missing
     d <- update(d , y2 = y1 , y1 = age + 10)
-    a <- svygini(~ y1 + y2 , d)
-    expect_equal(as.vector(is.na(coef(a))) , c(FALSE , TRUE))
-    expect_equal(as.vector(is.na(SE(a))) , c(FALSE , TRUE))
+    for (estimator in c("osier" , "eurostat")) {
+      a <- svygini(~ y1 + y2 , d , estimator = estimator)
+      expect_equal(as.vector(is.na(coef(a))) , c(FALSE , TRUE) , info = estimator)
+      expect_equal(as.vector(is.na(SE(a))) , c(FALSE , TRUE) , info = estimator)
+    }
   }
 })
 
 test_that("svyby() and the design effects" , {
-  for (d in small_ready()) {
-    a <- svyby(~ y1 + y2 , ~ rb090 , d , svygini , covmat = TRUE)
-    b <- svyby(~ y2 , ~ rb090 , d , svygini)
-    expect_equal(a$y2 , b$y2)
-    expect_equal(as.numeric(SE(a)[, 2]) , as.numeric(SE(b)))
-    expect_equal(dim(vcov(a)) , c(4 , 4))
+  for (d in small_ready()) for (estimator in c("osier" , "eurostat")) {
+    a <- svyby(~ y1 + y2 , ~ rb090 , d , svygini , estimator = estimator , covmat = TRUE)
+    b <- svyby(~ y2 , ~ rb090 , d , svygini , estimator = estimator)
+    expect_equal(a$y2 , b$y2 , info = estimator)
+    expect_equal(as.numeric(SE(a)[, 2]) , as.numeric(SE(b)) , info = estimator)
+    expect_equal(dim(vcov(a)) , c(4 , 4) , info = estimator)
 
-    a <- deff(svygini(~ y1 + y2 , d , deff = TRUE))
-    expect_equal(as.numeric(a)[1] , as.numeric(deff(svygini(~ y1 , d , deff = TRUE))))
-    expect_equal(as.numeric(a)[2] , as.numeric(deff(svygini(~ y2 , d , deff = TRUE))))
+    a <- deff(svygini(~ y1 + y2 , d , estimator = estimator , deff = TRUE))
+    one <- lapply(list(~ y1 , ~ y2) , function(f) deff(svygini(f , d , estimator = estimator , deff = TRUE)))
+    expect_equal(as.numeric(a) , as.numeric(unlist(one)) , info = estimator)
   }
 })
 

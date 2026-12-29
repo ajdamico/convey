@@ -76,7 +76,7 @@ test_that("an income that is missing only in some replicates" , {
   x <- small_data()
   x$y[7] <- NA
   d <- convey_prep(small_replicates(small_design(x)))
-  for (name in c("arpr" , "poormed" , "rmpg" , "gini" , "qsr" , "lorenz"))
+  for (name in c("arpr" , "poormed" , "rmpg" , "gini" , "gini.eurostat" , "qsr" , "lorenz"))
     expect_true(all(is.na(coef(m[[name]](~ y , d)))) , info = name)
 })
 

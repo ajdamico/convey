@@ -73,6 +73,11 @@ test_that("Alfons and Templ (2013), Journal of Statistical Software 54(15), and 
   expect_published(100 * by(svyrmpg , ~ db040) , c(12.32438 , 13.12787 , 17.48023 , 28.89533 , 15.53486 , 19.58447 , 19.47177 , 23.35608 , 26.96706) , 5)
   expect_published(100 * by(svyrmpg , ~ group) , c(19.05696 , 19.05696 , 32.93985 , 23.70534 , 20.78422 , 18.19213 , 21.34382 , 18.92860 , 14.48597 , 15.34966) , 5)
 
+  # laeken has the estimator of eurostat, which is not the default of svygini
+  gini <- function(...) svygini(... , estimator = "eurostat")
+  expect_published(100 * coef(gini(~ eqincome , d)) , 26.48962 , 5)
+  expect_published(100 * by(gini , ~ db040) , c(32.05489 , 25.49448 , 25.93737 , 25.01652 , 23.71190 , 25.24881 , 25.49202 , 28.94944 , 28.74120) , 5)
+
   expect_published(coef(svyqsr(~ eqincome , d)) , 3.970004 , 6)
   expect_published(by(svyqsr , ~ db040) , c(5.008486 , 3.562404 , 3.824539 , 3.768393 , 3.464305 , 3.586046 , 3.668289 , 4.654743 , 4.366511) , 6)
 

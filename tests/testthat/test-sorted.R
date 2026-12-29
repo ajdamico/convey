@@ -26,21 +26,33 @@ gini_by_hand <- function(x , w) {
   w <- w[s]
   sum((2 * cumsum(w) - 1) * x * w) / (sum(w) * sum(x * w)) - 1
 }
+# the one of eurostat has the own weight in the place of 1
+gini_eurostat_by_hand <- function(x , w) {
+  s <- order(x)
+  x <- x[s]
+  w <- w[s]
+  sum((2 * cumsum(w) - w) * x * w) / (sum(w) * sum(x * w)) - 1
+}
 
 test_that("the order of the rows does not matter" , {
   o <- order(x)
   expect_equal(CalcGini(x , w) , gini_by_hand(x[used] , w[used]) , tolerance = 1e-12)
-  expect_equal(CalcGini(x[o] , w[o]) , CalcGini(x , w) , tolerance = 1e-12)
+  expect_equal(CalcGini(x , w , "eurostat") , gini_eurostat_by_hand(x[used] , w[used]) , tolerance = 1e-12)
 
   positive <- abs(x)
   p <- order(positive)
-  expect_equal(CalcZenga(positive[p] , w[p]) , CalcZenga(positive , w) , tolerance = 1e-12)
-  expect_same_scale(CalcZenga_IF(positive , w)[p] , CalcZenga_IF(positive[p] , w[p]))
+  for (estimator in c("barabesi" , "langel")) {
+    expect_equal(CalcZenga(positive[p] , w[p] , estimator) , CalcZenga(positive , w , estimator) , tolerance = 1e-12)
+    expect_same_scale(CalcZenga_IF(positive , w , estimator)[p] , CalcZenga_IF(positive[p] , w[p] , estimator) , info = estimator)
+  }
 
-  lin <- CalcGini_IF(x , w)
-  expect_length(lin , length(w))
-  expect_true(all(lin[!used] == 0))
-  expect_same_scale(lin[o] , CalcGini_IF(x[o] , w[o]))
+  for (estimator in c("osier" , "eurostat")) {
+    expect_equal(CalcGini(x[o] , w[o] , estimator) , CalcGini(x , w , estimator) , tolerance = 1e-12)
+    lin <- CalcGini_IF(x , w , estimator)
+    expect_length(lin , length(w))
+    expect_true(all(lin[!used] == 0))
+    expect_same_scale(lin[o] , CalcGini_IF(x[o] , w[o] , estimator) , info = estimator)
+  }
 })
 
 test_that("the lorenz curve by hand" , {
@@ -73,6 +85,7 @@ test_that("the replicates by hand" , {
       hand <-
         list(
           gini = by_replicate(function(v) gini_by_hand(y[inside & v > 0] , v[inside & v > 0])) ,
+          gini.eurostat = by_replicate(function(v) gini_eurostat_by_hand(y[inside & v > 0] , v[inside & v > 0])) ,
           arpr = by_replicate(function(v) sum(v[inside & y <= line(v)]) / sum(v[inside])) ,
           poormed = by_replicate(median_poor) ,
           rmpg = by_replicate(function(v) 1 - median_poor(v) / line(v))

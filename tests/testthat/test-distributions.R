@@ -21,7 +21,9 @@ distributions <- function(n)
 functions <-
   list(
     arpr = list(svyarpr) , rmir = list(svyrmir , age = ~ age) , qsr = list(svyqsr) , arpt = list(svyarpt) ,
-    atk = list(svyatk) , zenga = list(svyzenga) , gini = list(svygini) , gpg = list(svygpg , sex = ~ sex) ,
+    atk = list(svyatk) , gini = list(svygini) , zenga = list(svyzenga) ,
+    zenga.langel = list(svyzenga , estimator = "langel") ,
+    gini.eurostat = list(svygini , estimator = "eurostat") , gpg = list(svygpg , sex = ~ sex) ,
     fgt = list(svyfgt , g = 0 , type_thresh = "abs" , abs_thresh = 10000) ,
     iqalpha = list(svyiqalpha , alpha = 0.5) , isq = list(svyisq , alpha = 0.5) ,
     poormed = list(svypoormed) , gei = list(svygei) , rmpg = list(svyrmpg) ,

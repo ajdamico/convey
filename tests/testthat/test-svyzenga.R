@@ -1,12 +1,17 @@
 skip_on_cran()
 
-check_measure(
-  svyzenga ,
-  keep = quote(eqincome > 0) ,
-  tolerance = list(cv = 0.2 , se.by = 0.2 , cv.domain = 0.05)
-)
+for (estimator in c("barabesi" , "langel"))
+  check_measure(
+    svyzenga ,
+    args = list(estimator = estimator) ,
+    keep = quote(eqincome > 0) ,
+    tolerance = list(cv = 0.2 , se.by = 0.2 , cv.domain = 0.05)
+  )
 
-test_that("svyzenga works on unweighted designs" , expect_unweighted(svyzenga))
+test_that("svyzenga works on unweighted designs" , {
+  expect_unweighted(svyzenga)
+  expect_unweighted(svyzenga , estimator = "langel")
+})
 
 # estimators of the zenga index: Barabesi, Diana and Perri (2016), the default, and
 # Langel and Tille (2012)

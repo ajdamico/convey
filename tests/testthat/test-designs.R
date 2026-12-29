@@ -35,9 +35,11 @@ expect_means <- function(d , info) {
     expect_equal(c(coef(a)[[1]] , SE(a)[[1]]) , c(coef(b)[[1]] , SE(b)[[1]]) , info = paste(info , "domain" , v))
   }
   # the variance is the one of the total of the linearized variable
-  a <- svygini(~ y , d , linearized = TRUE)
-  b <- svytotal(as.numeric(attr(a , "linearized")) , d)
-  expect_equal(SE(a)[[1]] , SE(b)[[1]] , info = paste(info , "gini"))
+  for (estimator in c("osier" , "eurostat")) {
+    a <- svygini(~ y , d , estimator = estimator , linearized = TRUE)
+    b <- svytotal(as.numeric(attr(a , "linearized")) , d)
+    expect_equal(SE(a)[[1]] , SE(b)[[1]] , info = paste(info , "gini" , estimator))
+  }
   a <- svyafcdec(md , d , type = "censored")
   expect_equal(sum(coef(a) * c(2 , 1 , 1 , 1)) / 5 , coef(svyafc(md , d))[["M0"]] , info = paste(info , "censored"))
 }
@@ -105,9 +107,11 @@ test_that("variables created by update() in databases" , {
     b <- cases[[k]](small_design(x))
     for (name in setdiff(names(m) , if (k == "selection") c("fgtdec.abs" , "wattsdec.abs")))
       expect_same_estimates(m[[name]](~ y3 , a) , m[[name]](~ y3 , b) , info = paste(k , name))
-    a <- svyby(~ y3 , ~ ag , a , svygini , covmat = TRUE)
-    b <- svyby(~ y3 , ~ ag , b , svygini , covmat = TRUE)
-    expect_equal(as.numeric(coef(a)) , as.numeric(coef(b)) , info = k)
-    expect_same_scale(unname(vcov(a)) , unname(vcov(b)) , info = k)
+    for (estimator in c("osier" , "eurostat")) {
+      by.a <- svyby(~ y3 , ~ ag , a , svygini , estimator = estimator , covmat = TRUE)
+      by.b <- svyby(~ y3 , ~ ag , b , svygini , estimator = estimator , covmat = TRUE)
+      expect_equal(as.numeric(coef(by.a)) , as.numeric(coef(by.b)) , info = paste(k , estimator))
+      expect_same_scale(unname(vcov(by.a)) , unname(vcov(by.b)) , info = paste(k , estimator))
+    }
   }
 })

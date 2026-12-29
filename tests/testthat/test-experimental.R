@@ -41,7 +41,8 @@ test_that("svyby() gives each warning once" , {
   for (d in small_ready())
     for (covmat in c(FALSE , TRUE)) {
       expect_length(experimental_warnings(svyby(~ y1 , ~ ag , d , svywatts , abs_thresh = 11000 , strict = TRUE , covmat = covmat)) , 1)
-      expect_length(experimental_warnings(svyby(~ y1 , ~ ag , d , svygini , covmat = covmat)) , 0)
+      for (estimator in c("osier" , "eurostat"))
+        expect_length(experimental_warnings(svyby(~ y1 , ~ ag , d , svygini , estimator = estimator , covmat = covmat)) , 0)
     }
   # other warnings are not hidden
   noisy <- function(...) {

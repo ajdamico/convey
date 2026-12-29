@@ -31,7 +31,7 @@ test_that("a domain of a domain" , {
   for (d in small_prepared()) {
     a <- subset(subset(d , age < 60) , hsize > 2)
     b <- subset(d , age < 60 & hsize > 2)
-    for (name in c("gini" , "arpr" , "fgt.relq" , "poormed"))
+    for (name in c("gini" , "gini.eurostat" , "arpr" , "fgt.relq" , "poormed"))
       expect_same_estimates(m[[name]](~ y , a) , m[[name]](~ y , b) , info = name)
   }
 })
@@ -63,11 +63,13 @@ test_that("[ is the same as subset()" , {
       expect_same_estimates(m[[name]](~ y , subset(b , hsize > 2)) , m[[name]](~ y , a) , info = info)
     }
 
-    g <- svygini(~ y , b2 , linearized = TRUE , deff = TRUE)
-    g0 <- svygini(~ y , a , linearized = TRUE , deff = TRUE)
-    expect_equal(attr(g , "index") , attr(g0 , "index"))
-    expect_equal(attr(g , "linearized") , attr(g0 , "linearized"))
-    expect_equal(deff(g) , deff(g0))
+    for (name in c("gini" , "gini.eurostat")) {
+      g <- m[[name]](~ y , b2 , linearized = TRUE , deff = TRUE)
+      g0 <- m[[name]](~ y , a , linearized = TRUE , deff = TRUE)
+      expect_equal(attr(g , "index") , attr(g0 , "index") , info = name)
+      expect_equal(attr(g , "linearized") , attr(g0 , "linearized") , info = name)
+      expect_equal(deff(g) , deff(g0) , info = name)
+    }
   }
 })
 
@@ -75,12 +77,14 @@ test_that("designs with unequal probabilities (pps)" , {
   data(election , package = "survey" , envir = environment())
   pps <- convey_prep(svydesign(id = ~ 1 , fpc = ~ p , data = election_pps , pps = "brewer"))
   probs <- convey_prep(svydesign(id = ~ 1 , probs = ~ p , data = election_pps))
-  a <- svygini(~ Bush , pps)
-  b <- svygini(~ Bush , probs , linearized = TRUE)
-  expect_equal(coef(a) , coef(b))
-  z <- svytotal(~ z , update(pps , z = as.vector(attr(b , "linearized"))))
-  expect_equal(as.numeric(SE(a)) , as.numeric(SE(z)))
-  expect_true(is.finite(SE(svygini(~ Bush , subset(pps , Kerry > 20000)))))
+  for (name in c("gini" , "gini.eurostat")) {
+    a <- m[[name]](~ Bush , pps)
+    b <- m[[name]](~ Bush , probs , linearized = TRUE)
+    expect_equal(coef(a) , coef(b) , info = name)
+    z <- svytotal(~ z , update(pps , z = as.vector(attr(b , "linearized"))))
+    expect_equal(as.numeric(SE(a)) , as.numeric(SE(z)) , info = name)
+    expect_true(is.finite(SE(m[[name]](~ Bush , subset(pps , Kerry > 20000)))) , info = name)
+  }
 })
 
 test_that("update() on a domain keeps the full sample" , {

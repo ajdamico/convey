@@ -44,7 +44,7 @@ test_that("design effects are ratios to the variance of a simple random sample" 
   d <- small_prepared()$linearized
   N <- sum(weights(d))
   n <- nrow(d)
-  for (name in c("gini" , "isq" , "qsr" , "atk" , "gei" , "jdiv" , "fgt.abs" , "watts.abs")) {
+  for (name in c("gini" , "gini.eurostat" , "isq" , "qsr" , "atk" , "gei" , "jdiv" , "fgt.abs" , "watts.abs")) {
     a <- m[[name]](~ y , d , deff = TRUE , linearized = TRUE)
     v <- svyvar(~ lin , update(small_design() , lin = as.vector(attr(a , "linearized"))))
     srs <- as.vector(v) * N ^ 2 / n * (1 - n / N)

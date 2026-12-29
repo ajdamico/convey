@@ -41,7 +41,8 @@ for (type in names(designs)) {
   test_that(paste("filter() gives the domain of subset():" , type) , {
     a <- filter(prepared , age > 60)
     b <- subset(convey_prep(designs[[type]]) , age > 60)
-    for (f in list(svygini , svyarpr , svyarpt , svypoormed)) {
+    eurostat <- function(...) svygini(... , estimator = "eurostat")
+    for (f in list(svygini , eurostat , svyarpr , svyarpt , svypoormed)) {
       expect_equal(coef(f(~eqincome , a)) , coef(f(~eqincome , b)))
       expect_equal(SE(f(~eqincome , a)) , SE(f(~eqincome , b)))
     }
@@ -54,9 +55,11 @@ for (type in names(designs)) {
     }
     groups <- group_by(prepared , rb090)
     expect_error(summarise(groups , a = measure(eqincome , svyarpr)) , "relative threshold")
-    expect_equal(
-      summarise(groups , a = measure(eqincome , svygini))$a ,
-      as.vector(coef(svyby(~eqincome , ~rb090 , convey_prep(designs[[type]]) , svygini)))
-    )
+    eurostat <- function(...) svygini(... , estimator = "eurostat")
+    for (f in list(svygini , eurostat))
+      expect_equal(
+        summarise(groups , a = measure(eqincome , f))$a ,
+        as.vector(coef(svyby(~eqincome , ~rb090 , convey_prep(designs[[type]]) , f)))
+      )
   })
 }

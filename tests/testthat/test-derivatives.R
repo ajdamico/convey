@@ -14,7 +14,7 @@ outside <- with_seed(6 , sort(sample(which(x$age >= 60) , 2)))
 
 test_that("linearized variables are derivatives of the estimates" , {
   m <- measures()
-  smooth <- c("gpg" , "gini" , "zenga" , "atk" , "gei" , "geidec" , "jdiv" , "jdivdec" , grep("[.](abs|relm)$" , names(m) , value = TRUE))
+  smooth <- c("gpg" , "gini" , "gini.eurostat" , "zenga" , "zenga.langel" , "atk" , "gei" , "geidec" , "jdiv" , "jdivdec" , grep("[.](abs|relm)$" , names(m) , value = TRUE))
   # these have the proportion of poor people below a relative threshold
   smooth <- setdiff(smooth , c("fgtdec.relm" , "wattsdec.relm"))
   design_with <- function(row = 1 , change = 0) {
@@ -22,12 +22,18 @@ test_that("linearized variables are derivatives of the estimates" , {
     x$weight[row] <- x$weight[row] + change
     subset(convey_prep(svydesign(~ rb030 , strata = ~ db040 , weights = ~ weight , data = x)) , age < 60)
   }
-  change <- 1e-3 * x$rb050[1]
+  # the estimate of zenga.langel has a rounding error of about 1e-12, much larger than the
+  # ones of the other measures, so it needs a larger change
+  changes <- c(small = 1e-3 , large = 1e-1) * x$rb050[1]
   rows <- c(people , outside)
-  up <- lapply(rows , design_with , change = change)
-  down <- lapply(rows , design_with , change = -change)
+  ups <- lapply(changes , function(h) lapply(rows , design_with , change = h))
+  downs <- lapply(changes , function(h) lapply(rows , design_with , change = -h))
   now <- design_with()
   for (name in smooth) {
+    size <- if (name == "zenga.langel") "large" else "small"
+    change <- changes[[size]]
+    up <- ups[[size]]
+    down <- downs[[size]]
     lin <- attr(m[[name]](~ y , now , linearized = TRUE) , "linearized")
     for (i in seq_along(rows)) {
       slope <- (coef(m[[name]](~ y , up[[i]])) - coef(m[[name]](~ y , down[[i]]))) / (2 * change)

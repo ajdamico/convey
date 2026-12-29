@@ -38,7 +38,7 @@ test_that("weights cannot change after convey_prep()" , {
     for (name in names(m))
       expect_error(m[[name]](~ y , after) , "convey_prep\\(\\) after the calibration|immediately after the calibration" , info = paste(k , cal , name))
     before <- convey_prep(suppressWarnings(calibrations[[cal]](small_designs()[[k]])))
-    for (name in c("gini" , "arpr" , "fgt.relq"))
+    for (name in c("gini" , "gini.eurostat" , "arpr" , "fgt.relq"))
       expect_finite(m[[name]](~ y , before) , info = paste(k , cal , name))
   }
 })
@@ -64,7 +64,8 @@ test_that("rows by name, and replicate weights in rows with a weight of zero" , 
   rownames(x) <- paste0("id" , seq_len(nrow(x)))
   d <- convey_prep(small_design(x))
   rows <- c(1:900 , 2000)
-  expect_same_estimates(svygini(~ y , d[c(rownames(x)[rows] , "nobody") ,]) , svygini(~ y , d[rows ,]))
+  for (name in c("gini" , "gini.eurostat"))
+    expect_same_estimates(m[[name]](~ y , d[c(rownames(x)[rows] , "nobody") ,]) , m[[name]](~ y , d[rows ,]) , info = name)
 
   rw <- as.matrix(weights(small_replicates() , "analysis"))
   w <- replace(x$rb050 , 3 , 0)
@@ -72,5 +73,6 @@ test_that("rows by name, and replicate weights in rows with a weight of zero" , 
   expect_warning(a <- convey_prep(r) , "replicate weights are set to zero")
   rw[3 ,] <- 0
   b <- convey_prep(svrepdesign(weights = w , repweights = rw , data = x , type = "bootstrap" , combined.weights = TRUE))
-  expect_same_estimates(svygini(~ y , a) , svygini(~ y , b))
+  for (name in c("gini" , "gini.eurostat"))
+    expect_same_estimates(m[[name]](~ y , a) , m[[name]](~ y , b) , info = name)
 })

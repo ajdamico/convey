@@ -62,7 +62,7 @@ test_that("rows of the domain with missing incomes" , {
   d <- update(small_ready()$linearized , y1 = ifelse(age %in% 20:25 , NA , y1))
   x <- small_sample()
   dropped <- x$age %in% 20:25
-  for (name in c("gini" , "fgt.abs" , "fgt.relq")) {
+  for (name in c("gini" , "gini.eurostat" , "fgt.abs" , "fgt.relq")) {
     a <- lapply(scales , function(s) attr(one_number()[[name]](~ y1 , subset(d , age < 60) , na.rm = TRUE , return.if = s) , s))
     expect_true(all(a[[1]][dropped] == 0) && all(a[[2]][dropped] == 0))
     expect_true(all(is.na(a[[3]][dropped])) && all(is.na(a[[4]][dropped])))
@@ -85,19 +85,21 @@ test_that("people with the same income and the same weight have the same lineari
 test_that("tied incomes in the gini coefficient" , {
   x <- small_sample()
   w <- x$rb050
-  z <- CalcGini_IF(x$y1 , w)
-
-  # the order of the rows does not matter
   set.seed(5)
   o <- sample(nrow(x))
-  expect_equal(CalcGini_IF(x$y1[o] , w[o]) , z[o] , tolerance = 1e-10)
-
-  # derivatives of the estimate with respect to the weights of people with tied incomes
   tied <- which(x$y1 %in% x$y1[duplicated(x$y1)])
-  for (i in tied[c(1 , 100 , 500)]) {
-    up <- down <- w
-    up[i] <- w[i] + 1e-2
-    down[i] <- w[i] - 1e-2
-    expect_equal((CalcGini(x$y1 , up) - CalcGini(x$y1 , down)) / 2e-2 , z[i] , tolerance = 1e-5)
+  for (estimator in c("osier" , "eurostat")) {
+    z <- CalcGini_IF(x$y1 , w , estimator)
+
+    # the order of the rows does not matter
+    expect_equal(CalcGini_IF(x$y1[o] , w[o] , estimator) , z[o] , tolerance = 1e-10 , info = estimator)
+
+    # derivatives of the estimate with respect to the weights of people with tied incomes
+    for (i in tied[c(1 , 100 , 500)]) {
+      up <- down <- w
+      up[i] <- w[i] + 1e-2
+      down[i] <- w[i] - 1e-2
+      expect_equal((CalcGini(x$y1 , up , estimator) - CalcGini(x$y1 , down , estimator)) / 2e-2 , z[i] , tolerance = 1e-5 , info = estimator)
+    }
   }
 })

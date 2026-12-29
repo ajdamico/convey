@@ -24,7 +24,9 @@ calls <-
     svyarpr = list(svyarpr) ,
     svyarpt = list(svyarpt) ,
     svygini = list(svygini) ,
+    svygini.eurostat = list(svygini , estimator = "eurostat") ,
     svyzenga = list(svyzenga) ,
+    svyzenga.langel = list(svyzenga , estimator = "langel") ,
     svylorenz = list(svylorenz , quantiles = seq(0 , 1 , 0.05) , alpha = 0.01 , plot = FALSE)
   )
 
