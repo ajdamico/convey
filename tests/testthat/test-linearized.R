@@ -1,15 +1,12 @@
 skip_on_cran()
 
 m <- measures()
-# methods of replicate designs that return the linearized variable
-only.linearized.designs <- c("arpt" , "arpr" , "poormed" , "rmpg" , "rmir" , "gpg" , "iqalpha")
 
 test_that("rows of the linearized variables and of the influence functions" , {
   n <- nrow(small_data())
   outside <- small_data()$age >= 60
   for (k in names(small_prepared())) for (name in names(m)) {
     s <- subset(small_prepared()[[k]] , age < 60)
-    if (has_replicates(s) && name %in% only.linearized.designs) next
     info <- paste(k , name)
     a <- m[[name]](~ y , s , linearized = TRUE)
     lin <- attr(a , "linearized")
@@ -93,4 +90,22 @@ test_that("design effects are ratios to the variance of a simple random sample" 
     srs <- as.vector(v) * N ^ 2 / n * (1 - n / N)
     expect_equal(as.numeric(deff(a)) , as.numeric(vcov(a)) / srs , info = name , tolerance = 1e-6)
   }
+})
+
+test_that("design effects with weights that add up to less than the sample" , {
+  x <- small_data()
+  x$rb050 <- x$rb050 / 1e4
+  expect_lt(sum(x$rb050) , nrow(x))
+  d <- update(convey_prep(small_design(x)) , rate = 1 * (y <= 11000))
+  for (s in list(d , subset(d , age < 60))) {
+    expect_warning(a <- svyfgt(~ y , s , g = 0 , abs_thresh = 11000 , deff = TRUE) , "correctly scaled")
+    expect_true(is.na(deff(a)))
+    expect_true(is.finite(SE(a)))
+    expect_no_warning(a <- svyfgt(~ y , s , g = 0 , abs_thresh = 11000 , deff = "replace"))
+    expect_true(is.finite(deff(a)))
+  }
+  # it is the one of the survey package
+  a <- svyfgt(~ y , d , g = 0 , abs_thresh = 11000 , deff = "replace")
+  expect_equal(as.numeric(deff(a)) , as.numeric(deff(svymean(~ rate , d , deff = "replace"))))
+  expect_true(is.na(suppressWarnings(deff(svymean(~ rate , d , deff = TRUE)))))
 })

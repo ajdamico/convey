@@ -59,9 +59,9 @@ h_fun <- function(incvar, w, rule = "N") {
     w <- w[w != 0]
   }
   N <- sum(w)
+  # with only one income, the difference can be slightly below zero, by rounding
   sd_inc <-
-    sqrt((sum(w * incvar * incvar) - sum(w * incvar) * sum(w * incvar) / N) /
-           N)
+    sqrt(max(sum(w * incvar * incvar) - sum(w * incvar) * sum(w * incvar) / N , 0) / N)
   if (rule == "robust") {
     # the interquartile range can be zero if many people have the same income
     quartiles <- quantile_function(incvar)(w , c(0.25 , 0.75))
@@ -185,13 +185,7 @@ icdf <- function(formula, design, x, na.rm = FALSE, ...) {
       else as.matrix(survey::svrVar(qq , design$scale , design$rscales , mse = design$mse , coef = value))
     class(rval) <- c("cvystat" , "svrepstat")
   } else {
-    variance <- survey::svyrecvar(
-      lin * w,
-      design$cluster,
-      design$strata,
-      design$fpc,
-      postStrata = design$postStrata
-    )
+    variance <- linearized_variance(lin * w , design)
     class(rval) <- c("cvystat" , "svystat")
   }
   attr(rval, "lin") <- lin

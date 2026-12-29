@@ -74,17 +74,13 @@ contrastinf <- function(exprlist, infunlist) {
     thresh$value)
   listlin <- lapply(infunlist, function(thresh)
     thresh$lin)
-  if (!is.list(exprlist))
-    exprlist <- list(contrast = exprlist)
-  dexprlist <-
-    lapply(exprlist, function(expr)
-      deriv(expr, names(datalist))[[1]])
-  value <- eval(exprlist$contrast, datalist)
-  values_deriv <-
-    lapply(dexprlist, function(dexpr)
-      eval(do.call(substitute, list(dexpr,
-                                    datalist))))
-  matval <- attr(values_deriv$contrast, "gradient")
+  # one expression, which can be inside a list
+  if (is.list(exprlist) || is.expression(exprlist)) {
+    if (length(exprlist) != 1) stop("exprlist= must have only one expression.")
+    exprlist <- exprlist[[1]]
+  }
+  value <- eval(exprlist, datalist)
+  matval <- attr(eval(deriv(exprlist, names(datalist))[[1]], datalist), "gradient")
   matlin <- matrix(NA, length(infunlist[[1]]$lin), ncol(matval))
   for (i in 1:length(listlin))
     matlin[, i] <- listlin[[i]]

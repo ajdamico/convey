@@ -16,7 +16,8 @@ reference_changes <-
     "relative threshold of svyfgtdec" = list(calls = "^fgtdec.*rel" , what = "vcov|se" , types = "rep") ,
     # density at the quantile
     "density at the quantile" = list(calls = "relq" , what = "deff|linearized" , types = "rep") ,
-    # the design effect at the quantiles 0 and 1, where the curve does not vary
+    # the design effects at the quantiles 0 and 1, where the curve does not vary, and between
+    # two quantiles, which were not symmetric
     "svylorenz" = list(calls = "^lorenz" , what = "deff")
   )
 

@@ -200,13 +200,7 @@ svygeidec.survey.design <-
     variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
     if (any(valid))
       variance[valid , valid] <-
-        survey::svyrecvar(
-          lin[, valid , drop = FALSE] * w ,
-          design$cluster ,
-          design$strata ,
-          design$fpc ,
-          postStrata = design$postStrata
-        )
+        linearized_variance(lin[, valid , drop = FALSE] * w , design)
     variance[is.nan(variance)] <- NA
 
     # compute deff

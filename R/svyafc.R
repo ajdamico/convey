@@ -188,13 +188,7 @@ svyafc.survey.design <-
     variance <- matrix(NA_real_ , length(estimate) , length(estimate) , dimnames = list(afc$labels , afc$labels))
     if (any(valid))
       variance[valid , valid] <-
-        survey::svyrecvar(
-          (lin * wf)[, valid , drop = FALSE] ,
-          design$cluster ,
-          design$strata ,
-          design$fpc ,
-          postStrata = design$postStrata
-        )
+        linearized_variance((lin * wf)[, valid , drop = FALSE] , design)
     variance[is.nan(variance)] <- NA
 
     # build result object

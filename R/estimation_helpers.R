@@ -12,6 +12,8 @@
 check_design <- function(design , prepared = FALSE ,
                          reason = "this measure uses a threshold estimated from the full sample, and a survey design object does not tell whether its rows are the full sample or only a domain. ") {
 
+  check_phases(design)
+
   is.rep <- inherits(design , "svyrep.design")
 
   if (is.null(design$full_weights)) {
@@ -44,6 +46,13 @@ check_design <- function(design , prepared = FALSE ,
     )
 
   invisible(TRUE)
+}
+
+
+# the designs with more than one phase have other components, which are not read here
+check_phases <- function(design) {
+  if (inherits(design , c("twophase" , "twophase2" , "multiphase")))
+    stop("designs with two or more phases are not supported by the convey package.")
 }
 
 
@@ -292,6 +301,30 @@ replicate_estimates <- function(design , w , rows , FUN) {
 
 ### variances -------------------------------------------------------------------
 
+# variance of the totals of the linearized variables. x has them multiplied by the weights,
+# with one row for each row of the design.
+linearized_variance <- function(x , design) {
+  x <- as.matrix(x)
+  class(design) <- setdiff(class(design) , "convey.domains")
+
+  # if the estimates depend only on people in the domain, the variance is the one of the
+  # domain in the survey package. it is equal to the one with all the rows, except if a
+  # stratum has only one cluster, in the design or in the domain.
+  outside <- design$outside
+  if (any(outside) && isTRUE(all(x[outside ,] == 0))) {
+    domain <- design
+    domain$variables <- NULL
+    # some designs give a warning about strata with one cluster in the domain
+    domain <- suppressWarnings(domain[, , drop = TRUE])
+    # and keep all the rows, such as the ones with calibrated weights
+    if (nrow(domain$cluster) < nrow(x)) x <- x[!outside , , drop = FALSE]
+    design <- domain
+  }
+
+  survey::svyrecvar(x , design$cluster , design$strata , design$fpc , postStrata = design$postStrata)
+}
+
+
 # variance under simple random sampling of the total of the linearized variables. if
 # w has one column for each variable, the variables can have missing values in
 # different rows, and only the variances are computed, not the covariances.
@@ -311,6 +344,11 @@ srs_variance <- function(lin , w , replace = FALSE) {
   s2 <- crossprod(dev * w , dev) / N * n / (n - 1)
   vsrs <- s2 * N ^ 2 / n
   if (n < 2) vsrs[] <- NA
+  # as svymean() of the survey package
+  if (!replace && isTRUE(N < n)) {
+    warning("the design effect is missing, because the sample is larger than the estimated population: are weights correctly scaled?")
+    vsrs[] <- NA
+  }
   if (replace) vsrs else vsrs * (N - n) / N
 }
 

@@ -97,6 +97,12 @@ test_that("other values stop with an error" , {
     expect_error(svyarpr(~ y1 , small_ready()$linearized , bandwidth = b) , "bandwidth= must be")
 })
 
+test_that("the bandwidth of only one income is zero, without a warning" , {
+  # the sums differ by rounding with some of these numbers
+  for (y in c(53.3 , 777.77 , 1000.1 , 12345.67)) for (w in c(1 , 3.3 , 510.25))
+    for (rule in c("N" , "n" , "robust")) expect_no_warning(expect_lt(h_fun(rep(y , 3) , rep(w , 3) , rule) , 1e-6 * y))
+})
+
 test_that("the bandwidth of svyrich changes only the standard errors that depend on a density" , {
   d <- small_ready()$linearized
   cases <- expand.grid(type = c("abs" , "relq" , "relm") , g = c(0 , 1) , stringsAsFactors = FALSE)

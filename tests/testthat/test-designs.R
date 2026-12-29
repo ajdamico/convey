@@ -29,9 +29,8 @@ expect_means <- function(d , info) {
     a <- measures[[v]](d)
     b <- svymean(stats::reformulate(v) , d)
     expect_equal(c(coef(a)[[1]] , SE(a)[[1]]) , c(coef(b)[[1]] , SE(b)[[1]]) , info = paste(info , v))
-    # a mean in a domain is a ratio in the full sample, where all the rows and strata are kept
     a <- measures[[v]](old)
-    b <- svyratio(stats::as.formula(paste("~ I(old *" , v , ")")) , ~ old , d)
+    b <- svymean(stats::reformulate(v) , old)
     expect_equal(c(coef(a)[[1]] , SE(a)[[1]]) , c(coef(b)[[1]] , SE(b)[[1]]) , info = paste(info , "domain" , v))
   }
   # the variance is the one of the total of the linearized variable
@@ -77,6 +76,61 @@ test_that("strata with only one cluster" , {
   # the options do change the standard errors
   expect_equal(se[["remove"]] , se[["certainty"]])
   expect_equal(length(unique(signif(se , 8))) , 3)
+})
+
+test_that("strata with only one cluster, outside or inside a domain" , {
+  x <- small_data()
+  x <- x[x$db040 != "Burgenland" | x$rb030 == x$rb030[x$db040 == "Burgenland"][1] ,]
+  # one person of another stratum, which has more
+  x$first <- x$db040 != "Tyrol" | !duplicated(x$db040)
+  d <- update(convey_prep(small_design(x)) , rate = 1 * (y <= 11000))
+  domains <- list(
+    outside = subset(d , db040 != "Burgenland") ,
+    inside = subset(d , db040 != "Burgenland" & first)
+  )
+  m <- measures()
+  relative <- is_relative_measure(names(m))
+  old <- options(survey.lonely.psu = "fail" , survey.adjust.domain.lonely = FALSE)
+  on.exit(options(old))
+  for (k in names(domains)) {
+    s <- domains[[k]]
+    n <- which(weights(s) == 0)
+    for (name in names(m)) {
+      options(survey.lonely.psu = "fail" , survey.adjust.domain.lonely = FALSE)
+      # the threshold of the full sample depends on the stratum with one person
+      if (relative[match(name , names(m))]) {
+        expect_error(m[[name]](~ y , s) , "only one PSU" , info = paste(k , name))
+        next
+      }
+      for (lonely in c("fail" , "average" , "adjust")) for (domain in c(FALSE , TRUE)) {
+        options(survey.lonely.psu = lonely , survey.adjust.domain.lonely = domain)
+        # the survey package gives a warning about the stratum
+        a <- without_warning(m[[name]](~ y , s , linearized = TRUE) , "only one PSU")
+        z <- as.matrix(attr(a , "linearized"))
+        # the domain, as the survey package has it
+        b <- without_warning(svytotal(z[-n , , drop = FALSE] , s[, , drop = TRUE]) , "only one PSU")
+        expect_same_scale(unname(vcov(a)) , unname(vcov(b)) , info = paste(k , name , lonely , domain))
+      }
+    }
+    se <- function(adjust) {
+      options(survey.lonely.psu = "average" , survey.adjust.domain.lonely = adjust)
+      a <- SE(svyfgt(~ y , s , g = 0 , abs_thresh = 11000))[[1]]
+      expect_equal(a , SE(svymean(~ rate , s))[[1]] , info = k)
+      a
+    }
+    # this option is only for strata with one cluster in the domain
+    expect_equal(isTRUE(all.equal(se(FALSE) , se(TRUE))) , k == "outside")
+  }
+})
+
+test_that("designs with two phases are not supported" , {
+  x <- small_data()[1:300 ,]
+  x$second <- rep(c(TRUE , TRUE , FALSE) , 100)
+  for (method in c("simple" , "approx" , "full")) {
+    d <- twophase(id = list(~ 1 , ~ 1) , strata = list(NULL , ~ rb090) , subset = ~ second , data = x , method = method)
+    expect_error(convey_prep(d) , "two or more phases are not supported")
+    expect_error(svygini(~ y , d) , "two or more phases are not supported")
+  }
 })
 
 test_that("variables created by update() in databases" , {

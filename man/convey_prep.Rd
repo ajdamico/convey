@@ -22,6 +22,10 @@ Run this function right after creating the design with \code{svydesign} or \code
 
 After \code{convey_prep}, a domain is defined by its weights: \code{subset} keeps every row of the full sample, and sets to zero the weights of the rows outside the domain. See \code{\link{subset.convey.design}}.
 
+If a stratum has only one cluster, the options \code{survey.lonely.psu} and \code{survey.adjust.domain.lonely} of the survey package are used (see \code{\link[survey]{surveyoptions}}). In a domain, a measure that depends only on people in the domain uses the strata of the domain, as \code{\link[survey]{svymean}} does. A measure with a poverty or richness threshold relative to the full sample uses all the strata. With \code{survey.lonely.psu = "fail"}, the default, it stops with an error even if the stratum with one cluster has nobody from the domain.
+
+Designs with two or more phases, such as the ones of \code{\link[survey]{twophase}}, are not supported.
+
 If the replicate weights of the design already include the sampling weights (\code{combined.weights = TRUE}), they are divided by the sampling weights, and the design is stored with \code{combined.weights = FALSE}. The estimates and the variances are the same. Rows with a sampling weight of zero get replicate weights of zero.
 }
 \examples{

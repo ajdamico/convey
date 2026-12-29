@@ -9,7 +9,7 @@ This version corrects results in special cases. Estimates change only:
 * in `svyzenga()`, if nobody is in the domain or, with `estimator = "langel"`, if some incomes are almost zero;
 * in `svyafc()` and `svyafcdec()`, if `count_fun` has a step, or if `k` is almost 0, but not equal.
 
-In these cases the standard errors change too. They also change in the replicate-weighted designs of the decompositions: in `svygeidec()` and `svyjdivdec()`, if some replicates have nobody from a group, and in `svyfgtdec()` and `svywattsdec()`, if some replicates have no poor people. They change in `svyfgtdec()` if `g` is not an integer, in `svygpg()` with several variables, if some replicates cannot be computed, in `svyzenga()`, if some replicates have nobody from the domain, in `svyjdiv()`, with negative weights, and in designs without `convey_prep()`, if rows with a sampling weight of zero have replicate weights.
+In these cases the standard errors change too. They also change in the replicate-weighted designs of the decompositions: in `svygeidec()` and `svyjdivdec()`, if some replicates have nobody from a group, and in `svyfgtdec()` and `svywattsdec()`, if some replicates have no poor people. They change in domains, if a stratum has only one cluster, depending on the options of the `survey` package for these strata. They change in `svyfgtdec()` if `g` is not an integer, in `svygpg()` with several variables, if some replicates cannot be computed, in `svyzenga()`, if some replicates have nobody from the domain, in `svyjdiv()`, with negative weights, and in designs without `convey_prep()`, if rows with a sampling weight of zero have replicate weights.
 
 ## New
 
@@ -41,6 +41,13 @@ In these cases the standard errors change too. They also change in the replicate
 * `svyafc()` and `svyafcdec()` with a `k` above 0 but almost 0, such as 1e-10, count as poor the people with any deprivation, as with `k = 0`. Before, everyone was poor.
 * `svyfgt()`, `svyfgtdec()` and `svyrich()` accept `g` and `type_measure` by their position. Before, they stopped with an error that asked for them. An unknown `type_thresh` given by position is an error in these functions, in `svywatts()` and in `svywattsdec()`.
 * `coef()` returns only the estimates and their names for the results of `svygeidec()` and `svyjdivdec()`, and for the ones with `thresh = TRUE`. The results of `svyfgtdec()` in linearized designs do not have the class `svrepstat` anymore.
+* In domains, the measures that depend only on people in the domain treat the strata with only one cluster as `svymean()` does, with the options `survey.lonely.psu` and `survey.adjust.domain.lonely` of the `survey` package. Since version 1.1.0, they used all the strata: with the default option, `svygini()`, `svyqsr()` and most of the measures stopped if the full sample had one of these strata, even outside the domain, and in version 1.0.1 they did not. `svyfgt()` and `svywatts()` with an absolute threshold also stopped in version 1.0.1, and do not anymore. The measures with a relative threshold still use all the strata, as the threshold does.
+* `svyby()` with `covmat = TRUE` and replicate weights uses all the replicates for the covariances between the domains that have people in all of them. Before, if one domain had nobody in some replicates, these were left out for all the domains, without correcting the scale, so all the variances of `vcov()` were too small, and the domain had a variance there even if its standard error was missing. If each replicate had some domain with nobody, the function stopped.
+* The design effect is missing, with a warning, if the weights add up to less than the size of the sample, as in `svymean()`. Before, it was negative. With `deff = "replace"` it does not change.
+* `convey_prep()` and the measures stop with a clear error in designs with two or more phases. Before, the error was about an object that was not found.
+* `contrastinf()` works if an estimate has the name of a function, such as `c`, and if the expression is in a list with any name. It stops if there is more than one expression. Before, it returned only the one named `contrast`.
+* `svyby()` with `covmat = TRUE` says when a function that is not of the package returns influence functions without all the rows of the design. Before, the error was about the size of a matrix.
+* `h_fun()` returns 0 if all the incomes are equal, also when the sums have rounding errors. Before, it could return `NaN`, with a warning.
 * `icdf()` works in replicate-weighted designs, as its help page says. Before, it stopped with an error.
 * `densfun()` and `icdf()` stop if `x` is not one number or if there are several variables, and `densfun()` if `h` is not positive. Before, they returned one wrong number, or a negative density.
 
@@ -57,8 +64,11 @@ In these cases the standard errors change too. They also change in the replicate
 * The pages of `svygeidec()` and `svyjdivdec()` say that the inequality between groups is too high on average, and its standard error too large, if the means of the groups are close for the size of the sample. The page of `svyfgtdec()` calls the income gap ratio by its name.
 * The page of `svyafc()` says when the standard error of the intensity is equal to equation 8.17 of Alkire and others (2015). The page on linearized variables says that the mean of the recentered influence function is close, but not equal, to an estimate that depends on a quantile.
 
+* The page of `convey_prep()` says how strata with only one cluster are treated, and that designs with two or more phases are not supported. The page of `svyby()` says which replicates the covariances use.
+
 ## Tests
 
+* `test-designs.R` compares all the measures in domains with the `survey` package, with a stratum of one cluster outside or inside the domain. `test-svyby.R` checks the covariances if a domain has nobody in some replicates, and `test-contrastinf.R` is new.
 * `test-arguments.R` checks the position of `return.replicates` in the two decompositions, and that `svyatk()`, `svygei()` and `svyjdiv()` do not accept incomes of zero.
 * `test-linearized.R` checks, by hand, the variance of all the measures in replicate-weighted designs with `mse = TRUE`, and compares the design effects of domains with the ones of the `survey` package. `test-return.if.R` checks the influence functions with missing incomes. `test-derivatives.R` covers `svyatk()`, `svygei()` and `svygeidec()` with other values of `epsilon`.
 * `test-derivatives.R` also compares with formulas by hand, in the two kinds of design, the measures with relative thresholds with other values of `quantiles`, `percent` and `g`, and with `strict = TRUE` and many people exactly at the threshold. `test-svyqsr.R` does the same for other groups. `test-icdf.R` compares `icdf()` in replicate-weighted designs with `svymean()`. The files of the corrections above check them.
