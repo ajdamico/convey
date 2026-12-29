@@ -25,8 +25,9 @@ This version completes the multidimensional measures of version 2.0.0 and correc
 
 ## Tests
 
-* `test-svygini-estimator.R` compares `estimator = "eurostat"` with `laeken::gini()` and with the formulas of Langel and Tillé (2013). `test-published.R` has the values published with `laeken`.
+* `test-svygini.R` compares `estimator = "eurostat"` with `laeken::gini()` and with the formulas of Langel and Tillé (2013). `test-published.R` has the values published with `laeken`.
 * The tests that run on all the measures now include all the estimators: `estimator = "eurostat"` of `svygini()` and `estimator = "langel"` of `svyzenga()`, which was in only some of them. In `test-derivatives.R`, the second uses a larger change of the weights, because its estimate has a larger rounding error.
+* The helper `is_relative()` of the tests is now `is_relative_measure()`, because the package has a function with the first name, and the helpers attach `survey` where the functions loaded by devtools find it. Before, `devtools::test()` failed in many files if `survey` was not attached.
 * `test-properties.R` checks properties that the measures must have, whatever the way they are computed: the unit of the incomes, repeated populations, transfers from the rich to the poor, and the focus and monotonicity of poverty measures, including the ones of `svyafc()`.
 * `test-designs.R` checks calibrated weights, strata with only one cluster, and variables created by `update()` in databases.
 * `test-multidimensional.R` and `test-summary-multidimensional.R` have the new texts of the errors, the shares with one decimal and the values of `k` of measures with more than 20 of them. New tests cover small shares, 8 dimensions in 4 blocks, and tables that have only some of the values of `k`.

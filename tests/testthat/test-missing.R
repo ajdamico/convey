@@ -59,7 +59,7 @@ test_that("incomes outside the domain do not matter" , {
   x$y0 <- ifelse(x$age < 60 , x$y , 0)
   for (d in list(small_design(x) , small_replicates(small_design(x)))) {
     d <- subset(convey_prep(d) , age < 60)
-    for (name in names(m)[!is_relative(names(m))]) {
+    for (name in names(m)[!is_relative_measure(names(m))]) {
       expect_warning(a <- m[[name]](~ yo , d) , NA)
       expect_same_estimates(a , m[[name]](~ y , d) , info = name)
     }

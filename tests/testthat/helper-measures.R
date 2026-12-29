@@ -50,7 +50,7 @@ measures <- function(abs = 12000 , rich.abs = 25000) {
 }
 
 # measures of a domain with a threshold that comes from the full sample
-is_relative <- function(name) name %in% c("arpr" , "poormed" , "rmpg") | grepl("rel" , name)
+is_relative_measure <- function(name) name %in% c("arpr" , "poormed" , "rmpg") | grepl("rel" , name)
 
 ### comparisons ---------------------------------------------------------------
 
