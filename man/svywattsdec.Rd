@@ -23,6 +23,7 @@ svywattsdec(formula, design, ...)
   return.if = c("none", "linearized", "influence", "hampel", "rif"),
   bandwidth = "N",
   strict = FALSE,
+  deff = FALSE,
   ...
 )
 
@@ -40,6 +41,7 @@ svywattsdec(formula, design, ...)
   return.if = c("none", "linearized", "influence", "hampel", "rif"),
   bandwidth = "N",
   strict = FALSE,
+  deff = FALSE,
   ...
 )
 
@@ -74,6 +76,8 @@ of abs_thresh; if "relq" it is given by percent times the quantile; if "relm" it
 \item{bandwidth}{bandwidth of the estimated densities: \code{"N"} (the default), \code{"n"} or \code{"robust"}, which are the rules of \code{\link{h_fun}}, or a positive number, in the unit of the incomes. The rule \code{"robust"} is meant for incomes with a heavy upper tail. Only the default was matched with published results; the other options are experimental, and give a warning. It changes the standard errors of linearized designs, not the estimates.}
 
 \item{strict}{if \code{FALSE} (the default), people with incomes equal to the poverty threshold are poor. If \code{TRUE}, only the ones with incomes below it are. \code{strict = TRUE} is experimental, and gives a warning: it was not matched with a published result that depends on it.}
+
+\item{deff}{Return the design effect (see \code{survey::svymean})}
 
 \item{return.replicates}{Return the replicate estimates?}
 }
@@ -123,7 +127,7 @@ The attribute is a matrix with one row for each row of the design and one column
 
 The attribute \code{index} tells which row of the data each row of the matrix is. After \code{\link{convey_prep}}, it is the position of the row. In a design without \code{convey_prep}, whose domains may have only a part of the rows, it is the name of the row, which is its position only if the data were not sorted or filtered before the design was created. If the names are not numbers, it is the position in the design.
 
-The weighted mean of the recentered influence function is the estimate. For the Gini coefficient with the default estimator, \code{"osier"}, the difference is \eqn{1 / \hat{N}}. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
+The weighted mean of the recentered influence function is the estimate. For the Gini coefficient with the default estimator, \code{"osier"}, the difference is \eqn{1 / \hat{N}}. For quantiles, and measures that depend on one, such as the ones with a threshold relative to the median, the mean is close to the estimate but not equal, because the share of the population up to the estimated median is not exactly one half. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
 
 \code{\link{svyisq}} estimates a total, which grows with the population. Its influence function takes \eqn{\hat{N}} as known: \eqn{\hat{N} z_k - \hat{\theta}} in \code{"hampel"}, and \eqn{\hat{N} z_k} in \code{"rif"}.
 
@@ -226,7 +230,7 @@ linearization and residual techniques. Survey Methodology, 25, 193-203,
 URL \url{https://www150.statcan.gc.ca/n1/en/catalogue/12-001-X19990024882}.
 }
 \seealso{
-\code{\link{svywatts},\link{svyfgt},\link{svyfgt}}
+\code{\link{svywatts}}, \code{\link{svyfgt}}
 }
 \author{
 Guilherme Jacob, Djalma Pessoa, and Anthony Damico

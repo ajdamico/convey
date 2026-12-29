@@ -257,6 +257,8 @@ coef.cvystat <- function(object, ...) {
   attr(object, "index") <- NULL
   attr(object, "quantile") <- NULL
   attr(object, "epsilon") <- NULL
+  attr(object, "group") <- NULL
+  attr(object, "thresh") <- NULL
   attr(object, "dimensions") <- NULL
   attr(object, "parameters") <- NULL
   attr(object, "extra") <- NULL

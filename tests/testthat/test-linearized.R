@@ -67,6 +67,22 @@ test_that("design effects of a domain" , {
     }
 })
 
+test_that("design effects of the decompositions" , {
+  # as above, the ones with a threshold are compared with a sample of all the rows
+  dec <- c("geidec" , "jdivdec" , grep("^(fgtdec|wattsdec)" , names(m) , value = TRUE))
+  expect_length(dec , 8)
+  for (name in dec) for (deff in list(TRUE , "replace")) {
+    a <- m[[name]](~ y , subset(small_prepared()$linearized , age < 60) , deff = deff , linearized = TRUE)
+    lin <- attr(a , "linearized")
+    for (i in seq_len(ncol(lin))) {
+      d <- update(small_design() , z = lin[, i])
+      if (name %in% c("geidec" , "jdivdec")) d <- subset(d , age < 60)
+      b <- svytotal(~ z , d , deff = deff)
+      expect_equal(attr(a , "deff")[i , i] , as.numeric(deff(b)) , info = paste(name , deff , i) , tolerance = 1e-6)
+    }
+  }
+})
+
 test_that("design effects are ratios to the variance of a simple random sample" , {
   d <- small_prepared()$linearized
   N <- sum(weights(d))

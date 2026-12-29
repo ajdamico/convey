@@ -17,6 +17,7 @@
 #' @param return.if Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.
 #' @param bandwidth bandwidth of the estimated densities: \code{"N"} (the default), \code{"n"} or \code{"robust"}, which are the rules of \code{\link{h_fun}}, or a positive number, in the unit of the incomes. The rule \code{"robust"} is meant for incomes with a heavy upper tail. Only the default was matched with published results; the other options are experimental, and give a warning. It changes the standard errors of linearized designs, not the estimates.
 #' @param strict if \code{FALSE} (the default), people with incomes equal to the poverty threshold are poor. If \code{TRUE}, only the ones with incomes below it are. \code{strict = TRUE} is experimental, and gives a warning: it was not matched with a published result that depends on it.
+#' @param deff Return the design effect (see \code{survey::svymean})
 #' @param ... additional arguments. Currently not used.
 #'
 #'
@@ -45,7 +46,7 @@
 #'
 #' @author Guilherme Jacob, Djalma Pessoa, and Anthony Damico
 #'
-#' @seealso \code{\link{svywatts},\link{svyfgt},\link{svyfgt}}
+#' @seealso \code{\link{svywatts}}, \code{\link{svyfgt}}
 #'
 #' @references McKinley L. Blackburn (1989). Poverty measurement: an index related to a Theil measure of inequality.
 #' \emph{Journal of Business & Economic Statistics}, Vol.7, No.4, pp. 475-481,
@@ -139,8 +140,10 @@
 #' @export
 svywattsdec <-
   function(formula, design, ...) {
-    if ('type_thresh' %in% names(list(...)) &&
-        !(list(...)[["type_thresh"]] %in% c('relq' , 'abs' , 'relm')))
+    dots <- name_arguments(list(...) , "type_thresh")
+
+    if ('type_thresh' %in% names(dots) &&
+        !(dots[["type_thresh"]] %in% c('relq' , 'abs' , 'relm')))
       stop('type_thresh= must be "relq" "relm" or "abs". see ?svywattsdec for more detail.')
 
     check_one_variable(formula)
@@ -165,6 +168,7 @@ svywattsdec.survey.design <-
            return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
            bandwidth = "N" ,
            strict = FALSE ,
+           deff = FALSE ,
            ...) {
     # check the arguments and the design
     return.if <- match.arg(return.if)
@@ -226,6 +230,10 @@ svywattsdec.survey.design <-
         )
     variance[is.nan(variance)] <- NA
 
+    # compute deff
+    if (is.character(deff) || deff)
+      deff.estimate <- variance / srs_variance(lin , wf , replace = identical(deff , "replace"))
+
     # build result object
     rval <- as.vector(estimate)
     names(rval) <- labels
@@ -241,6 +249,7 @@ svywattsdec.survey.design <-
       attr(rval , "index") <-
         if (is.null(design$full_weights)) row_numbers(design$variables)
         else as.numeric(seq_along(w))
+    if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
     rval
   }
@@ -261,6 +270,7 @@ svywattsdec.svyrep.design <-
            return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
            bandwidth = "N" ,
            strict = FALSE ,
+           deff = FALSE ,
            ...) {
     # check the arguments and the design
     return.if <- match.arg(return.if)
@@ -318,19 +328,20 @@ svywattsdec.svyrep.design <-
     labels <- c("watts" , "fgt0" , "watts pov. gap ratio" , "theil(poor)")
 
     # compute variance. it is missing if a replicate cannot be computed
+    valid <- colSums(is.na(qq)) == 0 & !is.na(estimate)
     variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
-    if (!anyNA(qq))
-      variance[] <-
+    if (any(valid))
+      variance[valid , valid] <-
         survey::svrVar(
-          qq ,
+          qq[, valid , drop = FALSE] ,
           design$scale ,
           design$rscales ,
           mse = design$mse ,
-          coef = as.vector(estimate)
+          coef = as.vector(estimate)[valid]
         )
 
     # linearized variables, one column per estimate
-    if (linearized || return.if != "none") {
+    if (linearized || return.if != "none" || is.character(deff) || deff) {
       lin <- as.matrix(wattsdec_linearized(
         incvar , w ,
         relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design , bandwidth) ,
@@ -339,6 +350,10 @@ svywattsdec.svyrep.design <-
       lin[wf == 0 , ] <- 0
       dimnames(lin) <- list(rownames(design$variables) , labels)
     }
+
+    # compute deff
+    if (is.character(deff) || deff)
+      deff.estimate <- variance / srs_variance(lin , wf , replace = identical(deff , "replace"))
 
     # build result object
     rval <- as.vector(estimate)
@@ -364,6 +379,9 @@ svywattsdec.svyrep.design <-
       rval <- list(mean = rval , replicates = qq)
       class(rval) <- c("cvystat" , "svrepstat" , "svystat")
     }
+
+    # add design effect estimate
+    if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
     rval
   }

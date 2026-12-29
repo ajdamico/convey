@@ -171,8 +171,8 @@ attempt <- function(expr)
 run_estimate <- function(cl , des , rows)
   attempt({
     a <- Filter(Negate(is.null) , cl$args)
-    # svyfgtdec() has no design effects
-    a <- c(a , list(deff = cl$fun != "svyfgtdec" , linearized = TRUE))
+    # these two do not have design effects in version 1.0.1
+    a <- c(a , list(deff = !(cl$fun %in% c("svyfgtdec" , "svywattsdec")) , linearized = TRUE))
     r <- do.call(cl$fun , c(list(cl$formula , des) , a))
     x <- if (is.list(r)) r[[1]] else r
     lin <- attr(r , "linearized")

@@ -77,3 +77,20 @@ test_that("the lorenz curve is drawn" , {
     expect_error(svylorenz(~ y , d , col = "red") , "curve.col")
   }
 })
+
+test_that("coef() returns only the estimates and their names" , {
+  m <- c(measures() , list(thresh = function(formula , design , ...) svyfgt(formula , design , g = 1 , type_thresh = "relq" , thresh = TRUE)))
+  for (kind in c("linearized" , "replicates")) for (name in names(m)) {
+    a <- coef(m[[name]](~ y , small_prepared()[[kind]]))
+    expect_named(attributes(a) , "names" , info = paste(kind , name))
+  }
+})
+
+test_that("the class of the results says the kind of design" , {
+  m <- measures()
+  for (name in names(m)) {
+    expect_s3_class(a <- m[[name]](~ y , small_prepared()$linearized) , "svystat")
+    expect_false(inherits(a , "svrepstat") , info = name)
+    expect_s3_class(m[[name]](~ y , small_prepared()$replicates) , "svrepstat")
+  }
+})

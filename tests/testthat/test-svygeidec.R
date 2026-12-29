@@ -45,3 +45,63 @@ test_that("svygeidec with values of epsilon close to 0 and to 1" , {
     }
   }
 })
+
+# replicates may have nobody from a small group, which then adds nothing to the inequality
+# between groups. the total does not depend on the groups
+test_that("svygeidec with a group that some replicates do not have" , {
+  d <- update(small_prepared()$replicates , small = ifelse(seq_along(y) == which(age < 60)[1] , "one" , as.character(rb090)))
+  x <- small_data()
+  x$small <- d$variables$small
+  s <- subset(d , age < 60)
+  rw <- weights(s , "analysis")
+  one <- x$small == "one"
+  expect_gt(sum(rw[one ,] == 0) , 0)
+  for (epsilon in c(-1 , 0 , 0.5 , 1 , 2)) {
+    # between groups: the index with the mean of the group of each person
+    between <- function(w) {
+      w <- w * (x$age < 60)
+      mean <- sum(w * x$y) / sum(w)
+      m <- ave(w * x$y , x$small , FUN = sum) / ave(w , x$small , FUN = sum) / mean
+      m[w == 0] <- 1
+      z <- if (epsilon == 0) -log(m) else if (epsilon == 1) m * log(m) else (m ^ epsilon - 1) / (epsilon * (epsilon - 1))
+      sum(w * z) / sum(w)
+    }
+    a <- svygeidec(~ y , ~ small , s , epsilon = epsilon , return.replicates = TRUE)
+    expect_equal(coef(a)[["between"]] , between(x$rb050) , info = paste("epsilon" , epsilon))
+    expect_equal(as.numeric(a$replicates[, 3]) , as.numeric(apply(rw , 2 , between)) , info = paste("epsilon" , epsilon))
+    total <- svygei(~ y , s , epsilon = epsilon)
+    expect_equal(as.numeric(SE(a$mean))[1] , as.numeric(SE(total)) , info = paste("epsilon" , epsilon))
+    expect_false(anyNA(vcov(a$mean)))
+  }
+})
+
+test_that("svygeidec in an empty domain" , {
+  for (d in small_prepared()[c("linearized" , "replicates")]) {
+    a <- svygeidec(~ y , ~ ag , subset(d , age > 200))
+    expect_true(all(is.na(coef(a))))
+    expect_true(all(is.na(SE(a))))
+  }
+})
+
+test_that("the components of svygeidec are the ones of shorrocks (1984), by hand" , {
+  x <- small_data()
+  x <- x[x$age < 60 ,]
+  index <- function(y , w , epsilon) {
+    r <- y / (sum(w * y) / sum(w))
+    z <- if (epsilon == 0) -log(r) else if (epsilon == 1) r * log(r) else (r ^ epsilon - 1) / (epsilon * (epsilon - 1))
+    sum(w * z) / sum(w)
+  }
+  groups <- split(x , x$db040)
+  share <- function(f) vapply(groups , f , 0) / f(x)
+  p <- share(function(z) sum(z$rb050))
+  s <- share(function(z) sum(z$rb050 * z$y))
+  for (epsilon in c(-1 , 0 , 0.5 , 1 , 2)) {
+    each <- vapply(groups , function(z) index(z$y , z$rb050 , epsilon) , 0)
+    within <- sum(s ^ epsilon * p ^ (1 - epsilon) * each)
+    between <- index(s / p , p , epsilon)
+    for (d in small_prepared()[c("linearized" , "replicates")]) {
+      a <- svygeidec(~ y , ~ db040 , subset(d , age < 60) , epsilon = epsilon)
+      expect_equal(as.numeric(coef(a)) , c(index(x$y , x$rb050 , epsilon) , within , between) , info = paste("epsilon" , epsilon))
+    }
+  }
+})

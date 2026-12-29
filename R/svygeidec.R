@@ -18,6 +18,8 @@
 #'
 #' This measure only allows for strictly positive variables.
 #'
+#' If the means of the groups are close, for the size of the sample, the inequality between groups is too high on average, because it cannot be negative and the random errors of the means add to it. Its standard error is too large too, and the confidence interval is not a test of equal means. In a simulation with two means 8\% apart, the estimates of samples of 2,000 people were 0.45 standard deviations too high, on average, and the mean of the estimated variances was 30\% larger than the variance of the estimates. With 10,000 people, it was 0.2 standard deviations and 7\%. Replicate-weighted designs have the same problem.
+#'
 #' @section Formulas:
 #' Let \eqn{\hat{I}} be the generalized entropy index of the domain, with parameter \eqn{\varepsilon} (the argument \code{epsilon}), and \eqn{z_k} its linearized variable, both given in \code{\link{svygei}}. For each group \eqn{g}, let \eqn{\hat{I}_g} be the index of the people of the group, \eqn{z_{k g}} its linearized variable, \eqn{\hat{p}_g} the share of the group in the population, \eqn{\hat{s}_g} its share in the total income, and \eqn{\hat{\omega}_g = \hat{s}_g^{\varepsilon} \hat{p}_g^{1 - \varepsilon}}. The components are
 #' \deqn{\hat{I}_{W} = \sum_g \hat{\omega}_g \hat{I}_g}
@@ -290,15 +292,16 @@ svygeidec.svyrep.design <-
     labels <- c("total" , "within" , "between")
 
     # compute variance. it is missing if a replicate cannot be computed
+    valid <- colSums(is.na(qq)) == 0 & !is.na(estimate)
     variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
-    if (!anyNA(qq))
-      variance[] <-
+    if (any(valid))
+      variance[valid , valid] <-
         survey::svrVar(
-          qq ,
+          qq[, valid , drop = FALSE] ,
           design$scale ,
           design$rscales ,
           mse = design$mse ,
-          coef = as.vector(estimate)
+          coef = as.vector(estimate)[valid]
         )
 
     # linearized variables, one column per estimate
@@ -366,9 +369,10 @@ CalcGEI_between <- function(y , w , ind , epsilon) {
   Y <- sum(y * w)
   N.g <- colSums(ind * w)
   Y.g <- colSums(ind * w * y)
-  # ratio of the mean of each group to the overall mean
-  r.g <- (Y.g / N.g) / (Y / N)
-  sum(N.g * GEI_contribution(r.g , epsilon)) / N
+  # ratio of the mean of each group to the overall mean. a group can have nobody in a replicate
+  some <- colSums(ind * (w != 0)) > 0
+  r.g <- (Y.g[some] / N.g[some]) / (Y / N)
+  sum(N.g[some] * GEI_contribution(r.g , epsilon)) / N
 }
 
 # components of the decomposition and their linearized variables
@@ -388,7 +392,7 @@ geidec_linearized <- function(y , w , ind , epsilon) {
 
   # within: sum of the inequality of each group times its weight
   d <- 1 * (w != 0)
-  wtn <- 0
+  wtn <- if (ncol(ind) == 0) NA_real_ else 0
   within.lin <- rep(0 , length(y))
   for (g in seq_len(ncol(ind))) {
     wi <- ind[, g] * w

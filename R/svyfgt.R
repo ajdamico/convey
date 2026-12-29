@@ -161,16 +161,18 @@
 #' @export
 svyfgt <-
   function(formula, design, ...) {
-    if (!('g' %in% names(list(...))))
+    dots <- name_arguments(list(...) , c("g" , "type_thresh"))
+
+    if (!('g' %in% names(dots)))
       stop("g= parameter must be specified")
 
-    if (!is.na(list(...)[["g"]]) &&
-        !((list(...)[["g"]] >= 0) &
-          (list(...)[["g"]] %% 1 == 0)))
+    if (!is.na(dots[["g"]]) &&
+        !((dots[["g"]] >= 0) &
+          (dots[["g"]] %% 1 == 0)))
       stop("g= must be an integer greater or equal to 0")
 
-    if ('type_thresh' %in% names(list(...)) &&
-        !(list(...)[["type_thresh"]] %in% c('relq' , 'abs' , 'relm')))
+    if ('type_thresh' %in% names(dots) &&
+        !(dots[["type_thresh"]] %in% c('relq' , 'abs' , 'relm')))
       stop('type_thresh= must be "relq" "relm" or "abs".  see ?svyfgt for more detail.')
 
     check_variables(formula)
@@ -425,8 +427,10 @@ CalcFGT <- function(y , w , g , thresh , strict = FALSE) {
 
 # normalized poverty gap to the power g
 CalcFGT_Score <- function(y , g , thresh , strict = FALSE) {
-  gap <- (thresh - y) / thresh
-  (if (g == 1) gap else gap ^ g) * is_poor(y , thresh , strict)
+  poor <- is_poor(y , thresh , strict)
+  # the gap of the others is negative, and does not have all the powers
+  gap <- poor * (thresh - y) / thresh
+  (if (g == 1) gap else gap ^ g) * poor
 }
 
 # linearized function. threshold is a list with the value and the linearized

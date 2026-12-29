@@ -71,12 +71,25 @@ group_indicators <- function(group , w) {
   group <- interaction(group)
   group[w == 0] <- NA
   group <- droplevels(group)
-  ind <- sapply(levels(group) , function(z) 1 * (group == z))
+  ind <- vapply(levels(group) , function(z) 1 * (group == z) , numeric(length(group)))
   ind <- matrix(ind , nrow = length(w) , dimnames = list(NULL , levels(group)))
   ind[w == 0 , ] <- 0
   ind
 }
 
+
+# the arguments of `...` in a generic function, where the ones given by position do not have a
+# name. arguments are the ones that follow the design in the methods, in their order.
+name_arguments <- function(dots , arguments) {
+  if (length(dots) == 0) return(dots)
+  given <- names(dots)
+  if (is.null(given)) given <- rep("" , length(dots))
+  unnamed <- which(given == "")
+  free <- setdiff(arguments , given)
+  n <- min(length(unnamed) , length(free))
+  given[unnamed[seq_len(n)]] <- free[seq_len(n)]
+  stats::setNames(dots , given)
+}
 
 ### quantiles, densities and relative thresholds ------------------------------
 

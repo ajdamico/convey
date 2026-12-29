@@ -66,6 +66,8 @@ Estimate the J-divergence measure of inequality and its decomposition into the i
 this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 
 This measure only allows for strictly positive variables.
+
+If the means of the groups are close, for the size of the sample, the inequality between groups is too high on average, because it cannot be negative and the random errors of the means add to it. Its standard error is too large too, and the confidence interval is not a test of equal means. In a simulation with two means 8\% apart, the estimates of samples of 2,000 people were 0.45 standard deviations too high, on average, and the mean of the estimated variances was 30\% larger than the variance of the estimates. With 10,000 people, it was 0.2 standard deviations and 7\%. Replicate-weighted designs have the same problem.
 }
 \section{Formulas}{
 
@@ -101,7 +103,7 @@ The attribute is a matrix with one row for each row of the design and one column
 
 The attribute \code{index} tells which row of the data each row of the matrix is. After \code{\link{convey_prep}}, it is the position of the row. In a design without \code{convey_prep}, whose domains may have only a part of the rows, it is the name of the row, which is its position only if the data were not sorted or filtered before the design was created. If the names are not numbers, it is the position in the design.
 
-The weighted mean of the recentered influence function is the estimate. For the Gini coefficient with the default estimator, \code{"osier"}, the difference is \eqn{1 / \hat{N}}. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
+The weighted mean of the recentered influence function is the estimate. For the Gini coefficient with the default estimator, \code{"osier"}, the difference is \eqn{1 / \hat{N}}. For quantiles, and measures that depend on one, such as the ones with a threshold relative to the median, the mean is close to the estimate but not equal, because the share of the population up to the estimated median is not exactly one half. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
 
 \code{\link{svyisq}} estimates a total, which grows with the population. Its influence function takes \eqn{\hat{N}} as known: \eqn{\hat{N} z_k - \hat{\theta}} in \code{"hampel"}, and \eqn{\hat{N} z_k} in \code{"rif"}.
 

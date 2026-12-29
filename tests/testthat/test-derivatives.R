@@ -27,7 +27,10 @@ test_that("linearized variables are derivatives of the estimates" , {
       gei.1 = function(formula , design , ...) svygei(formula , design , epsilon = 1 , ...) ,
       gei.2 = function(formula , design , ...) svygei(formula , design , epsilon = 2 , ...) ,
       geidec.0 = function(formula , design , ...) svygeidec(formula , ~ ag , design , epsilon = 0 , ...) ,
-      geidec.2 = function(formula , design , ...) svygeidec(formula , ~ ag , design , epsilon = 2 , ...)
+      geidec.2 = function(formula , design , ...) svygeidec(formula , ~ ag , design , epsilon = 2 , ...) ,
+      geidec.minus = function(formula , design , ...) svygeidec(formula , ~ ag , design , epsilon = -1 , ...) ,
+      fgtdec.half = function(formula , design , ...) svyfgtdec(formula , design , g = 2.5 , abs_thresh = 12000 , ...) ,
+      fgtdec.3 = function(formula , design , ...) svyfgtdec(formula , design , g = 3 , abs_thresh = 12000 , ...)
     )
   m <- c(m , other)
   smooth <- c(smooth , names(other))
@@ -229,5 +232,68 @@ test_that("other quantiles, and people exactly at the line, by hand" , {
       switch(name , svypoormed = m , svyrmpg = 1 - m / t , svyarpr = sum(b[y <= t]) / sum(b))
     })
     expect_equal(as.numeric(a$replicates) , as.numeric(hand) , info = name)
+  }
+})
+
+# the decompositions with a relative threshold, in a domain. t is the threshold and dt its
+# linearized variable, and the components come from totals of the poor
+test_that("components of the decompositions with a relative threshold, by hand" , {
+  d <- small_prepared()$linearized
+  s <- subset(d , age < 60)
+  y <- x$y
+  wf <- x$rb050
+  inside <- x$age < 60
+  w <- wf * inside
+  N <- sum(w)
+  o <- order(y)
+  q <- y[o][which(cumsum(wf[o]) / sum(wf) >= 0.5)[1]]
+  for (rule in c("N" , "robust")) for (type in c("relq" , "relm")) {
+    if (type == "relq") {
+      t <- 0.6 * q
+      dt <- -0.6 * ((y <= q) - 0.5) / (sum(wf) * density_by_hand(y , wf , q , rule))
+    } else {
+      t <- 0.6 * sum(wf * y) / sum(wf)
+      dt <- 0.6 * (y - t / 0.6) / sum(wf)
+    }
+    poor <- inside & y <= t
+    density <- density_by_hand(y[inside] , w[inside] , t , rule)
+    gap <- ifelse(poor , 1 - y / t , 0)
+    # the mean of h in the domain, and its linearized variable
+    mean_of <- function(h , slope) list(value = sum(w * h) / N , lin = inside * (h - sum(w * h) / N) / N + slope * dt)
+    H <- mean_of(1 * poor , density)
+    P1 <- mean_of(gap , sum((w * y)[poor]) / t ^ 2 / N)
+    compare <- function(a , b , info) {
+      info <- paste(type , rule , info)
+      expect_equal(as.numeric(coef(a)) , vapply(b , function(z) z$value , 0) , info = info)
+      for (i in seq_along(b)) expect_same_scale(as.numeric(attr(a , "linearized")[, i]) , b[[i]]$lin , info = paste(info , i))
+      # the people outside the domain count, because the threshold depends on them
+      lin <- vapply(b , function(z) z$lin , numeric(length(y)))
+      expect_equal(as.numeric(SE(a)) , as.numeric(SE(svytotal(lin , small_design()))) , info = info)
+    }
+
+    igr <- list(value = P1$value / H$value , lin = P1$lin / H$value - P1$value * H$lin / H$value ^ 2)
+    for (g in c(2 , 2.5 , 3)) {
+      Pg <- mean_of(gap ^ g , sum((w * g * (1 - y / t) ^ (g - 1) * y)[poor]) / t ^ 2 / N)
+      R <- Pg$value * H$value ^ (g - 1) / P1$value ^ g
+      E <- list(
+        value = (R - 1) / (g ^ 2 - g) ,
+        lin = R / (g ^ 2 - g) * (Pg$lin / Pg$value + (g - 1) * H$lin / H$value - g * P1$lin / P1$value)
+      )
+      a <- without_warning(svyfgtdec(~ y , s , g = g , type_thresh = type , bandwidth = rule , linearized = TRUE) , "experimental")
+      compare(a , list(Pg , H , P1 , igr , E) , paste("fgt" , g))
+    }
+
+    # the gap ratio is the logarithm of the line over the mean income of the poor
+    logs <- ifelse(poor , log(y) , 0)
+    A <- c(sum(w * poor) , sum(w * poor * y) , sum(w * logs))
+    W <- mean_of(ifelse(poor , log(t / y) , 0) , H$value / t)
+    dlogmean <- poor * (y / A[2] - 1 / A[1]) + N * density * (t / A[2] - 1 / A[1]) * dt
+    Q <- list(value = log(t * A[1] / A[2]) , lin = dt / t - dlogmean)
+    L <- list(
+      value = log(A[2] / A[1]) - A[3] / A[1] ,
+      lin = dlogmean - (logs - poor * A[3] / A[1]) / A[1] - N * density / A[1] * (log(t) - A[3] / A[1]) * dt
+    )
+    a <- without_warning(svywattsdec(~ y , s , type_thresh = type , bandwidth = rule , linearized = TRUE) , "experimental")
+    compare(a , list(W , H , Q , L) , "watts")
   }
 })

@@ -7,7 +7,7 @@
 #' @param type_thresh type of poverty threshold. If "abs" the threshold is fixed and given the value
 #' of abs_thresh; if "relq" it is given by percent times the quantile; if "relm" it is percent times the mean.
 #' @param abs_thresh poverty threshold if type_thresh is "abs". Either one value for everyone, or one value for each row of the design: a formula with a variable of the design, such as \code{abs_thresh = ~ z}, or a numeric vector. Use the formula when the thresholds vary by row, because the variable follows the rows of the design in domains. With \code{na.rm = TRUE}, rows with a missing threshold are dropped.
-#' @param g If g=2 estimates the average squared normalised poverty gap. This function is defined for g >= 2 only,
+#' @param g If g=2 estimates the average squared normalised poverty gap. The function is defined for \code{g >= 2}, which does not have to be an integer.
 #' @param percent the multiple of the quantile or mean used in the poverty threshold definition
 #' @param quantiles the quantile used in the poverty threshold definition
 #' @param thresh return the poverty threshold value
@@ -18,6 +18,7 @@
 #' @param return.if Which form of the linearized variable should be returned? \code{"none"}, \code{"linearized"}, \code{"influence"}, \code{"hampel"} (the influence function) or \code{"rif"} (the recentered influence function). See the section \emph{Linearized variables and influence functions}.
 #' @param bandwidth bandwidth of the estimated densities: \code{"N"} (the default), \code{"n"} or \code{"robust"}, which are the rules of \code{\link{h_fun}}, or a positive number, in the unit of the incomes. The rule \code{"robust"} is meant for incomes with a heavy upper tail. Only the default was matched with published results; the other options are experimental, and give a warning. It changes the standard errors of linearized designs, not the estimates.
 #' @param strict if \code{FALSE} (the default), people with incomes equal to the poverty threshold are poor. If \code{TRUE}, only the ones with incomes below it are. \code{strict = TRUE} is experimental, and gives a warning: it was not matched with a published result that depends on it.
+#' @param deff Return the design effect (see \code{survey::svymean})
 #' @param ... additional arguments. Currently not used.
 #'
 #'
@@ -36,16 +37,16 @@
 #' @inheritSection linearized_variables Incomes with many equal values
 #'
 #' @section Comparison with published results:
-#' The poverty gap ratio (\code{igr}) and the inequality among the poor (\code{gei(poor;epsilon=2)}) were computed from the FGT indices in Table 1 of Aristondo, Lasso De La Vega and Urrutia (2010), with the formulas above. They are equal to the components in that table for the four years, within the rounding.
+#' The income gap ratio (\code{igr}) and the inequality among the poor (\code{gei(poor;epsilon=2)}) were computed from the FGT indices in Table 1 of Aristondo, Lasso De La Vega and Urrutia (2010), with the formulas above. They are equal to the components in that table for the four years, within the rounding. So is the inequality for \code{g = 3}.
 #'
-#' That table has no standard errors. They were verified in two ways. First, the estimates and the standard errors of the five components are equal to the ones computed from \code{\link{svyfgt}}, with \code{g} equal to 0, 1 and 2, and the delta method on its linearized variables. This was done with absolute lines and with lines relative to the median and to the mean, in the full sample and in a domain. Second, in a simulation with 5,000 samples, the mean of the estimated variances was between 0.1\% below and 3.8\% above the variance of the estimates.
+#' That table has no standard errors. It has bootstrap confidence intervals of the FGT indices, which cannot be compared without the microdata. The standard errors were verified in two ways. First, the estimates and the standard errors of the five components are equal to the ones computed from \code{\link{svyfgt}}, with \code{g} equal to 0, 1 and 2, and the delta method on its linearized variables. This was done with absolute lines and with lines relative to the median and to the mean, in the full sample and in a domain. Second, in a simulation with 5,000 samples, the mean of the estimated variances was between 0.1\% below and 3.8\% above the variance of the estimates.
 #'
 #' @return Object of class "\code{cvystat}", with estimates for the FGT(g), FGT(0), FGT(1), income gap ratio and GEI(income gaps; epsilon = g) with a "\code{var}" attribute giving the variance-covariance matrix.
 #' A "\code{statistic}" attribute giving the name of the statistic.
 #'
 #' @author Guilherme Jacob, Djalma Pessoa and Anthony Damico
 #'
-#' @seealso \code{\link{svyfgt},\link{svyfgt},\link{svyfgt}}
+#' @seealso \code{\link{svyfgt}}
 #'
 #' @references Oihana Aristondo, Casilda Lasso de la Vega and Ana Urrutia (2010).
 #' A new multiplicative decomposition for the Foster-Greer-Thorbecke poverty indices.
@@ -133,22 +134,20 @@
 #' @export
 svyfgtdec <-
   function(formula, design, ...) {
-    if ('type_thresh' %in% names(list(...)) &&
-        !(list(...)[["type_thresh"]] %in% c('relq' , 'abs' , 'relm')))
+    dots <- name_arguments(list(...) , c("g" , "type_thresh"))
+
+    if ('type_thresh' %in% names(dots) &&
+        !(dots[["type_thresh"]] %in% c('relq' , 'abs' , 'relm')))
       stop('type_thresh= must be "relq" "relm" or "abs".  see ?svyfgt for more detail.')
 
-    if (!('g' %in% names(list(...))))
+    if (!('g' %in% names(dots)))
       stop("g= parameter must be specified")
 
-    if (!is.na(list(...)[["g"]]) &&
-        !(list(...)[["g"]] >= 2))
+    if (!is.na(dots[["g"]]) &&
+        !(dots[["g"]] >= 2))
       stop("this decomposition is defined for g >= 2 only.")
 
     check_one_variable(formula)
-
-    if ('deff' %in% names(list(...)) &&
-        list(...)[["deff"]])
-      stop("deff= not implemented.")
 
     UseMethod("svyfgtdec", design)
 
@@ -171,6 +170,7 @@ svyfgtdec.survey.design <-
            return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
            bandwidth = "N" ,
            strict = FALSE ,
+           deff = FALSE ,
            ...) {
     # check the arguments and the design
     return.if <- match.arg(return.if)
@@ -229,13 +229,17 @@ svyfgtdec.survey.design <-
         )
     variance[is.nan(variance)] <- NA
 
+    # compute deff
+    if (is.character(deff) || deff)
+      deff.estimate <- variance / srs_variance(lin , wf , replace = identical(deff , "replace"))
+
     # build result object
     rval <- as.vector(estimate)
     names(rval) <- labels
     attr(rval , "var") <- variance
     attr(rval , "statistic") <- paste0("fgt", g , " decomposition")
     if (thresh) attr(rval , "thresh") <- th$value
-    class(rval) <- c("cvystat" , "svystat" , "svrepstat")
+    class(rval) <- c("cvystat" , "svystat")
     if (linearized) attr(rval , "linearized") <- lin
     if (influence) attr(rval , "influence") <- lin * wf
     if (return.if != "none")
@@ -244,6 +248,7 @@ svyfgtdec.survey.design <-
       attr(rval , "index") <-
         if (is.null(design$full_weights)) row_numbers(design$variables)
         else as.numeric(seq_along(w))
+    if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
     rval
   }
@@ -265,6 +270,7 @@ svyfgtdec.svyrep.design <-
            return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
            bandwidth = "N" ,
            strict = FALSE ,
+           deff = FALSE ,
            ...) {
     # check the arguments and the design
     return.if <- match.arg(return.if)
@@ -314,19 +320,20 @@ svyfgtdec.svyrep.design <-
     labels <- fgtdec_labels(g)
 
     # compute variance. it is missing if a replicate cannot be computed
+    valid <- colSums(is.na(qq)) == 0 & !is.na(estimate)
     variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
-    if (!anyNA(qq))
-      variance[] <-
+    if (any(valid))
+      variance[valid , valid] <-
         survey::svrVar(
-          qq ,
+          qq[, valid , drop = FALSE] ,
           design$scale ,
           design$rscales ,
           mse = design$mse ,
-          coef = as.vector(estimate)
+          coef = as.vector(estimate)[valid]
         )
 
     # linearized variables, one column per estimate
-    if (linearized || return.if != "none") {
+    if (linearized || return.if != "none" || is.character(deff) || deff) {
       lin <- as.matrix(fgtdec_linearized(
         incvar , w , g ,
         relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design , bandwidth) ,
@@ -335,6 +342,10 @@ svyfgtdec.svyrep.design <-
       lin[wf == 0 , ] <- 0
       dimnames(lin) <- list(rownames(design$variables) , labels)
     }
+
+    # compute deff
+    if (is.character(deff) || deff)
+      deff.estimate <- variance / srs_variance(lin , wf , replace = identical(deff , "replace"))
 
     # build result object
     rval <- as.vector(estimate)
@@ -360,6 +371,9 @@ svyfgtdec.svyrep.design <-
       rval <- list(mean = rval , replicates = qq)
       class(rval) <- c("cvystat" , "svrepstat" , "svystat")
     }
+
+    # add design effect estimate
+    if (is.character(deff) || deff) attr(rval , "deff") <- deff.estimate
 
     rval
   }

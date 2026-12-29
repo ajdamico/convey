@@ -24,7 +24,9 @@ test_that("svyfgtdec: Aristondo, Lasso de la Vega and Urrutia (2010), table 1" ,
       P1 = c(0.0522 , 0.0455 , 0.0377 , 0.0274) ,
       P2 = c(0.0213 , 0.0187 , 0.0144 , 0.0093) ,
       gap = c(0.277 , 0.268 , 0.242 , 0.218) ,
-      inequality = c(0.239 , 0.268 , 0.290 , 0.280)
+      inequality = c(0.239 , 0.268 , 0.290 , 0.280) ,
+      P3 = c(0.0106 , 0.0094 , 0.0069 , 0.0040) ,
+      inequality3 = c(0.277 , 0.315 , 0.352 , 0.341)
     )
   for (i in seq_len(nrow(table1))) {
     p <- table1[i ,]
@@ -39,6 +41,19 @@ test_that("svyfgtdec: Aristondo, Lasso de la Vega and Urrutia (2010), table 1" ,
     expect_equal(a[4] , p$gap , tolerance = 0.001 / p$gap)
     # the rounding of the totals changes this one by up to 0.005
     expect_lt(abs(a[5] - p$inequality) , 0.005)
+
+    # g = 3: two groups of the same size, whose mean gap and mean cubed gap are the ones of the table
+    s <- sqrt((p$P3 / p$H - m ^ 3) / (3 * m))
+    x <- data.frame(y = c(100 * (1 - m - s) , 100 * (1 - m + s) , 500) , w = 1e5 * c(p$H / 2 , p$H / 2 , 1 - p$H))
+    a <- as.numeric(coef(quiet(svyfgtdec(~ y , svydesign(~ 1 , weights = ~ w , data = x) , g = 3 , abs_thresh = 100))))
+    expect_equal(a[1:3] , c(p$P3 , p$H , p$P1))
+    # the values that the rounding of the three totals allows
+    half <- expand.grid(H = c(-1 , 1) * 5e-4 , P1 = c(-1 , 1) * 5e-5 , P3 = c(-1 , 1) * 5e-5)
+    limits <- ((p$P3 + half$P3) * (p$H + half$H) ^ 2 / (p$P1 + half$P1) ^ 3 - 1) / 6
+    expect_gt(p$inequality3 , min(limits) - 5e-4)
+    expect_lt(p$inequality3 , max(limits) + 5e-4)
+    expect_gt(a[5] , min(limits))
+    expect_lt(a[5] , max(limits))
   }
 })
 

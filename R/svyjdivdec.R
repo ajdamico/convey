@@ -17,6 +17,8 @@
 #'
 #' This measure only allows for strictly positive variables.
 #'
+#' If the means of the groups are close, for the size of the sample, the inequality between groups is too high on average, because it cannot be negative and the random errors of the means add to it. Its standard error is too large too, and the confidence interval is not a test of equal means. In a simulation with two means 8\% apart, the estimates of samples of 2,000 people were 0.45 standard deviations too high, on average, and the mean of the estimated variances was 30\% larger than the variance of the estimates. With 10,000 people, it was 0.2 standard deviations and 7\%. Replicate-weighted designs have the same problem.
+#'
 #' @section Formulas:
 #' Let \eqn{\hat{J}} be the J-divergence of the domain and \eqn{z_k} its linearized variable, both given in \code{\link{svyjdiv}}. For each group \eqn{g}, let \eqn{\hat{I}_{0 g}} and \eqn{\hat{I}_{1 g}} be the generalized entropy indices of the people of the group with parameters 0 and 1, \eqn{z_{k g}^{0}} and \eqn{z_{k g}^{1}} their linearized variables (see \code{\link{svygei}}), \eqn{\hat{p}_g} the share of the group in the population, \eqn{\hat{s}_g} its share in the total income, and \eqn{z_{k g}^{p}} and \eqn{z_{k g}^{s}} the linearized variables of these two ratios. The components are
 #' \deqn{\hat{J}_{W} = \sum_g ( \hat{p}_g \hat{I}_{0 g} + \hat{s}_g \hat{I}_{1 g} )}
@@ -255,10 +257,12 @@ svyjdivdec.svyrep.design <-
     ComputeJdivdec <- function(w , ind.rows) {
       ttl <- CalcJDiv(y , w , score)
       y[w == 0] <- 0
+      # a group can have nobody in a replicate
+      ind.rows <- ind.rows[, colSums(ind.rows * (w != 0)) > 0 , drop = FALSE]
       N.g <- colSums(ind.rows * w)
       # ratio of the mean of each group to the overall mean
       r.g <- (colSums(ind.rows * w * y) / N.g) / (sum(y * w) / sum(w))
-      btw <- sum((N.g / sum(w)) * (r.g - 1) * log(r.g))
+      btw <- sum(N.g * (r.g - 1) * log(r.g)) / sum(w)
       c(ttl , ttl - btw , btw)
     }
 
@@ -269,16 +273,17 @@ svyjdivdec.svyrep.design <-
     # name of each estimate
     labels <- c("total" , "within" , "between")
 
-    # compute variance. it is missing if less than two replicates can be computed
+    # compute variance. it is missing if a replicate cannot be computed
+    valid <- colSums(is.na(qq)) == 0 & !is.na(estimate)
     variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
-    if (sum(stats::complete.cases(qq)) > 1)
-      variance[] <-
+    if (any(valid))
+      variance[valid , valid] <-
         survey::svrVar(
-          qq ,
+          qq[, valid , drop = FALSE] ,
           design$scale ,
           design$rscales ,
           mse = design$mse ,
-          coef = as.vector(estimate)
+          coef = as.vector(estimate)[valid]
         )
 
     # linearized variables, one column per estimate
@@ -346,7 +351,7 @@ jdivdec_linearized <- function(y , w , ind) {
   # the population (epsilon = 0) and in the total income (epsilon = 1)
   N <- sum(w)
   Y <- sum(w * y)
-  wtn <- 0
+  wtn <- if (ncol(ind) == 0) NA_real_ else 0
   within.lin <- rep(0 , length(y))
   for (g in seq_len(ncol(ind))) {
     wi <- ind[, g] * w

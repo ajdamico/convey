@@ -145,9 +145,11 @@
 #'
 #' @export
 svywatts <-
-  function(formula, design,  ...) {
-    if ('type_thresh' %in% names(list(...)) &&
-        !(list(...)[["type_thresh"]] %in% c('relq' , 'abs' , 'relm')))
+  function(formula, design, ...) {
+    dots <- name_arguments(list(...) , "type_thresh")
+
+    if ('type_thresh' %in% names(dots) &&
+        !(dots[["type_thresh"]] %in% c('relq' , 'abs' , 'relm')))
       stop('type_thresh= must be "relq" "relm" or "abs".  see ?svywatts for more detail.')
 
     check_variables(formula)

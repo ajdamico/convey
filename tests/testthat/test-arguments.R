@@ -73,3 +73,20 @@ test_that("return.replicates of the decompositions keeps its position" , {
     expect_null(attr(results[[name]] , "linearized") , info = name)
   }
 })
+
+test_that("arguments given by position" , {
+  for (d in small_prepared()[c("linearized" , "replicates")]) {
+    expect_same_estimates(svyfgt(~ y , d , 1 , "abs" , 9000) , svyfgt(~ y , d , g = 1 , abs_thresh = 9000))
+    expect_same_estimates(svyfgtdec(~ y , d , 2 , abs_thresh = 9000) , svyfgtdec(~ y , d , g = 2 , abs_thresh = 9000))
+    expect_same_estimates(svyrich(~ y , d , "Cha" , 1 , abs_thresh = 25000) , svyrich(~ y , d , g = 1 , type_measure = "Cha" , abs_thresh = 25000))
+    expect_same_estimates(svyrich(~ y , d , 1 , type_measure = "Cha" , abs_thresh = 25000) , svyrich(~ y , d , g = 1 , type_measure = "Cha" , abs_thresh = 25000))
+    expect_same_estimates(svywatts(~ y , d , "abs" , 9000) , svywatts(~ y , d , abs_thresh = 9000))
+    # and they are checked too
+    expect_error(svyfgt(~ y , d , 1.5 , abs_thresh = 9000) , "g= must be an integer")
+    expect_error(svyfgtdec(~ y , d , 1 , abs_thresh = 9000) , "g >= 2 only")
+    expect_error(svyrich(~ y , d , "Cha" , 0 , abs_thresh = 9000) , "g > 0 only")
+    expect_error(svyrich(~ y , d , "other" , 1 , abs_thresh = 9000) , "type_measure= must be")
+    for (f in list(svywatts , svywattsdec)) expect_error(f(~ y , d , "other") , "type_thresh= must be")
+    expect_error(svyfgtdec(~ y , d , 2 , "other") , "type_thresh= must be")
+  }
+})

@@ -160,40 +160,42 @@
 #' @export
 svyrich <-
   function(formula, design, ...) {
-    if (!('g' %in% names(list(...))))
+    dots <- name_arguments(list(...) , c("type_measure" , "g" , "type_thresh"))
+
+    if (!('g' %in% names(dots)))
       stop("g= parameter must be specified")
 
-    if (!('type_measure' %in% names(list(...))))
+    if (!('type_measure' %in% names(dots)))
       stop("type_measure= parameter must be specified")
 
-    if ('type_measure' %in% names(list(...)) &&
-        !(list(...)[["type_measure"]] %in% c('Cha' , 'FGTT1' , 'FGTT2')))
+    if ('type_measure' %in% names(dots) &&
+        !(dots[["type_measure"]] %in% c('Cha' , 'FGTT1' , 'FGTT2')))
       stop('type_measure= must be "Cha", "FGTT1" or "FGTT2". See ?svyrich for more detail.')
 
-    if ('type_measure' %in% names(list(...)) &&
-        (list(...)[["type_measure"]] == 'Cha') &&
-        (list(...)[["g"]] <= 0))
+    if ('type_measure' %in% names(dots) &&
+        (dots[["type_measure"]] == 'Cha') &&
+        (dots[["g"]] <= 0))
       stop('type_measure="Cha" is defined for g > 0 only.')
 
-    if ('type_measure' %in% names(list(...)) &&
-        (list(...)[["type_measure"]] == 'FGTT1') &&
-        ((list(...)[["g"]] > 1) |
-         (list(...)[["g"]] < 0)))
+    if ('type_measure' %in% names(dots) &&
+        (dots[["type_measure"]] == 'FGTT1') &&
+        ((dots[["g"]] > 1) |
+         (dots[["g"]] < 0)))
       stop('type_measure="FGTT1" is defined for 0 <= g <= 1 only.')
 
-    if ('type_measure' %in% names(list(...)) &&
-        (list(...)[["type_measure"]] == 'FGTT2') &&
-        (list(...)[["g"]] <= 1))
+    if ('type_measure' %in% names(dots) &&
+        (dots[["type_measure"]] == 'FGTT2') &&
+        (dots[["g"]] <= 1))
       stop('type_measure="FGTT2" is defined for g > 1 only.')
 
-    if ('type_measure' %in% names(list(...)) &&
-        (list(...)[["type_measure"]] == 'FGTT2'))
+    if ('type_measure' %in% names(dots) &&
+        (dots[["type_measure"]] == 'FGTT2'))
       warning(
         'Brzezinski (2014) warns about poor inferential performance for convex richness measures. See ?svyrich for reference.'
       )
 
-    if ('type_thresh' %in% names(list(...)) &&
-        !(list(...)[["type_thresh"]] %in% c('relq' , 'abs' , 'relm')))
+    if ('type_thresh' %in% names(dots) &&
+        !(dots[["type_thresh"]] %in% c('relq' , 'abs' , 'relm')))
       stop('type_thresh= must be "relq", "relm" or "abs". See ?svyrich for more detail.')
 
     check_variables(formula)

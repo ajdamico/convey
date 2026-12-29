@@ -24,6 +24,7 @@ svyfgtdec(formula, design, ...)
   return.if = c("none", "linearized", "influence", "hampel", "rif"),
   bandwidth = "N",
   strict = FALSE,
+  deff = FALSE,
   ...
 )
 
@@ -42,6 +43,7 @@ svyfgtdec(formula, design, ...)
   return.if = c("none", "linearized", "influence", "hampel", "rif"),
   bandwidth = "N",
   strict = FALSE,
+  deff = FALSE,
   ...
 )
 
@@ -54,7 +56,7 @@ svyfgtdec(formula, design, ...)
 
 \item{...}{additional arguments. Currently not used.}
 
-\item{g}{If g=2 estimates the average squared normalised poverty gap. This function is defined for g >= 2 only,}
+\item{g}{If g=2 estimates the average squared normalised poverty gap. The function is defined for \code{g >= 2}, which does not have to be an integer.}
 
 \item{type_thresh}{type of poverty threshold. If "abs" the threshold is fixed and given the value
 of abs_thresh; if "relq" it is given by percent times the quantile; if "relm" it is percent times the mean.}
@@ -78,6 +80,8 @@ of abs_thresh; if "relq" it is given by percent times the quantile; if "relm" it
 \item{bandwidth}{bandwidth of the estimated densities: \code{"N"} (the default), \code{"n"} or \code{"robust"}, which are the rules of \code{\link{h_fun}}, or a positive number, in the unit of the incomes. The rule \code{"robust"} is meant for incomes with a heavy upper tail. Only the default was matched with published results; the other options are experimental, and give a warning. It changes the standard errors of linearized designs, not the estimates.}
 
 \item{strict}{if \code{FALSE} (the default), people with incomes equal to the poverty threshold are poor. If \code{TRUE}, only the ones with incomes below it are. \code{strict = TRUE} is experimental, and gives a warning: it was not matched with a published result that depends on it.}
+
+\item{deff}{Return the design effect (see \code{survey::svymean})}
 
 \item{return.replicates}{Return the replicate estimates?}
 }
@@ -104,9 +108,9 @@ People with incomes equal to the threshold are poor in all the components, unles
 
 \section{Comparison with published results}{
 
-The poverty gap ratio (\code{igr}) and the inequality among the poor (\code{gei(poor;epsilon=2)}) were computed from the FGT indices in Table 1 of Aristondo, Lasso De La Vega and Urrutia (2010), with the formulas above. They are equal to the components in that table for the four years, within the rounding.
+The income gap ratio (\code{igr}) and the inequality among the poor (\code{gei(poor;epsilon=2)}) were computed from the FGT indices in Table 1 of Aristondo, Lasso De La Vega and Urrutia (2010), with the formulas above. They are equal to the components in that table for the four years, within the rounding. So is the inequality for \code{g = 3}.
 
-That table has no standard errors. They were verified in two ways. First, the estimates and the standard errors of the five components are equal to the ones computed from \code{\link{svyfgt}}, with \code{g} equal to 0, 1 and 2, and the delta method on its linearized variables. This was done with absolute lines and with lines relative to the median and to the mean, in the full sample and in a domain. Second, in a simulation with 5,000 samples, the mean of the estimated variances was between 0.1\% below and 3.8\% above the variance of the estimates.
+That table has no standard errors. It has bootstrap confidence intervals of the FGT indices, which cannot be compared without the microdata. The standard errors were verified in two ways. First, the estimates and the standard errors of the five components are equal to the ones computed from \code{\link{svyfgt}}, with \code{g} equal to 0, 1 and 2, and the delta method on its linearized variables. This was done with absolute lines and with lines relative to the median and to the mean, in the full sample and in a domain. Second, in a simulation with 5,000 samples, the mean of the estimated variances was between 0.1\% below and 3.8\% above the variance of the estimates.
 }
 
 \section{Linearized variables and influence functions}{
@@ -126,7 +130,7 @@ The attribute is a matrix with one row for each row of the design and one column
 
 The attribute \code{index} tells which row of the data each row of the matrix is. After \code{\link{convey_prep}}, it is the position of the row. In a design without \code{convey_prep}, whose domains may have only a part of the rows, it is the name of the row, which is its position only if the data were not sorted or filtered before the design was created. If the names are not numbers, it is the position in the design.
 
-The weighted mean of the recentered influence function is the estimate. For the Gini coefficient with the default estimator, \code{"osier"}, the difference is \eqn{1 / \hat{N}}. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
+The weighted mean of the recentered influence function is the estimate. For the Gini coefficient with the default estimator, \code{"osier"}, the difference is \eqn{1 / \hat{N}}. For quantiles, and measures that depend on one, such as the ones with a threshold relative to the median, the mean is close to the estimate but not equal, because the share of the population up to the estimated median is not exactly one half. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
 
 \code{\link{svyisq}} estimates a total, which grows with the population. Its influence function takes \eqn{\hat{N}} as known: \eqn{\hat{N} z_k - \hat{\theta}} in \code{"hampel"}, and \eqn{\hat{N} z_k} in \code{"rif"}.
 
@@ -223,7 +227,7 @@ linearization and residual techniques. Survey Methodology, 25, 193-203,
 URL \url{https://www150.statcan.gc.ca/n1/en/catalogue/12-001-X19990024882}.
 }
 \seealso{
-\code{\link{svyfgt},\link{svyfgt},\link{svyfgt}}
+\code{\link{svyfgt}}
 }
 \author{
 Guilherme Jacob, Djalma Pessoa and Anthony Damico
