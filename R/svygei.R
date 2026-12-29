@@ -43,7 +43,7 @@
 #' URL \url{https://www.diw.de/documents/publikationen/73/diw_01.c.40394.de/dp345.pdf}.
 #' @keywords survey
 #'
-#' @examples
+#' @examplesIf requireNamespace("laeken", quietly = TRUE)
 #' library(survey)
 #' library(laeken)
 #' data(eusilc) ; names( eusilc ) <- tolower( names( eusilc ) )

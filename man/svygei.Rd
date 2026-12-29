@@ -104,6 +104,7 @@ The weighted mean of the recentered influence function is the estimate. For the 
 }
 
 \examples{
+\dontshow{if (requireNamespace("laeken", quietly = TRUE)) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}
 library(survey)
 library(laeken)
 data(eusilc) ; names( eusilc ) <- tolower( names( eusilc ) )
@@ -190,7 +191,7 @@ dbRemoveTable( conn , 'eusilc' )
 dbDisconnect( conn , shutdown = TRUE )
 
 }
-
+\dontshow{\}) # examplesIf}
 }
 \references{
 Matti Langel (2012). Measuring inequality in finite population sampling.

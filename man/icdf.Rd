@@ -24,6 +24,7 @@ Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribut
 Computes the linearized variable of the cdf function in a point.
 }
 \examples{
+\dontshow{if (requireNamespace("laeken", quietly = TRUE)) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}
 library(laeken)
 data(eusilc) ; names( eusilc ) <- tolower( names( eusilc ) )
 library(survey)
@@ -33,6 +34,7 @@ icdf(~eqincome, design=des_eusilc, 10000 )
 # linearized design using a variable with missings
 icdf( ~ py010n , design = des_eusilc, 10000 )
 icdf( ~ py010n , design = des_eusilc , 10000, na.rm = TRUE )
+\dontshow{\}) # examplesIf}
 }
 \references{
 Guillaume Osier (2009). Variance estimation for complex indicators

@@ -29,6 +29,7 @@ A function of convey written for \code{summarise}, as in the vignette \code{"ext
 }
 
 \examples{
+\dontshow{if (requireNamespace("laeken", quietly = TRUE)) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}
 library(survey)
 library(laeken)
 data(eusilc) ; names( eusilc ) <- tolower( names( eusilc ) )
@@ -53,6 +54,7 @@ count_rows( sub_con )
 
 # unless the domain is given as a design of the survey package
 count_rows( sub_con[, , drop = TRUE ] )
+\dontshow{\}) # examplesIf}
 }
 \seealso{
 \code{\link{convey_prep}}, \code{\link{subset.convey.design}}, \code{\link{svyby.convey.design}}

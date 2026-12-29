@@ -43,7 +43,7 @@
 #'
 #' @keywords survey
 #'
-#' @examples
+#' @examplesIf requireNamespace("laeken", quietly = TRUE)
 #' library(survey)
 #' library(laeken)
 #' data(eusilc) ; names( eusilc ) <- tolower( names( eusilc ) )

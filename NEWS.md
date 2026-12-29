@@ -14,6 +14,7 @@ This version brings several variables to `svylorenz()`. No estimate or standard 
 ## Documentation
 
 * The descriptions of `svywatts()`, `svyjdivdec()` and `svypoormed()`, which were the ones of other measures, and the one of `svyqsr()`, which was cut at a percent sign, are corrected. The page of `svyafc()` explains the difference between the variance of the index and equation 8.11 of Alkire and others (2015).
+* The examples of the help pages run only if the `laeken` package, whose data they use, is installed. Before, without it, they stopped with an error in `R CMD check`.
 
 ## Tests
 

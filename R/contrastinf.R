@@ -17,7 +17,7 @@
 #' ISSN 1864-3361, URL \url{https://ojs.ub.uni-konstanz.de/srm/article/view/369}.
 #'
 #'
-#' @examples
+#' @examplesIf requireNamespace("laeken", quietly = TRUE)
 #' library(survey)
 #' library(laeken)
 #' data(eusilc) ; names( eusilc ) <- tolower( names( eusilc ) )

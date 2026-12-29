@@ -21,6 +21,7 @@ Generalized linearization of a smooth function of survey statistics
 The call must use function that \code{deriv} knows how to differentiate. It allows to compute the linearized variable of a complex indicator from the linearized variables of simpler component variables, avoiding the formal derivatives calculations.
 }
 \examples{
+\dontshow{if (requireNamespace("laeken", quietly = TRUE)) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}
 library(survey)
 library(laeken)
 data(eusilc) ; names( eusilc ) <- tolower( names( eusilc ) )
@@ -70,7 +71,7 @@ lin_Lor <- contrastinf( quote(SI/TOT), list_all)
 lin_Lor$value
 # se estimate
 SE(svytotal(lin_Lor$lin,des_eusilc))
-
+\dontshow{\}) # examplesIf}
 }
 \references{
 Guillaume Osier (2009). Variance estimation for complex indicators

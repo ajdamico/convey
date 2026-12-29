@@ -21,7 +21,7 @@
 #'
 #' @keywords survey
 #'
-#' @examples
+#' @examplesIf requireNamespace("laeken", quietly = TRUE)
 #'
 #' library(survey)
 #' library(laeken)
@@ -173,7 +173,7 @@ zero_weights <- function(design , rows) {
 #'
 #' @keywords survey
 #'
-#' @examples
+#' @examplesIf requireNamespace("laeken", quietly = TRUE)
 #' library(survey)
 #' library(laeken)
 #' data(eusilc) ; names( eusilc ) <- tolower( names( eusilc ) )
@@ -372,7 +372,7 @@ load_variables <- function(design , ...) {
 #'
 #' @keywords survey
 #'
-#' @examples
+#' @examplesIf requireNamespace("laeken", quietly = TRUE)
 #' library(survey)
 #' library(laeken)
 #' data(eusilc) ; names( eusilc ) <- tolower( names( eusilc ) )

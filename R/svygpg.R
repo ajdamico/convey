@@ -40,7 +40,7 @@
 #'
 #' @keywords survey
 #'
-#' @examples
+#' @examplesIf requireNamespace("laeken", quietly = TRUE)
 #' library(laeken)
 #' library(survey)
 #' data(ses)

@@ -88,7 +88,7 @@ h_fun <- function(incvar, w, rule = "N") {
 #' @author Djalma Pessoa and Anthony Damico
 #'
 #' @keywords survey
-#' @examples
+#' @examplesIf requireNamespace("laeken", quietly = TRUE)
 #' library(laeken)
 #' data(eusilc) ; names( eusilc ) <- tolower( names( eusilc ) )
 #' library(survey)
@@ -143,7 +143,7 @@ densfun <-
 #' URL \url{https://www150.statcan.gc.ca/n1/en/catalogue/12-001-X19990024882}.
 #'
 #' @keywords survey
-#' @examples
+#' @examplesIf requireNamespace("laeken", quietly = TRUE)
 #' library(laeken)
 #' data(eusilc) ; names( eusilc ) <- tolower( names( eusilc ) )
 #' library(survey)

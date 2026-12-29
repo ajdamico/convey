@@ -51,6 +51,7 @@ The functions of this package reproduce published values, or have estimators and
 }
 
 \examples{
+\dontshow{if (requireNamespace("laeken", quietly = TRUE)) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}
 library(survey)
 library(laeken)
 data(eusilc) ; names( eusilc ) <- tolower( names( eusilc ) )
@@ -73,7 +74,7 @@ summary( svyglm( rif ~ rb090 + age , des_eusilc ) )
 ginis <- svygini( ~ eqincome + py010n , des_eusilc , na.rm = TRUE )
 ginis
 svycontrast( ginis , c( eqincome = 1 , py010n = -1 ) )
-
+\dontshow{\}) # examplesIf}
 }
 \references{
 Jean-Claude Deville (1999). Variance estimation for complex statistics and estimators:

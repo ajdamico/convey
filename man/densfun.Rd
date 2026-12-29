@@ -28,6 +28,7 @@ the value of the derivative at \code{x}
 computes the derivative of a function in a point using kernel estimation
 }
 \examples{
+\dontshow{if (requireNamespace("laeken", quietly = TRUE)) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}
 library(laeken)
 data(eusilc) ; names( eusilc ) <- tolower( names( eusilc ) )
 library(survey)
@@ -37,7 +38,7 @@ densfun (~eqincome, design=des_eusilc, 10000, FUN="F" )
 # linearized design using a variable with missings
 densfun ( ~ py010n , design = des_eusilc, 10000, FUN="F" )
 densfun ( ~ py010n , design = des_eusilc , 10000,FUN="F", na.rm = TRUE )
-
+\dontshow{\}) # examplesIf}
 }
 \author{
 Djalma Pessoa and Anthony Damico

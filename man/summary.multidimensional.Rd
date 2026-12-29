@@ -59,6 +59,7 @@ With \code{type = "missing"}, the table has the number of people in the sample w
 With \code{type = "overlap"}, there is one row for each pair of dimensions, with the share of the population deprived in both, among the ones with both values known, and the overlap: that share divided by the smaller of the two deprivation rates (Alkire and others, 2015, equation 7.2). An overlap of 1 means that everyone deprived in the rarer dimension is also deprived in the other, so the two may count the same deprivation twice.
 }
 \examples{
+\dontshow{if (requireNamespace("laeken", quietly = TRUE)) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}
 library(survey)
 library(laeken)
 data(eusilc) ; names( eusilc ) <- tolower( names( eusilc ) )
@@ -81,7 +82,7 @@ summary( md , des_eusilc , by = ~ rb090 )
 summary( md , des_eusilc , type = "dimensions" )
 summary( md , des_eusilc , type = "missing" )
 summary( md , des_eusilc , type = "overlap" , plot = TRUE )
-
+\dontshow{\}) # examplesIf}
 }
 \references{
 Sabina Alkire, James Foster, Suman Seth, Maria Emma Santos, Jose Manuel Roche and Paola Ballon (2015).

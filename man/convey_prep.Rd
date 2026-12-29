@@ -25,6 +25,7 @@ After \code{convey_prep}, a domain is defined by its weights: \code{subset} keep
 If the replicate weights of the design already include the sampling weights (\code{combined.weights = TRUE}), they are divided by the sampling weights, and the design is stored with \code{combined.weights = FALSE}. The estimates and the variances are the same. Rows with a sampling weight of zero get replicate weights of zero.
 }
 \examples{
+\dontshow{if (requireNamespace("laeken", quietly = TRUE)) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}
 
 library(survey)
 library(laeken)
@@ -53,7 +54,7 @@ sub_eusilc <- convey_prep( sub_eusilc )
 # in the design, and the poverty threshold is not the one of the whole population
 svyarpr( ~ eqincome , sub_eusilc )
 # # # end of INCORRECT usage example # # #
-
+\dontshow{\}) # examplesIf}
 }
 \seealso{
 \code{\link{subset.convey.design}}, \code{\link{svyby.convey.design}}, \code{\link{convey_and_survey}}

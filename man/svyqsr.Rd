@@ -125,6 +125,7 @@ The weighted mean of the recentered influence function is the estimate. For the 
 }
 
 \examples{
+\dontshow{if (requireNamespace("laeken", quietly = TRUE)) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}
 
 library(survey)
 library(laeken)
@@ -177,7 +178,7 @@ dbRemoveTable( conn , 'eusilc' )
 dbDisconnect( conn , shutdown = TRUE )
 
 }
-
+\dontshow{\}) # examplesIf}
 }
 \references{
 Guillaume Osier (2009). Variance estimation for complex indicators

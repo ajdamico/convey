@@ -51,6 +51,7 @@ With \code{thresh = TRUE}, which \code{\link{svyfgt}}, \code{\link{svyfgtdec}}, 
 If \code{FUN} is a function of the survey package, such as \code{\link[survey]{svymean}}, the result is the one of \code{\link[survey]{svyby}} (see \code{\link{convey_and_survey}}).
 }
 \examples{
+\dontshow{if (requireNamespace("laeken", quietly = TRUE)) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}
 library(survey)
 library(laeken)
 data(eusilc) ; names( eusilc ) <- tolower( names( eusilc ) )
@@ -69,7 +70,7 @@ svycontrast( arpr_sex , c( male = -1 , female = 1 ) )
 gap_sex <-
   svyby( ~ eqincome , ~ rb090 , des_eusilc , svyfgt , g = 1 , type_thresh = "relq" , thresh = TRUE )
 attr( gap_sex , "thresh" )
-
+\dontshow{\}) # examplesIf}
 }
 \seealso{
 \code{\link[survey]{svyby}}, \code{\link{convey_prep}}, \code{\link{subset.convey.design}}

@@ -40,6 +40,7 @@ The estimators of the \code{survey} package, such as \code{\link[survey]{svymean
 With \code{drop = TRUE}, \code{[} returns the design that the \code{survey} package would have for the domain, for use outside the convey package. Its rows are the ones that the \code{[} of the \code{survey} package keeps: only the domain in most designs, and all the rows, with a weight of zero outside the domain, in calibrated and in some other linearized designs. \code{x[, , drop = TRUE]} does it for a domain that was already selected. To use a relative poverty or richness threshold on the result, run \code{\link{convey_prep}} again: the domain is then the whole population of the threshold.
 }
 \examples{
+\dontshow{if (requireNamespace("laeken", quietly = TRUE)) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}
 library(survey)
 library(laeken)
 data(eusilc) ; names( eusilc ) <- tolower( names( eusilc ) )
@@ -62,7 +63,7 @@ svymean( ~ eqincome , sub_eusilc )
 
 # the domain as a design of the survey package
 sub_eusilc[, , drop = TRUE ]
-
+\dontshow{\}) # examplesIf}
 }
 \seealso{
 \code{\link{convey_prep}}, \code{\link{svyby.convey.design}}, \code{\link{convey_and_survey}}
