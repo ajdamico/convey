@@ -36,6 +36,8 @@ test_that("measures that need positive incomes" , {
     z <- update(z , y0 = ifelse(seq_along(y) == 1 , 0 , y))
     for (name in c("jdivdec" , "watts.abs"))
       expect_error(measures()[[name]](~ y0 , z) , "positive" , info = name)
+    for (f in list(svyatk , svygei , svyjdiv))
+      expect_error(f(~ y0 , z) , "strictly positive")
   }
 })
 

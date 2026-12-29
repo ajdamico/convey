@@ -20,7 +20,7 @@ This version brings several variables to `svylorenz()`. No estimate or standard 
 
 ## Tests
 
-* `test-svylorenz.R` compares the curves of two variables with the ones of separate calls, and the standard error of their difference with a calculation by hand. `test-arguments.R` and `test-several-variables.R` do not expect an error from `svylorenz()` with two variables anymore. `test-arguments.R` also checks the position of `return.replicates` in the two decompositions.
+* `test-svylorenz.R` compares the curves of two variables with the ones of separate calls, and the standard error of their difference with a calculation by hand. `test-arguments.R` and `test-several-variables.R` do not expect an error from `svylorenz()` with two variables anymore. `test-arguments.R` also checks the position of `return.replicates` in the two decompositions, and that `svyatk()`, `svygei()` and `svyjdiv()` do not accept incomes of zero.
 
 # convey 2.1.0
 
