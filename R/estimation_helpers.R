@@ -321,6 +321,17 @@ linearized_variance <- function(x , design) {
   x <- as.matrix(x)
   class(design) <- setdiff(class(design) , "convey.domains")
 
+  # svyrecvar() does not read the joint probabilities of these designs, and svytotal() does.
+  # it multiplies the variable by the weights.
+  if (inherits(design , "pps")) {
+    w <- full_sample_weights(design)
+    class(design) <- setdiff(class(design) , c("convey.design" , "DBIsvydesign"))
+    design$prob <- 1 / w
+    z <- x / w
+    z[w == 0 ,] <- 0
+    return(unname(as.matrix(stats::vcov(survey::svytotal(z , design)))))
+  }
+
   # if the estimates depend only on people in the domain, the variance is the one of the
   # domain in the survey package. it is equal to the one with all the rows, except if a
   # stratum has only one cluster, in the design or in the domain.

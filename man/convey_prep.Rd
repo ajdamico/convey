@@ -26,7 +26,7 @@ If a stratum has only one cluster, the options \code{survey.lonely.psu} and \cod
 
 Designs with two or more phases, such as the ones of \code{\link[survey]{twophase}}, are not supported.
 
-In designs with joint inclusion probabilities, which are the ones that \code{\link[survey]{svydesign}} creates with \code{pps = "overton"} or with \code{ppsmat}, \code{HR} or \code{poisson_sampling} in this argument, the estimates are right, but the standard errors of the functions of this package do not use the joint probabilities, and can be wrong. The ones of the survey package, such as \code{\link[survey]{svymean}}, use them. Designs with \code{pps = "brewer"} do not have this problem.
+In designs with joint inclusion probabilities, which are the ones that \code{\link[survey]{svydesign}} creates with \code{pps = "overton"} or with \code{ppsmat}, \code{HR} or \code{poisson_sampling} in this argument, the standard errors use these probabilities. If the data are in a database, \code{\link[survey]{svydesign}} ignores the argument \code{pps}, and does not say it, so the standard errors of this package and of the survey package do not use them, and can be wrong.
 
 If the replicate weights of the design already include the sampling weights (\code{combined.weights = TRUE}), they are divided by the sampling weights, and the design is stored with \code{combined.weights = FALSE}. The estimates and the variances are the same. Rows with a sampling weight of zero get replicate weights of zero.
 }

@@ -123,6 +123,81 @@ test_that("strata with only one cluster, outside or inside a domain" , {
   }
 })
 
+test_that("joint probabilities of designs with unequal probabilities (pps)" , {
+  # a stratified sample without replacement, with the joint probabilities by hand
+  x <- small_data()
+  x <- x[x$db040 %in% c("Tyrol" , "Styria" , "Vienna") ,]
+  x <- x[order(x$db040) ,][1:240 ,]
+  x$h <- rep(1:3 , c(40 , 80 , 120))
+  x$g <- rep(c("a" , "b" , "b") , 80)
+  n <- c(40 , 80 , 120)[x$h]
+  x$size <- c(100 , 400 , 1000)[x$h]
+  x$p <- n / x$size
+  joint <- outer(x$p , x$p)
+  same <- outer(x$h , x$h , "==")
+  joint[same] <- (x$p * (n - 1) / (x$size - 1))[row(joint)[same]]
+  diag(joint) <- x$p
+  usual <- convey_prep(svydesign(~ 1 , strata = ~ h , fpc = ~ size , data = x))
+  m <- measures()
+  for (variance in c("HT" , "YG")) {
+    d <- convey_prep(svydesign(~ 1 , fpc = ~ p , pps = ppsmat(joint) , variance = variance , data = x))
+    for (name in names(m)) {
+      info <- paste(variance , name)
+      expect_same_estimates(m[[name]](~ y , d) , m[[name]](~ y , usual) , info = info)
+      expect_same_estimates(m[[name]](~ y , subset(d , g == "b")) , m[[name]](~ y , subset(usual , g == "b")) , info = info)
+      by <- lapply(list(d , usual) , function(z) svyby(~ y , ~ g , z , m[[name]] , covmat = TRUE))
+      expect_same_scale(unname(vcov(by[[1]])) , unname(vcov(by[[2]])) , info = info)
+    }
+    expect_equal(as.numeric(SE(icdf(~ y , d , 15000))) , as.numeric(SE(icdf(~ y , usual , 15000))))
+    # also without convey_prep()
+    plain <- svydesign(~ 1 , fpc = ~ p , pps = ppsmat(joint) , variance = variance , data = x)
+    expect_same_estimates(svygini(~ y , subset(plain , g == "b")) , svygini(~ y , subset(usual , g == "b")))
+  }
+  # calibrated weights
+  total <- c(sum(x$size[c(1 , 41 , 121)]) , 5e4)
+  calibrated <- lapply(list(plain , svydesign(~ 1 , strata = ~ h , fpc = ~ size , data = x)) , function(z)
+    convey_prep(calibrate(z , ~ age , total)))
+  z <- attr(svygini(~ y , calibrated[[1]] , linearized = TRUE) , "linearized")
+  expect_equal(SE(svygini(~ y , calibrated[[1]]))[[1]] , SE(svytotal(as.matrix(z) , calibrated[[1]]))[[1]])
+  expect_same_estimates(svygini(~ y , calibrated[[1]]) , svygini(~ y , calibrated[[2]]))
+})
+
+test_that("domains of designs with joint probabilities (pps)" , {
+  data(election , package = "survey" , envir = environment())
+  x <- election_pps
+  x$y <- 100 * x$Bush / x$votes + 1
+  x$g <- rep(c("a" , "b") , 20)
+  # a variable with the name of an object that `[` uses
+  x$outside <- x$g == "b"
+  designs <- list(
+    overton = svydesign(~ 1 , fpc = ~ p , data = x , pps = "overton") ,
+    HR = svydesign(~ 1 , fpc = ~ p , data = x , pps = HR(sum(x$p^2) / 40)) ,
+    ppsmat = svydesign(~ 1 , fpc = ~ p , data = x , pps = ppsmat(election_jointprob)) ,
+    YG = svydesign(~ 1 , fpc = ~ p , data = x , pps = ppsmat(election_jointprob) , variance = "YG") ,
+    poisson = svydesign(~ 1 , fpc = ~ p , data = x , pps = poisson_sampling(x$p))
+  )
+  for (k in names(designs)) {
+    plain <- designs[[k]]
+    d <- convey_prep(plain)
+    # the functions of the survey package, with and without convey_prep()
+    for (FUN in list(svymean , svytotal)) {
+      a <- FUN(~ y , subset(d , g == "a"))
+      b <- FUN(~ y , subset(plain , g == "a"))
+      expect_equal(coef(a) , coef(b) , info = k)
+      expect_equal(SE(a) , SE(b) , info = k)
+      expect_equal(vcov(FUN(~ y , d[x$g == "a" ,])) , vcov(b) , info = k)
+    }
+    # the poverty rate is a mean
+    d <- update(d , poor = 1 * (y <= 60))
+    a <- svyfgt(~ y , subset(d , g == "a") , g = 0 , abs_thresh = 60)
+    b <- svymean(~ poor , subset(d , g == "a"))
+    expect_equal(coef(a)[[1]] , coef(b)[[1]] , info = k)
+    expect_equal(SE(a)[[1]] , SE(b)[[1]] , info = k)
+    by <- svyby(~ y , ~ g , d , svyfgt , g = 0 , abs_thresh = 60)
+    expect_equal(SE(by)[[1]] , SE(b)[[1]] , info = k)
+  }
+})
+
 test_that("designs with two phases are not supported" , {
   x <- small_data()[1:300 ,]
   x$second <- rep(c(TRUE , TRUE , FALSE) , 100)
