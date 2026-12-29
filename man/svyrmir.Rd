@@ -80,6 +80,8 @@ Estimate the ratio between the median income of the people aged 65 or older and 
 }
 \details{
 this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+
+The ratio has no clear meaning if one of the two medians is zero or negative, as it can be with negative incomes, and there is no warning.
 }
 \section{Formulas}{
 

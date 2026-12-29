@@ -26,6 +26,8 @@
 #'
 #' This way, as the number of quantiles of the quantile-based function increases, the quantile-based curve approaches the observation-based curve.
 #'
+#' The curve is a share of the total income. If negative incomes make the total zero or negative, the shares have no clear meaning, and there is no warning.
+#'
 #' @section Formulas:
 #' Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{Y} = \sum_k w_k y_k} the estimated total income, \eqn{\hat{N} = \sum_k w_k} the estimated population size, \eqn{p} one of the \code{quantiles}, and \eqn{\hat{q}_p} the quantile of order \eqn{p}, interpolated between two observed incomes. With \eqn{\hat{Y}_p} the total income of the poorest \eqn{p \hat{N}} people, where the last person enters with the part of the weight that completes \eqn{p \hat{N}}, the estimator is
 #' \deqn{\hat{L} ( p ) = \frac{\hat{Y}_p}{\hat{Y}}}
@@ -237,8 +239,7 @@ svylorenz.survey.design <-
     check_shares(quantiles)
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate, and the column of its variable
     variables <- income_names(formula)
@@ -325,8 +326,7 @@ svylorenz.svyrep.design <-
     check_shares(quantiles)
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate, and the column of its variable
     variables <- income_names(formula)
@@ -457,7 +457,7 @@ lorenz_linearized <- function(incvar , w , quantiles) {
   lin <- lapply(seq_len(ncol(incvar)) , function(v) {
     y <- incvar[, v]
     wv <- w[, v]
-    if (!any(wv > 0) || anyNA(y[wv > 0]))
+    if (!any(wv > 0) || !all(is.finite(y[wv > 0])))
       return(matrix(ifelse(wv == 0 , 0 , NA_real_) , length(y) , length(quantiles)))
     matrix(sapply(quantiles , function(p) CalcLorenz_IF(y , wv , p)) , length(y) , length(quantiles))
   })
@@ -579,6 +579,9 @@ CalcLorenz <- function(y , w , p) {
   # population totals
   # N <- sum( w )
   Y <- sum(y * w)
+
+  # the shares do not exist if an income is infinite
+  if (!is.finite(Y)) return(rep(NA_real_ , length(p)))
 
   # weighted partial sum
   Y.p <- wtd.psum(y, w , p)

@@ -101,6 +101,8 @@ When \code{g = 2}. it becomes the squared poverty gap ratio, a measure that also
 The \code{g} is a poverty sensitivity parameter, adding more weight to people with greater income shortfalls as it increases.
 
 People with incomes equal to the poverty threshold count as poor. With \code{g = 0}, they enter the variance of a relative threshold only through the density of the incomes at the threshold.
+
+With \code{g > 0}, the function stops if the threshold is zero or negative, because the measure divides by it. With \code{g = 0}, it gives a warning if a relative threshold is zero or negative.
 }
 \section{Formulas}{
 

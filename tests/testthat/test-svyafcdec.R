@@ -357,3 +357,13 @@ test_that("the graphs run, and leave the margins as they were" , {
   expect_error(plot(svyafcdec(multidimensional(list(ym = 1e4) , k = 1) , d)) , "nothing to draw")
   expect_equal(graphics::par("mar") , old)
 })
+
+test_that("svyafcdec with groups that are crossed" , {
+  md <- multidimensional(list(y = 11000 , age = 30) , k = 1)
+  for (d in small_prepared()[c("linearized" , "replicates")]) {
+    a <- svyafcdec(md , d , type = "subgroup" , subgroup = ~ ag:rb090)
+    b <- svyafcdec(md , d , type = "subgroup" , subgroup = ~ interaction(ag , rb090))
+    expect_length(coef(a) , 4)
+    expect_same_estimates(a , b)
+  }
+})

@@ -116,8 +116,9 @@ densfun <-
     check_one_variable(formula)
     check_one_number(x , "x")
     if (!is.null(h)) check_bandwidth(h , "h")
+    design <- load_variables(design , formula)
     check_design(design , prepared = FALSE)
-    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    incvar <- income_data(formula , design)[, 1]
     w <- as.vector(weights(design , "sampling"))
     if (na.rm) w[is.na(incvar)] <- 0
     kernel_density(incvar , w , x , h = if (is.null(h)) "N" else h , FUN = FUN)
@@ -162,8 +163,9 @@ densfun <-
 icdf <- function(formula, design, x, na.rm = FALSE, ...) {
   check_one_variable(formula)
   check_one_number(x , "x")
+  design <- load_variables(design , formula)
   check_design(design , prepared = FALSE)
-  incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+  incvar <- income_data(formula , design)[, 1]
   w <- as.vector(weights(design , "sampling"))
   missings <- na.rm & is.na(incvar)
   w[missings] <- 0
@@ -171,7 +173,7 @@ icdf <- function(formula, design, x, na.rm = FALSE, ...) {
   incvar[w == 0] <- 0
 
   N <- sum(w)
-  value <- sum((incvar <= x) * w) / N
+  value <- if (N == 0) NA_real_ else sum((incvar <= x) * w) / N
   lin <- ifelse(w != 0 , ((incvar <= x) - value) / N , 0)
 
   rval <- value
@@ -188,6 +190,8 @@ icdf <- function(formula, design, x, na.rm = FALSE, ...) {
     variance <- linearized_variance(lin * w , design)
     class(rval) <- c("cvystat" , "svystat")
   }
+  # nobody in the domain
+  if (is.na(value)) variance[] <- NA_real_
   attr(rval, "lin") <- lin
   attr(rval, "var") <- variance
   attr(rval, "statistic") <- "cdf"

@@ -3,10 +3,10 @@
 #' Estimates the group decomposition of the generalized entropy index
 #'
 #' @param formula a formula specifying the income variable
-#' @param subgroup a formula specifying the group variable
+#' @param subgroup a formula specifying the group variable. Two variables can be crossed, such as in \code{~ region:sex}.
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
 #' @param epsilon a parameter that determines the sensitivity towards inequality in the top of the distribution. Defaults to epsilon = 1.
-#' @param na.rm Should cases with missing values be dropped? Observations containing missing values in income or group variables will be dropped.
+#' @param na.rm Should cases with missing values be dropped? Observations containing missing values in income or group variables will be dropped. If \code{FALSE} and only groups are missing, the total is the one of everyone, and the two components are missing.
 #' @param deff Return the design effect (see \code{survey::svymean})
 #' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
 #' @param influence Should a matrix of (weighted) influence functions be returned? These are the linearized variables times the sampling weights, with one row for each row of the design, as used by \code{\link{svyby.convey.design}} with \code{covmat = TRUE}. Ignored for replicate-weighted designs, which have \code{return.replicates} instead.
@@ -142,7 +142,7 @@
 svygeidec <-
   function(formula, subgroup, design,  ...) {
     check_one_variable(formula)
-    check_one_variable(subgroup , "subgroup")
+    check_one_variable(subgroup , "subgroup" , crossed = TRUE)
     UseMethod("svygeidec", design)
   }
 
@@ -165,8 +165,8 @@ svygeidec.survey.design <-
     check_epsilon(epsilon)
 
     # collect income data and groups
-    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
-    groupvar <- model.frame(subgroup , design$variables , na.action = na.pass)[[1]]
+    incvar <- income_data(formula , design)[, 1]
+    groupvar <- group_data(subgroup , design)
 
     # collect weights of the domain
     w <- as.vector(weights(design , "sampling"))
@@ -247,8 +247,8 @@ svygeidec.svyrep.design <-
     check_epsilon(epsilon)
 
     # collect income data and groups
-    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
-    groupvar <- model.frame(subgroup , design$variables , na.action = na.pass)[[1]]
+    incvar <- income_data(formula , design)[, 1]
+    groupvar <- group_data(subgroup , design)
 
     # collect weights of the domain
     w <- as.vector(weights(design , "sampling"))

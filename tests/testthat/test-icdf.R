@@ -43,3 +43,18 @@ test_that("arguments of icdf" , {
   expect_error(icdf(~ Y , design , c(1 , 2)) , "x= must be one number")
   expect_error(icdf(~ Y + w , design , 1) , "only one variable")
 })
+
+test_that("icdf and densfun in databases" , {
+  skip_if_not_installed("RSQLite")
+  with_database("eusilc" , function(linearized , replicates) {
+    # a variable of the session with the name of the one of the design
+    eqincome <- rep(1 , nrow(eusilc_data()))
+    for (k in 1:2) {
+      d <- list(linearized , replicates)[[k]]
+      m <- list(linearized_design() , replicate_design())[[k]]
+      expect_same_estimates(icdf(~ eqincome , d , 15000) , icdf(~ eqincome , m , 15000))
+      expect_same_estimates(icdf(~ eqincome , subset(d , age < 30) , 15000) , icdf(~ eqincome , subset(m , age < 30) , 15000))
+      expect_equal(densfun(~ eqincome , d , 15000) , densfun(~ eqincome , m , 15000))
+    }
+  })
+})

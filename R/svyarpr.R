@@ -17,6 +17,8 @@
 #'
 #' @details the poverty threshold is estimated from the full sample, so you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
+#' If the threshold is zero or negative, as it can be with net wealth or profits, there is a warning: 60\% of a negative median is above the median, so more than half of the people are below it.
+#'
 #' @section Formulas:
 #' Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, \eqn{D_k} an indicator that is 1 in the domain and 0 outside it, \eqn{t} the poverty threshold, and \eqn{P_k} an indicator that is 1 if the person is poor (\eqn{y_k \leq t} or, with \code{strict = TRUE}, \eqn{y_k < t}) and 0 otherwise. The threshold and its linearized variable, \eqn{z_k^{t}}, are the ones of \code{\link{svyarpt}} in the full sample. With \eqn{\hat{f} ( x )} the estimated density of the incomes of the domain at \eqn{x} (see \code{\link{h_fun}}), the estimator is
 #' \deqn{\hat{P} = \frac{1}{\hat{N}} \sum_k w_k P_k}
@@ -120,13 +122,13 @@ svyarpr.survey.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_relative(percent , quantiles)
     check_design(design , prepared = TRUE)
     check_srvyr(design)
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate
     labels <- income_names(formula)
@@ -149,6 +151,7 @@ svyarpr.survey.design <-
       # threshold, from the full sample
       arpt <-
         relative_threshold(incvar[, v] , wf[, v] , "relq" , NULL , percent , quantiles , design , bandwidth , ...)
+      check_threshold(arpt$value , "relq")
 
       # rate in the domain, and its linearized variable
       arpr <- arpr_linearized(incvar[, v] , w[, v] , arpt , strict , bandwidth)
@@ -198,13 +201,13 @@ svyarpr.svyrep.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_relative(percent , quantiles)
     check_design(design , prepared = TRUE)
     check_srvyr(design)
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate
     labels <- income_names(formula)
@@ -235,6 +238,7 @@ svyarpr.svyrep.design <-
         thresh <- relative_line(percent , qfun(wf , quantiles))
         sum(is_poor(y[d] , thresh , strict) * wf[d]) / sum(wf[d])
       }
+      check_threshold(relative_line(percent , qfun(wf[rows , v] , quantiles)) , "relq")
       estimate[v] <- ComputeArpr(wf[rows , v])
       qq[[v]] <- replicate_estimates(design , wf[, v] , rows , ComputeArpr)
     }

@@ -105,3 +105,18 @@ test_that("the components of svygeidec are the ones of shorrocks (1984), by hand
     }
   }
 })
+
+test_that("groups that are crossed, in the decompositions by group" , {
+  x <- small_data()
+  # some people without one of the groups
+  x$agm <- replace(x$ag , 1:20 , NA)
+  for (d in lapply(list(small_design(x) , small_replicates(small_design(x))) , convey_prep)) for (z in list(d , subset(d , age < 60))) {
+    for (f in list(svygeidec , svyjdivdec)) {
+      a <- f(~ y , ~ ag:rb090 , z)
+      expect_same_estimates(a , f(~ y , ~ interaction(ag , rb090) , z))
+      expect_false(isTRUE(all.equal(coef(a) , coef(f(~ y , ~ ag , z)))))
+      expect_same_estimates(f(~ y , ~ agm:rb090 , z , na.rm = TRUE) , f(~ y , ~ interaction(agm , rb090) , z , na.rm = TRUE))
+      expect_identical(unname(is.na(coef(f(~ y , ~ agm:rb090 , z)))) , c(FALSE , TRUE , TRUE))
+    }
+  }
+})

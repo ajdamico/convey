@@ -40,7 +40,7 @@ svygeidec(formula, subgroup, design, ...)
 \arguments{
 \item{formula}{a formula specifying the income variable}
 
-\item{subgroup}{a formula specifying the group variable}
+\item{subgroup}{a formula specifying the group variable. Two variables can be crossed, such as in \code{~ region:sex}.}
 
 \item{design}{a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.}
 
@@ -48,7 +48,7 @@ svygeidec(formula, subgroup, design, ...)
 
 \item{epsilon}{a parameter that determines the sensitivity towards inequality in the top of the distribution. Defaults to epsilon = 1.}
 
-\item{na.rm}{Should cases with missing values be dropped? Observations containing missing values in income or group variables will be dropped.}
+\item{na.rm}{Should cases with missing values be dropped? Observations containing missing values in income or group variables will be dropped. If \code{FALSE} and only groups are missing, the total is the one of everyone, and the two components are missing.}
 
 \item{deff}{Return the design effect (see \code{survey::svymean})}
 

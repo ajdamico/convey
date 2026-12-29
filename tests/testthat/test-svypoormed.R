@@ -45,8 +45,5 @@ test_that("the poor of a domain have incomes of zero" , {
   expect_warning(svypoormed(~ zero , designs$linearized) , "incomes of zero")
   expect_warning(svyrmpg(~ zero , designs$linearized) , "incomes of zero")
   # the gap is not defined if the threshold is zero
-  for (d in designs) {
-    d <- update(d , nothing = 0)
-    expect_identical(as.numeric(coef(without_warning(svyrmpg(~ nothing , d) , "incomes of zero"))) , NA_real_)
-  }
+  for (d in designs) expect_error(svyrmpg(~ nothing , update(d , nothing = 0)) , "only exists for positive thresholds")
 })

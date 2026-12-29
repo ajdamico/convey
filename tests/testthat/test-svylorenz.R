@@ -287,3 +287,12 @@ test_that("invalid arguments" , {
     expect_error(svylorenz(~ y1 , d , col = "blue") , "xlim=, ylim=, and col=")
   }
 })
+
+test_that("svylorenz with an income that is infinite" , {
+  x <- small_data()
+  x$inf <- replace(x$y , 1 , Inf)
+  for (d in lapply(list(small_design(x) , small_replicates(small_design(x))) , convey_prep)) {
+    a <- svylorenz(~ inf , d , quantiles = c(0.2 , 0.5) , plot = FALSE)
+    expect_true(all(is.na(c(coef(a) , SE(a)))))
+  }
+})

@@ -207,3 +207,49 @@ test_that("negative weights of a calibration count" , {
   e <- update(d , y = ifelse(seq_along(y) == which.min(w) , 0 , y))
   expect_error(svywatts(~ y , e , abs_thresh = 10000) , "strictly positive")
 })
+
+test_that("replicate-weighted designs with missing weights" , {
+  x <- small_data()[1:200 ,]
+  x$w <- replace(x$rb050 , 10 , NA)
+  rw <- with_seed(1 , matrix(rpois(200 * 20 , 1) , 200))
+  as.design <- function(weights , ...)
+    suppressWarnings(svrepdesign(weights = weights , repweights = rw , data = x , type = "bootstrap" , ...))
+  # survey leaves out the weight and not the row. it stops if the weights are a vector
+  for (combined in c(FALSE , TRUE)) {
+    d <- as.design(~ w , combined.weights = combined)
+    expect_length(weights(d , "sampling") , nrow(x) - 1)
+    expect_error(convey_prep(d) , "are missing")
+    expect_error(svygini(~ y , d) , "are missing")
+  }
+  expect_error(convey_prep(as.design(~ rb050 , combined.weights = FALSE)) , NA)
+})
+
+test_that("replicate factors that change with the stratum" , {
+  # strata with different numbers of clusters
+  x <- small_data()
+  x <- x[x$rb030 %in% unique(x$rb030)[1:150] ,]
+  x$stratum <- rep(1:3 , c(20 , 50 , 80))[match(x$rb030 , unique(x$rb030))]
+  x$rate <- 1 * (x$y <= 11000)
+  raw <- as.svrepdesign(svydesign(ids = ~ rb030 , strata = ~ stratum , weights = ~ rb050 , data = x) , type = "JKn")
+  expect_gt(length(unique(raw$rscales)) , 1)
+  d <- convey_prep(raw)
+  for (young in c(FALSE , TRUE)) {
+    a <- if (young) subset(d , age < 40) else d
+    b <- if (young) subset(raw , age < 40) else raw
+    expect_same_estimates(svyfgt(~ y , a , g = 0 , abs_thresh = 11000) , svymean(~ rate , b))
+    z <- update(b , gap = pmax(1 - y / 11000 , 0))
+    expect_same_estimates(svyfgt(~ y , a , g = 1 , abs_thresh = 11000) , svymean(~ gap , z))
+  }
+})
+
+test_that("people with a missing condition are outside the domain" , {
+  x <- small_data()
+  x$rate <- 1 * (x$y <= 11000)
+  x$agem <- replace(x$age , seq(1 , nrow(x) , 7) , NA)
+  for (raw in list(small_design(x) , small_replicates(small_design(x)))) {
+    d <- convey_prep(raw)
+    b <- svymean(~ rate , subset(raw , agem < 60))
+    expect_same_estimates(svyfgt(~ y , subset(d , agem < 60) , g = 0 , abs_thresh = 11000) , b)
+    expect_same_estimates(svyfgt(~ y , d[x$agem < 60 ,] , g = 0 , abs_thresh = 11000) , b)
+  }
+})

@@ -90,3 +90,54 @@ test_that("arguments given by position" , {
     expect_error(svyfgtdec(~ y , d , 2 , "other") , "type_thresh= must be")
   }
 })
+
+test_that("orders of quantiles and percentages" , {
+  quantiles <- list(
+    arpt = svyarpt , arpr = svyarpr , poormed = svypoormed , rmpg = svyrmpg ,
+    rmir = function(...) svyrmir(... , age = ~ age) ,
+    fgt = function(...) svyfgt(... , g = 0 , type_thresh = "relq") ,
+    fgtdec = function(...) svyfgtdec(... , g = 2 , type_thresh = "relq") ,
+    watts = function(...) svywatts(... , type_thresh = "relq") ,
+    wattsdec = function(...) svywattsdec(... , type_thresh = "relq") ,
+    rich = function(...) svyrich(... , type_measure = "Cha" , g = 1 , type_thresh = "relq")
+  )
+  for (d in small_prepared()[c("linearized" , "replicates")]) {
+    for (wrong in list(20 , -1 , 1.01 , NA , "a" , c(0.2 , 0.5) , numeric(0))) {
+      for (f in list(svyiqalpha , svyisq)) expect_error(f(~ y , d , alpha = wrong) , "alpha= must be one number between 0 and 1")
+      for (name in names(quantiles))
+        expect_error(quantiles[[name]](~ y , d , quantiles = wrong) , "quantiles= must be one number between 0 and 1" , info = name)
+    }
+    for (wrong in list(-1 , 0 , Inf , NA , "a" , c(0.5 , 0.6)))
+      for (name in setdiff(names(quantiles) , "rmir"))
+        expect_error(quantiles[[name]](~ y , d , percent = wrong) , "percent= must be one positive number" , info = name)
+    expect_error(svyfgt(~ y , d , g = 0 , type_thresh = "relm" , percent = -1) , "percent= must be one positive number")
+    # 0 and 1 are the lowest and the highest income, and 200% of the median is valid
+    expect_equal(as.numeric(coef(svyiqalpha(~ y , d , alpha = 0))) , min(small_data()$y))
+    expect_equal(as.numeric(coef(svyiqalpha(~ y , d , alpha = 1))) , max(small_data()$y))
+    expect_finite(svyrich(~ y , d , type_measure = "Cha" , g = 1 , type_thresh = "relq" , percent = 2))
+    # they are not used with an absolute threshold
+    expect_finite(svyfgt(~ y , d , g = 0 , abs_thresh = 9000 , percent = NULL))
+  }
+})
+
+test_that("arguments that must be one number" , {
+  for (d in small_prepared()[c("linearized" , "replicates")]) for (wrong in list(c(1 , 2) , "1" , NULL)) {
+    expect_error(svyfgt(~ y , d , g = wrong , abs_thresh = 9000) , "g= ")
+    expect_error(svyfgtdec(~ y , d , g = wrong , abs_thresh = 9000) , "g= ")
+    expect_error(svyrich(~ y , d , g = wrong , type_measure = "Cha" , abs_thresh = 9000) , "g= ")
+    expect_error(svyrmir(~ y , d , age = ~ age , agelim = wrong) , "agelim= must be one number")
+  }
+  for (f in list(svyfgt , svyfgtdec)) expect_error(f(~ y , d , g = NA_real_ , abs_thresh = 9000) , "g")
+  expect_error(svyrich(~ y , d , g = NA_real_ , type_measure = "Cha" , abs_thresh = 9000) , "g= cannot be missing")
+})
+
+test_that("variables that are not numbers" , {
+  for (d in small_prepared()[c("linearized" , "replicates")]) {
+    for (name in names(measures())) for (f in list(~ ag , ~ as.character(rb090)))
+      expect_error(measures()[[name]](f , d) , "is not numeric" , info = name)
+    expect_error(svyrmir(~ y , d , age = ~ ag) , "age= must have numeric variables")
+    for (f in list(densfun , icdf)) expect_error(f(~ ag , d , 1) , "is not numeric")
+    # logical variables are 0 and 1
+    expect_same_estimates(svygini(~ I(y > 15000) , d) , svygini(~ I(1 * (y > 15000)) , d))
+  }
+})

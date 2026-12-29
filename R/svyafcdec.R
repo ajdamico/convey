@@ -5,7 +5,7 @@
 #' @param formula a formula with the dimensions, as given by \code{formula(md)}, which \code{\link{svyby.convey.design}} needs. In other calls, the object created by \code{\link{multidimensional}} can take its place, such as in \code{svyafcdec(md, design)}. The formula is optional if \code{md} is given by name.
 #' @param type the decomposition: \code{"contribution"}, the share of each dimension in the index; \code{"raw"}, the share of the population deprived in each dimension; \code{"censored"}, the share of the population that is poor and deprived in each dimension; \code{"poor"}, the share of the poor that are deprived in each dimension; or \code{"subgroup"}, the share of each subgroup in the index.
 #' @param level with \code{type = "contribution"}, \code{"dimension"} or \code{"block"}, which adds up the dimensions of each block
-#' @param subgroup with \code{type = "subgroup"}, a formula with the variable that defines the subgroups, such as \code{~ region}
+#' @param subgroup with \code{type = "subgroup"}, a formula with the variable that defines the subgroups, such as \code{~ region}. Two variables can be crossed, such as in \code{~ region:sex}.
 #' @param k the poverty cutoff, as in \code{\link{svyafc}}, but only one. Not used with \code{type = "raw"}.
 #' @param g the power of the normalized gaps in the index, as in \code{\link{svyafc}}. Not used with \code{type = "raw"}, \code{"censored"} or \code{"poor"}.
 #' @param count_fun a function of the count of deprivations, as in \code{\link{svyafc}}. Only with \code{type = "subgroup"}.
@@ -272,9 +272,9 @@ afcdec_setup <- function(md , design , type , level , subgroup , k , g , na.rm ,
   unknown.group <- FALSE
   if (type == "subgroup") {
     if (!inherits(subgroup , "formula")) stop("subgroup= must be a formula, such as ~ region." , call. = FALSE)
-    check_one_variable(subgroup , "subgroup")
+    check_one_variable(subgroup , "subgroup" , crossed = TRUE)
     check_design(design , prepared = TRUE , reason = "multidimensional measures need the weights of the full sample. ")
-    group <- model.frame(subgroup , design$variables , na.action = na.pass)[[1]]
+    group <- group_data(subgroup , design)
     exclude <- is.na(group)
     people <- sum(exclude & weights(design , "sampling") != 0)
     keep <- identical(if (is.na(na.rm)) attr(md , "na.rm") else check_na(na.rm) , "keep")

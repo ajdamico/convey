@@ -22,6 +22,8 @@
 #'
 #' @details with a relative threshold (\code{type_thresh = "relq"} or \code{"relm"}), which is estimated from the full sample, you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration. With an absolute threshold, any design works.
 #'
+#' The function stops if the threshold is zero or negative, except for \code{type_measure = "FGTT1"} with \code{g = 0}, the proportion of rich people, which only gives a warning if a relative threshold is zero or negative.
+#'
 #' @section Formulas:
 #' Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, \eqn{D_k} an indicator that is 1 in the domain and 0 outside it, \eqn{t} the richness threshold, and \eqn{h ( y_k , t )} the richness of each person, which is zero if \eqn{y_k \leq t}. If \eqn{y_k > t}, it is \eqn{1 - ( t / y_k )^g} with \code{type_measure = "Cha"}, \eqn{[ ( y_k - t ) / y_k ]^g} with \code{"FGTT1"}, and \eqn{[ ( y_k - t ) / t ]^g} with \code{"FGTT2"}. The estimator is
 #' \deqn{\hat{R} = \frac{1}{\hat{N}} \sum_k w_k h ( y_k , t )}
@@ -165,6 +167,10 @@ svyrich <-
     if (!('g' %in% names(dots)))
       stop("g= parameter must be specified")
 
+    check_one_number(dots[["g"]] , "g")
+    if (is.na(dots[["g"]]))
+      stop("g= cannot be missing.")
+
     if (!('type_measure' %in% names(dots)))
       stop("type_measure= parameter must be specified")
 
@@ -226,6 +232,7 @@ svyrich.survey.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_relative(percent , quantiles , type_thresh)
     check_design(design , prepared = type_thresh != "abs")
     warn_experimental(bandwidth = bandwidth , matched = c("N" , "robust"))
     # the derivative of the measure goes to infinity at the threshold
@@ -235,8 +242,7 @@ svyrich.survey.design <-
       )
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate
     labels <- income_names(formula)
@@ -266,6 +272,7 @@ svyrich.survey.design <-
       th <-
         relative_threshold(incvar[, v] , wf[, v] , type_thresh , abs_thresh , percent , quantiles , design , bandwidth , ...)
       if (type_thresh != "abs") thresh.value[v] <- th$value
+      check_threshold(rows_of(th$value , w[, v] != 0) , type_thresh , positive = !(type_measure == "FGTT1" && g == 0))
 
       # measure in the domain, and its linearized variable
       estimate[v] <- CalcRich(incvar[, v] , w[, v] , g , th$value , type_measure)
@@ -327,12 +334,12 @@ svyrich.svyrep.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_relative(percent , quantiles , type_thresh)
     check_design(design , prepared = type_thresh != "abs")
     warn_experimental(bandwidth = bandwidth , matched = c("N" , "robust"))
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate
     labels <- income_names(formula)
@@ -363,7 +370,8 @@ svyrich.svyrep.design <-
       this.rep <-
         replicate_threshold_measure(
           incvar[, v] , w[, v] , wf[, v] , used[, v] , design , type_thresh , abs_thresh , percent , quantiles ,
-          function(y , w , thresh) CalcRich(y , w , g , thresh , type_measure)
+          function(y , w , thresh) CalcRich(y , w , g , thresh , type_measure) ,
+          positive = !(type_measure == "FGTT1" && g == 0)
         )
       estimate[v] <- this.rep$estimate
       qq[[v]] <- this.rep$replicates

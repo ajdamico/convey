@@ -74,6 +74,8 @@ Estimate the median income of the people with incomes up to the at-risk-of-pover
 the poverty threshold is estimated from the full sample, so you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 
 If all the poor people of the domain have incomes of zero, the median is zero and the standard error is missing in linearized designs, with a warning, because the density cannot be estimated where many people have the same income.
+
+If the threshold is zero or negative, as it can be with net wealth or profits, there is a warning: 60\% of a negative median is above the median.
 }
 \section{Formulas}{
 

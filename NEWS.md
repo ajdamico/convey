@@ -7,7 +7,12 @@ This version corrects results in special cases. Estimates change only:
 * in `svygini()`, if a calibration gave negative weights;
 * in `svygei()` and `svygeidec()`, if `epsilon` is almost 0 or almost 1, but not equal;
 * in `svyzenga()`, if nobody is in the domain or, with `estimator = "langel"`, if some incomes are almost zero;
-* in `svyafc()` and `svyafcdec()`, if `count_fun` has a step, or if `k` is almost 0, but not equal.
+* in `svyafc()` and `svyafcdec()`, if `count_fun` has a step, or if `k` is almost 0, but not equal;
+* in `svywattsdec()` with replicate-weighted designs, if the threshold is not the same for everyone;
+* in the decompositions by group, if the groups are crossed, as in `~ region:sex`;
+* if an income is infinite, or if nobody is in the domain.
+
+Some calls that gave results without a meaning now stop, such as `alpha = 20` or a poverty gap with a negative threshold.
 
 In these cases the standard errors change too. They also change in the replicate-weighted designs of the decompositions: in `svygeidec()` and `svyjdivdec()`, if some replicates have nobody from a group, and in `svyfgtdec()` and `svywattsdec()`, if some replicates have no poor people. They change in domains, if a stratum has only one cluster, depending on the options of the `survey` package for these strata. They change in `svyfgtdec()` if `g` is not an integer, in `svygpg()` with several variables, if some replicates cannot be computed, in `svyzenga()`, if some replicates have nobody from the domain, in `svyjdiv()`, with negative weights, and in designs without `convey_prep()`, if rows with a sampling weight of zero have replicate weights.
 
@@ -51,6 +56,17 @@ In these cases the standard errors change too. They also change in the replicate
 * `icdf()` works in replicate-weighted designs, as its help page says. Before, it stopped with an error.
 * `densfun()` and `icdf()` stop if `x` is not one number or if there are several variables, and `densfun()` if `h` is not positive. Before, they returned one wrong number, or a negative density.
 
+* `svywattsdec()` in replicate-weighted designs gives the right inequality among the poor, `theil(poor)`, if each person has a threshold, as in `abs_thresh = ~ z`. Before, it was the index of the incomes, and not of the incomes divided by the thresholds, so the components did not add up. The error is also in version 1.0.1. With one threshold for everyone, the result is the same.
+* `svygeidec()` and `svyjdivdec()` accept crossed groups again, such as `subgroup = ~ region:sex`, as in version 1.0.1, and so does `svyafcdec()`. Since version 1.1.0, they used only the first variable, without a message.
+* The functions stop if a formula has more variables than the ones they use. Before, `svygini(y1 ~ y2 , design)` gave the index of `y1` with the name of `y2`, and `~ cbind(y1 , y2)`, `sex = ~ sex + region` or `abs_thresh = ~ a:b` used only the first one.
+* The functions stop with a clear error if the incomes, or the ages of `svyrmir()`, are not numbers.
+* The measures that divide by the threshold, or use its logarithm, stop if it is zero or negative: `svywatts()`, `svywattsdec()`, `svyfgt()` and `svyfgtdec()` with `g > 0`, `svyrmpg()`, and `svyrich()`, except for the proportion of rich people. Before, `svyfgt()` could give a poverty gap of -5, and `svywatts()` gave 0. If only the relative threshold of a replicate is zero or negative, the standard error is missing. The other measures give a warning if a relative threshold is zero or negative.
+* The orders of the quantiles, `alpha` and `quantiles`, must be one number between 0 and 1, and `percent` must be one positive number. Before, `svyisq(~ y , design , alpha = 20)` gave the total of everyone, and two values gave wrong results or unclear errors. In the same way, `g` and `agelim` must be one number.
+* `svyfgt()` with `g > 0` gives the standard error of linearized designs also if someone has an infinite income, who is not poor. `svylorenz()` returns `NA` in this case, and not a curve of zeros.
+* `svyisq()`, `svyqsr()` and `icdf()` return `NA`, with a missing standard error, if nobody is in the domain. Before, in replicate-weighted designs, the first returned 0 and the second stopped, and `icdf()` had a standard error of 0 in linearized designs.
+* `densfun()` and `icdf()` work in database-backed designs. Before, they stopped or, if the session had a variable with the name of the one of the design, they used it.
+* `convey_prep()` and the measures stop if a replicate-weighted design has missing weights. `svrepdesign()` accepts them in a formula, but leaves these rows out of the weights only, so the other weights were given to the wrong people.
+
 ## Documentation
 
 * The examples of the help pages run only if the `laeken` package, whose data they use, is installed. Before, without it, they stopped with an error in `R CMD check`.
@@ -73,6 +89,7 @@ In these cases the standard errors change too. They also change in the replicate
 * `test-linearized.R` checks, by hand, the variance of all the measures in replicate-weighted designs with `mse = TRUE`, and compares the design effects of domains with the ones of the `survey` package. `test-return.if.R` checks the influence functions with missing incomes. `test-derivatives.R` covers `svyatk()`, `svygei()` and `svygeidec()` with other values of `epsilon`.
 * `test-derivatives.R` also compares with formulas by hand, in the two kinds of design, the measures with relative thresholds with other values of `quantiles`, `percent` and `g`, and with `strict = TRUE` and many people exactly at the threshold. `test-svyqsr.R` does the same for other groups. `test-icdf.R` compares `icdf()` in replicate-weighted designs with `svymean()`. The files of the corrections above check them.
 * `test-svygei.R` compares `svygei()` with the formulas of Biewen and Jenkins (2003), `test-svyzenga.R` the default estimator with the one of Barabesi and others (2016), and `test-svylorenz.R` the linearized variable of the curve, and what is drawn in the graph, all written by hand. `test-derivatives.R` does the same for the components of `svyfgtdec()` and `svywattsdec()` with relative thresholds, `test-svygeidec.R` for the components of Shorrocks (1984), and `test-svyafc.R` for the measures and the contributions of `svyafc()` and `svyafcdec()` with relative thresholds, several dimensions, gaps, `count_fun` and missing values. `test-published.R` has the components of Aristondo and others (2010) with `g = 3`, and `test-linearized.R` and `test-svyafc.R` compare design effects with the `survey` package. `test-designs.R` checks negative calibrated weights, and `test-without-convey_prep.R` replicate weights in rows with a sampling weight of zero, in all the measures that do not need `convey_prep()`.
+* The pages of the poverty and richness measures say what happens if the threshold is zero or negative. The ones of `svylorenz()`, `svyqsr()`, `svygpg()` and `svyrmir()` say when negative incomes leave the result without a clear meaning. The ones of `svygeidec()` and `svyjdivdec()` say what is missing if a group is not known.
 
 # convey 2.1.1
 

@@ -20,6 +20,8 @@
 #'
 #' If all the poor people of the domain have incomes of zero, the median is zero and the standard error is missing in linearized designs, with a warning, because the density cannot be estimated where many people have the same income.
 #'
+#' If the threshold is zero or negative, as it can be with net wealth or profits, there is a warning: 60\% of a negative median is above the median.
+#'
 #' @section Formulas:
 #' Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, \eqn{D_k} an indicator that is 1 in the domain and 0 outside it, \eqn{t} the poverty threshold, and \eqn{P_k} an indicator that is 1 if the person is poor (\eqn{y_k \leq t} or, with \code{strict = TRUE}, \eqn{y_k < t}) and 0 otherwise. Let \eqn{\hat{P}} be the poverty rate of the domain and \eqn{z_k^{P}} its linearized variable, both given in \code{\link{svyarpr}}, and \eqn{\hat{f} ( x )} the estimated density of the incomes of the domain at \eqn{x} (see \code{\link{h_fun}}). The estimator \eqn{\hat{m}} is the median of the incomes of the poor of the domain. With \eqn{A_k} an indicator that is 1 if \eqn{y_k \leq \hat{m}} and 0 otherwise, its linearized variable is
 #' \deqn{z_k = \frac{1}{\hat{f} ( \hat{m} )} \left( \frac{z_k^{P}}{2} - \frac{D_k ( A_k - \hat{P} / 2 )}{\hat{N}} \right)}
@@ -122,13 +124,13 @@ svypoormed.survey.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_relative(percent , quantiles)
     check_design(design , prepared = TRUE)
     check_srvyr(design)
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate
     labels <- income_names(formula)
@@ -151,6 +153,7 @@ svypoormed.survey.design <-
       # threshold, from the full sample
       arpt <-
         relative_threshold(incvar[, v] , wf[, v] , "relq" , NULL , percent , quantiles , design , bandwidth)
+      check_threshold(arpt$value , "relq")
 
       # median income of the poor of the domain, and its linearized variable
       medp <-
@@ -201,13 +204,13 @@ svypoormed.svyrep.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_relative(percent , quantiles)
     check_design(design , prepared = TRUE)
     check_srvyr(design)
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate
     labels <- income_names(formula)
@@ -235,6 +238,7 @@ svypoormed.svyrep.design <-
       ComputePoormed <-
         poormed_function(y , w[rows , v] != 0 , quantiles , percent , strict)
       est <- ComputePoormed(wf[rows , v])
+      check_threshold(est[1] , "relq")
       if (is.na(est[2]) && !is.na(est[1])) warn_no_poor(labels[v])
       estimate[v] <- est[2]
       qq[[v]] <-

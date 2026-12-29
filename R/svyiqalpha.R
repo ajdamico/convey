@@ -113,12 +113,12 @@ svyiqalpha.survey.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_order(alpha , "alpha")
     check_design(design)
     warn_experimental(bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate
     labels <- income_names(formula)
@@ -181,12 +181,12 @@ svyiqalpha.svyrep.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_order(alpha , "alpha")
     check_design(design)
     warn_experimental(bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate
     labels <- income_names(formula)

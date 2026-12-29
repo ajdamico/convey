@@ -67,7 +67,7 @@ svyafcdec(formula, design, ...)
 
 \item{level}{with \code{type = "contribution"}, \code{"dimension"} or \code{"block"}, which adds up the dimensions of each block}
 
-\item{subgroup}{with \code{type = "subgroup"}, a formula with the variable that defines the subgroups, such as \code{~ region}}
+\item{subgroup}{with \code{type = "subgroup"}, a formula with the variable that defines the subgroups, such as \code{~ region}. Two variables can be crossed, such as in \code{~ region:sex}.}
 
 \item{k}{the poverty cutoff, as in \code{\link{svyafc}}, but only one. Not used with \code{type = "raw"}.}
 

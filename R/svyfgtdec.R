@@ -24,6 +24,8 @@
 #'
 #' @details with a relative threshold (\code{type_thresh = "relq"} or \code{"relm"}), which is estimated from the full sample, you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration. With an absolute threshold, any design works.
 #'
+#' The function stops if the threshold is zero or negative, because the measure divides by it.
+#'
 #' @section Formulas:
 #' Let \eqn{\hat{P}_g}, \eqn{\hat{P}_0} and \eqn{\hat{P}_1} be the FGT measures with parameters \eqn{g} (the argument \code{g}), 0 and 1, given with their linearized variables in \code{\link{svyfgt}}. The other two components are the income gap ratio, \eqn{\hat{I}}, and the generalized entropy index of the income gaps of the poor, \eqn{\hat{E}_g}:
 #' \deqn{\hat{I} = \frac{\hat{P}_1}{\hat{P}_0}}
@@ -143,8 +145,8 @@ svyfgtdec <-
     if (!('g' %in% names(dots)))
       stop("g= parameter must be specified")
 
-    if (!is.na(dots[["g"]]) &&
-        !(dots[["g"]] >= 2))
+    check_one_number(dots[["g"]] , "g")
+    if (is.na(dots[["g"]]) || dots[["g"]] < 2)
       stop("this decomposition is defined for g >= 2 only.")
 
     check_one_variable(formula)
@@ -175,11 +177,12 @@ svyfgtdec.survey.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_relative(percent , quantiles , type_thresh)
     check_design(design , prepared = type_thresh != "abs")
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data
-    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    incvar <- income_data(formula , design)[, 1]
 
     # thresholds given by the user
     abs_thresh <- absolute_threshold(type_thresh , abs_thresh , design)
@@ -200,6 +203,7 @@ svyfgtdec.survey.design <-
     # threshold, from the full sample
     th <-
       relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design , bandwidth)
+    check_threshold(rows_of(th$value , w != 0) , type_thresh , positive = TRUE)
 
     # components in the domain, and their linearized variables
     dec <- fgtdec_linearized(incvar , w , g , th , strict , bandwidth)
@@ -269,11 +273,12 @@ svyfgtdec.svyrep.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_relative(percent , quantiles , type_thresh)
     check_design(design , prepared = type_thresh != "abs")
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data
-    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    incvar <- income_data(formula , design)[, 1]
 
     # thresholds given by the user
     abs_thresh <- absolute_threshold(type_thresh , abs_thresh , design)
@@ -302,7 +307,8 @@ svyfgtdec.svyrep.design <-
     }
     rep.dec <-
       replicate_threshold_measure(
-        incvar , w , wf , used , design , type_thresh , abs_thresh , percent , quantiles , ComputeFgtdec
+        incvar , w , wf , used , design , type_thresh , abs_thresh , percent , quantiles , ComputeFgtdec ,
+        positive = TRUE
       )
 
     # point estimates and replicates

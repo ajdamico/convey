@@ -132,12 +132,12 @@ svyisq.survey.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_order(alpha , "alpha")
     check_design(design)
     warn_experimental(bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate
     labels <- income_names(formula)
@@ -211,12 +211,12 @@ svyisq.svyrep.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_order(alpha , "alpha")
     check_design(design)
     warn_experimental(bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate
     labels <- income_names(formula)
@@ -245,14 +245,16 @@ svyisq.svyrep.design <-
         below <- weighted_total(y * (y <= qfun(w , alpha)) , w)
         if (upper) weighted_total(y , w) - below else below
       }
-      estimate[v] <- ComputeIsq(w[rows , v])
+      # the total is missing if nobody is in the domain, as in linearized designs. it is zero in
+      # the replicates with nobody from the domain, as in svytotal()
+      estimate[v] <- if (any(w[rows , v] != 0)) ComputeIsq(w[rows , v]) else NA_real_
       qq[[v]] <- replicate_estimates(design , w[, v] , rows , ComputeIsq)
     }
     qq <- do.call(cbind , qq)
     incvar[w == 0] <- 0
 
     # compute variance. it is missing if a replicate cannot be computed
-    valid <- colSums(is.na(qq)) == 0
+    valid <- colSums(is.na(qq)) == 0 & !is.na(estimate)
     variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
     if (any(valid))
       variance[valid , valid] <-

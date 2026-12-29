@@ -16,6 +16,8 @@
 #'
 #' @details the functions that use this threshold in domains need the full sample, so you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
+#' If the threshold is zero or negative, as it can be with net wealth or profits, there is a warning: 60\% of a negative median is above the median.
+#'
 #' @section Formulas:
 #' Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, \eqn{\alpha} the argument \code{quantiles}, \eqn{\pi} the argument \code{percent}, \eqn{\hat{q}_{\alpha}} the quantile of order \eqn{\alpha} of the incomes (see \code{\link{svyiqalpha}}), and \eqn{\hat{f} ( x )} the estimated density of the incomes of the domain at \eqn{x} (see \code{\link{h_fun}}). The estimator is
 #' \deqn{\hat{t} = \pi \hat{q}_{\alpha}}
@@ -121,12 +123,12 @@ svyarpt.survey.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_relative(percent , quantiles)
     check_design(design , prepared = TRUE)
     warn_experimental(bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate
     labels <- income_names(formula)
@@ -144,6 +146,7 @@ svyarpt.survey.design <-
     for (v in seq_along(labels)) {
       arpt <-
         relative_threshold(incvar[, v] , w[, v] , "relq" , NULL , percent , quantiles , design , bandwidth , ...)
+      check_threshold(arpt$value , "relq")
       estimate[v] <- arpt$value
       lin[, v] <- arpt$lin
     }
@@ -189,12 +192,12 @@ svyarpt.svyrep.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_relative(percent , quantiles)
     check_design(design , prepared = TRUE)
     warn_experimental(bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate
     labels <- income_names(formula)
@@ -216,6 +219,7 @@ svyarpt.svyrep.design <-
 
       qfun <- quantile_function(y)
       estimate[v] <- relative_line(percent , qfun(w[rows , v] , quantiles))
+      check_threshold(estimate[v] , "relq")
       qq[[v]] <-
         replicate_estimates(design , w[, v] , rows , function(wi) relative_line(percent , qfun(wi , quantiles)))
     }

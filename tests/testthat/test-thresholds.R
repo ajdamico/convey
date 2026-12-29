@@ -77,6 +77,13 @@ test_that("one threshold for each person" , {
       dec <- svywattsdec(~ y , s , abs_thresh = ~ z)
       expect_equal(as.numeric(coef(dec)[1:2]) , as.numeric(coef(svymean(~ loggap + rate , hs))) , info = info)
       expect_finite(dec , info = info)
+      # all the components by hand, from the incomes of the poor divided by their thresholds
+      b <- hs$variables
+      u <- as.vector(weights(hs , "sampling")) * (b$y <= b$z)
+      ratio <- b$y / b$z
+      pgr <- -log(sum(u * ratio) / sum(u))
+      theil <- log(sum(u * ratio) / sum(u)) - sum(u * log(ratio)) / sum(u)
+      expect_equal(as.numeric(coef(dec)[3:4]) , c(pgr , theil) , info = info)
     }
     for (covmat in c(FALSE , TRUE)) {
       a <- svyby(~ y , ~ db040 , d , svyfgt , g = 1 , abs_thresh = ~ z , covmat = covmat)
@@ -218,4 +225,78 @@ test_that("nobody is below a relative threshold" , {
     expect_true(is.na(coef(a)))
     expect_true(is.na(SE(a)))
   }
+})
+
+test_that("the replicates of svywattsdec with one threshold for each person" , {
+  x <- small_data()
+  x$z <- 9000 + 100 * x$age
+  d <- convey_prep(small_replicates(small_design(x)))
+  a <- svywattsdec(~ y , d , abs_thresh = ~ z , return.replicates = TRUE)
+  rw <- weights(d , "analysis")
+  poor <- x$y <= x$z
+  ratio <- (x$y / x$z)[poor]
+  hand <- apply(rw[poor ,] , 2 , function(w) log(weighted.mean(ratio , w)) - weighted.mean(log(ratio) , w))
+  expect_equal(as.numeric(a$replicates[, 4]) , as.numeric(hand))
+  # the income divided by the threshold has the same components with a threshold of 1
+  expect_same_estimates(a$mean , svywattsdec(~ I(y / z) , d , abs_thresh = 1))
+})
+
+test_that("thresholds that are zero or negative" , {
+  x <- small_data()
+  # a median below zero, a median of zero, and a threshold of zero for one person
+  x$debt <- x$y - 25000
+  x$zero <- ifelse(x$y < 25000 , 0 , x$y)
+  x$z <- ifelse(seq_len(nrow(x)) == which(x$age >= 60)[1] , 0 , 9000)
+  for (d in lapply(list(small_design(x) , small_replicates(small_design(x))) , convey_prep)) {
+    ratios <- list(
+      function(f , ...) svyfgt(f , d , g = 1 , ...) ,
+      function(f , ...) svyfgt(f , d , g = 2 , ...) ,
+      function(f , ...) svyfgtdec(f , d , g = 2 , ...) ,
+      function(f , ...) svyrich(f , d , type_measure = "Cha" , g = 1 , ...) ,
+      function(f , ...) svyrich(f , d , type_measure = "FGTT1" , g = 1 , ...) ,
+      function(f , ...) suppressWarnings(svyrich(f , d , type_measure = "FGTT2" , g = 2 , ...)) ,
+      function(f , ...) svywatts(f , d , ...) ,
+      function(f , ...) svywattsdec(f , d , ...)
+    )
+    for (i in seq_along(ratios)) {
+      for (z in list(-100 , 0 , ~ z)) expect_error(ratios[[i]](~ y , abs_thresh = z) , "only exists for positive thresholds" , info = i)
+      if (i <= 6) for (f in list(~ debt , ~ zero))
+        expect_error(ratios[[i]](f , type_thresh = "relq") , "only exists for positive thresholds" , info = i)
+    }
+    for (f in list(~ debt , ~ zero)) expect_error(svyrmpg(f , d) , "only exists for positive thresholds")
+    # the thresholds of the people outside the domain do not count
+    expect_finite(svyfgt(~ y , subset(d , age < 60) , g = 1 , abs_thresh = ~ z))
+    expect_finite(svywatts(~ y , subset(d , age < 60) , abs_thresh = ~ z))
+
+    # the proportions and the threshold exist, but a relative threshold gives a warning
+    line <- 0.6 * as.numeric(coef(svyiqalpha(~ debt , d , alpha = 0.5)))
+    expect_lt(line , 0)
+    d <- update(d , below = 1 * (debt <= line) , above = 1 * (debt > line))
+    expect_warning(a <- svyarpr(~ debt , d) , "relative threshold is")
+    expect_equal(as.numeric(coef(a)) , as.numeric(coef(svymean(~ below , d))))
+    expect_warning(a <- svyfgt(~ debt , d , g = 0 , type_thresh = "relq") , "relative threshold is")
+    expect_equal(as.numeric(coef(a)) , as.numeric(coef(svymean(~ below , d))))
+    expect_warning(a <- svyrich(~ debt , d , type_measure = "FGTT1" , g = 0 , type_thresh = "relq" , percent = 0.6) , "relative threshold is")
+    expect_equal(as.numeric(coef(a)) , as.numeric(coef(svymean(~ above , d))))
+    expect_warning(a <- svyarpt(~ debt , d) , "relative threshold is")
+    expect_equal(as.numeric(coef(a)) , line)
+    expect_warning(svypoormed(~ debt , d) , "relative threshold is")
+    # an absolute threshold is what the user asked for
+    expect_warning(a <- svyfgt(~ debt , d , g = 0 , abs_thresh = line) , NA)
+    expect_same_estimates(a , svymean(~ below , d))
+    expect_warning(svyrich(~ debt , d , type_measure = "FGTT1" , g = 0 , abs_thresh = line) , NA)
+  }
+})
+
+test_that("replicates with a relative threshold that is not positive" , {
+  # the median is 100 with the weights of the sample, and -10 in the first replicate
+  x <- data.frame(y = c(-10 , -10 , 50 , 100 , 200 , 300) , w = 1)
+  rw <- cbind(c(9 , 9 , 1 , 1 , 1 , 1) , c(1 , 1 , 1 , 1 , 1 , 2) , c(1 , 1 , 1 , 1 , 2 , 1))
+  d <- convey_prep(svrepdesign(weights = ~ w , repweights = rw , data = x , type = "bootstrap" , combined.weights = TRUE))
+  a <- svyfgt(~ y , d , g = 1 , type_thresh = "relq" , quantiles = 0.6 , return.replicates = TRUE)
+  expect_identical(is.na(as.vector(a$replicates)) , c(TRUE , FALSE , FALSE))
+  expect_true(is.na(SE(a$mean)))
+  a <- svyrmpg(~ y , d , quantiles = 0.6 , return.replicates = TRUE)
+  expect_identical(is.na(as.vector(a$replicates)) , c(TRUE , FALSE , FALSE))
+  expect_false(is.na(SE(svyfgt(~ y , d , g = 0 , type_thresh = "relq" , quantiles = 0.6))))
 })

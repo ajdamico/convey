@@ -24,6 +24,8 @@
 #'
 #' For the \code{svywatts} and \code{svywattsdec} functions, zeroes and negative numbers in the analysis domain cause an error because of the logarithm function in the definition of this poverty measure.  However, zeroes and negative values in the full survey design that are outside of the domain of analysis are valid to calculate the poverty threshold because zeroes and negatives are not a problem for computing quantiles (used when \code{type_thresh = "relq"}) or means (used when \code{type_thresh = "relm"}) . Missing values are treated differently.  \code{NA} values anywhere in the full survey design (not only the subset, or the domain of analysis) will cause these quantiles and means to return \code{NA} results.  To ignore \code{NA} values throughout, set \code{na.rm = TRUE}.
 #' 
+#' The function stops if the threshold is zero or negative, because the measure uses its logarithm.
+#'
 #' @section Formulas:
 #' Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, \eqn{D_k} an indicator that is 1 in the domain and 0 outside it, \eqn{t} the poverty threshold, and \eqn{P_k} an indicator that is 1 if the person is poor (\eqn{y_k \leq t} or, with \code{strict = TRUE}, \eqn{y_k < t}) and 0 otherwise. The estimator is
 #' \deqn{\hat{W} = \frac{1}{\hat{N}} \sum_k w_k P_k \log \left( \frac{t}{y_k} \right)}
@@ -179,12 +181,12 @@ svywatts.survey.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_relative(percent , quantiles , type_thresh)
     check_design(design , prepared = type_thresh != "abs")
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate
     labels <- income_names(formula)
@@ -217,6 +219,7 @@ svywatts.survey.design <-
       th <-
         relative_threshold(incvar[, v] , wf[, v] , type_thresh , abs_thresh , percent , quantiles , design , bandwidth , ...)
       if (type_thresh != "abs") thresh.value[v] <- th$value
+      check_threshold(rows_of(th$value , w[, v] != 0) , type_thresh , positive = TRUE)
 
       # measure in the domain, and its linearized variable
       estimate[v] <- CalcWatts(incvar[, v] , w[, v] , th$value , strict)
@@ -277,12 +280,12 @@ svywatts.svyrep.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_relative(percent , quantiles , type_thresh)
     check_design(design , prepared = type_thresh != "abs")
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate
     labels <- income_names(formula)
@@ -316,7 +319,8 @@ svywatts.svyrep.design <-
       this.rep <-
         replicate_threshold_measure(
           incvar[, v] , w[, v] , wf[, v] , used[, v] , design , type_thresh , abs_thresh , percent , quantiles ,
-          function(y , w , thresh) CalcWatts(y , w , thresh , strict)
+          function(y , w , thresh) CalcWatts(y , w , thresh , strict) ,
+          positive = TRUE
         )
       estimate[v] <- this.rep$estimate
       qq[[v]] <- this.rep$replicates

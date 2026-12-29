@@ -94,6 +94,8 @@ Estimate the Foster et al. (1984) poverty class and its components
 }
 \details{
 with a relative threshold (\code{type_thresh = "relq"} or \code{"relm"}), which is estimated from the full sample, you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration. With an absolute threshold, any design works.
+
+The function stops if the threshold is zero or negative, because the measure divides by it.
 }
 \section{Formulas}{
 

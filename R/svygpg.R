@@ -17,6 +17,8 @@
 #'
 #' In replicate-weighted designs, the replicates without men or without women in the domain are left out of the variance, with a warning. Each variable leaves out only its own.
 #'
+#' The gap has no clear meaning if the mean income of men is zero or negative, as it can be with negative incomes, and there is no warning.
+#'
 #' @section Formulas:
 #' Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, and, for each sex \eqn{s} (\eqn{F} for women and \eqn{M} for men), \eqn{S_{k s}} an indicator that is 1 if person \eqn{k} is of that sex and 0 otherwise, \eqn{\hat{N}_s = \sum_k w_k S_{k s}}, and \eqn{\hat{\mu}_s = \sum_k w_k S_{k s} y_k / \hat{N}_s}. The estimator is
 #' \deqn{\hat{\Delta} = 1 - \frac{\hat{\mu}_F}{\hat{\mu}_M}}
@@ -96,11 +98,11 @@ svygpg.survey.design <-
            ...) {
     # check the arguments and the design
     return.if <- match.arg(return.if)
+    check_one_variable(sex , "sex")
     check_design(design)
 
     # collect wage data and sex, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
     sexvar <- model.frame(sex , design$variables , na.action = na.pass)[[1]]
 
     # name of each estimate
@@ -166,11 +168,11 @@ svygpg.svyrep.design <-
            ...) {
     # check the arguments and the design
     return.if <- match.arg(return.if)
+    check_one_variable(sex , "sex")
     check_design(design)
 
     # collect wage data and sex, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
     sexvar <- model.frame(sex , design$variables , na.action = na.pass)[[1]]
 
     # name of each estimate

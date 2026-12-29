@@ -17,6 +17,7 @@ check_design <- function(design , prepared = FALSE ,
   is.rep <- inherits(design , "svyrep.design")
 
   if (is.null(design$full_weights)) {
+    if (is.rep && !is.data.frame(design$pweights)) check_weights(design)
     if (prepared || is.data.frame(design$pweights))
       stop(
         if (prepared)
@@ -58,6 +59,19 @@ check_phases <- function(design) {
 
 # weights of the full sample, for the rows of the design. a design without convey_prep
 # only has its own weights, which is all that absolute thresholds need.
+# svrepdesign() accepts missing weights. if they are given as a formula, it leaves these rows
+# out of the weights, but not out of the data, so the other weights go to the wrong people.
+# the variables of database-backed designs may not have been read yet.
+check_weights <- function(design) {
+  w <- weights(design , "sampling")
+  rows <- nrow(design$variables)
+  if (anyNA(w) || (length(rows) == 1 && rows > 0 && length(w) != rows))
+    stop(
+      "some weights of the survey design object are missing, or are not the ones of its rows. remove the rows without a weight from the data and from the replicate weights before using the svrepdesign() function." ,
+      call. = FALSE
+    )
+}
+
 full_sample_weights <- function(design) {
   if (is.null(design$full_weights)) return(as.vector(weights(design , "sampling")))
   design$full_weights
@@ -388,8 +402,16 @@ name_values <- function(x , labels) if (length(labels) > 1) stats::setNames(x , 
 
 ### arguments -----------------------------------------------------------------
 
+# a formula with variables of the design. the ones with a left side have a second variable,
+# which model.frame() puts before the others.
+check_one_sided <- function(x , argument) {
+  if (inherits(x , "formula") && length(x) == 3)
+    stop(argument , "= must be a formula without a left side, such as ~ y." , call. = FALSE)
+}
+
 # functions that accept several variables, such as ~ y1 + y2
 check_variables <- function(formula) {
+  check_one_sided(formula , "formula")
   tt <- terms.formula(formula)
   if (length(attr(tt , "term.labels")) == 0 || any(attr(tt , "order") > 1))
     stop(
@@ -398,20 +420,76 @@ check_variables <- function(formula) {
     )
 }
 
-check_one_variable <- function(x , argument = "formula") {
-  if (length(attr(terms.formula(x) , "term.labels")) > 1)
+# the groups can be crossed, such as in ~ region:sex
+check_one_variable <- function(x , argument = "formula" , crossed = FALSE) {
+  check_one_sided(x , argument)
+  tt <- terms.formula(x)
+  if (length(attr(tt , "term.labels")) > 1)
     stop(
       "this function accepts only one variable in the `" ,
       argument ,
       "=` argument. run it once for each variable." ,
       call. = FALSE
     )
+  if (length(attr(tt , "term.labels")) == 0 || (!crossed && attr(tt , "order") > 1))
+    stop(argument , "= must have the name of one variable, such as ~ y." , call. = FALSE)
+}
+
+# income data, with one column for each variable
+income_data <- function(formula , design , argument = "formula") {
+  x <- model.frame(formula , design$variables , na.action = na.pass)
+  for (v in names(x)) {
+    if (!is.null(dim(x[[v]])))
+      stop(argument , "= must have variables with one column. `" , v , "` has more than one." , call. = FALSE)
+    if (!is.numeric(x[[v]]) && !is.logical(x[[v]]))
+      stop(argument , "= must have numeric variables. `" , v , "` is not numeric." , call. = FALSE)
+  }
+  as.matrix(x , rownames.force = FALSE)
+}
+
+# groups of a decomposition: one variable, or the combinations of the ones that are crossed
+group_data <- function(subgroup , design) {
+  x <- model.frame(subgroup , design$variables , na.action = na.pass)
+  if (length(x) == 1) x[[1]] else interaction(x , drop = TRUE)
 }
 
 # arguments that must be one number
 check_one_number <- function(x , argument) {
   if (!is.numeric(x) || length(x) != 1)
     stop(argument , "= must be one number." , call. = FALSE)
+}
+
+# order of a quantile
+check_order <- function(x , argument) {
+  if (!is.numeric(x) || length(x) != 1 || !isTRUE(x >= 0 && x <= 1))
+    stop(argument , "= must be one number between 0 and 1, such as 0.2 for 20%." , call. = FALSE)
+}
+
+# arguments of the relative thresholds
+check_relative <- function(percent , quantiles , type_thresh = "relq") {
+  if (type_thresh == "abs") return(invisible(TRUE))
+  if (!is.numeric(percent) || length(percent) != 1 || !isTRUE(percent > 0 && percent < Inf))
+    stop("percent= must be one positive number, such as 0.6 for 60%." , call. = FALSE)
+  if (type_thresh == "relq") check_order(quantiles , "quantiles")
+}
+
+# measures that divide by the threshold, or take its logarithm, only exist if it is
+# positive. the other ones can be computed, but a relative threshold that is not positive
+# is not what the user expects: 60% of a negative median is above the median.
+check_threshold <- function(thresh , type_thresh , positive = FALSE) {
+  if (!any(thresh <= 0 , na.rm = TRUE)) return(invisible(TRUE))
+  if (positive)
+    stop(
+      if (type_thresh == "abs") "abs_thresh= has" else "the relative threshold is" ,
+      if (type_thresh == "abs") " values that are zero or negative" else paste0(" " , format(thresh)) ,
+      ", and this measure only exists for positive thresholds." ,
+      call. = FALSE
+    )
+  if (type_thresh != "abs")
+    warning(
+      "the relative threshold is " , format(thresh) , ". with a threshold of zero or below, check if this measure makes sense for this variable." ,
+      call. = FALSE
+    )
 }
 
 # bandwidth of the densities: a rule or a number
@@ -504,13 +582,15 @@ replicate_threshold_measure <-
            abs_thresh ,
            percent ,
            quantiles ,
-           FUN) {
+           FUN ,
+           positive = FALSE) {
 
     # absolute thresholds only need the rows of the domain
     if (type_thresh == "abs") {
       rows <- which(used & (w != 0 | wf == 0))
       y <- incvar[rows]
       th <- rows_of(abs_thresh , rows)
+      check_threshold(th , type_thresh , positive)
       return(list(
         estimate = FUN(y , w[rows] , th) ,
         replicates = replicate_estimates(design , w , rows , function(wi) FUN(y , wi , th)) ,
@@ -526,11 +606,17 @@ replicate_threshold_measure <-
     thresh_function <- function(wi)
       relative_line(percent , if (type_thresh == "relq") qfun(wi , quantiles) else center_mean(y , wi))
     thresh <- thresh_function(wf[rows])
+    check_threshold(thresh , type_thresh , positive)
+    # the measure does not exist in the replicates with a threshold that is not positive
+    replicate_thresh <- function(wi) {
+      value <- thresh_function(wi)
+      if (positive && isTRUE(value <= 0)) NA_real_ else value
+    }
 
     list(
       estimate = FUN(y.domain , w[rows][d] , thresh) ,
       replicates = replicate_estimates(design , wf , rows , function(wi)
-        FUN(y.domain , wi[d] , thresh_function(wi))) ,
+        FUN(y.domain , wi[d] , replicate_thresh(wi))) ,
       thresh = thresh
     )
   }

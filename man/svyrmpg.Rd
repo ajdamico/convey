@@ -82,6 +82,8 @@ Estimate the difference between the at-risk-of-poverty threshold (\code{arpt}) a
 the poverty threshold is estimated from the full sample, so you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 
 If all the poor people of the domain have incomes of zero, the gap is one and the standard error is missing in linearized designs, with a warning, because the density cannot be estimated where many people have the same income.
+
+The function stops if the threshold is zero or negative, because the measure divides by it.
 }
 \section{Formulas}{
 

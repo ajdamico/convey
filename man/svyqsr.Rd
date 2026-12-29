@@ -88,6 +88,8 @@ Estimate the ratio of the total income received by the highest earners to the to
 }
 \details{
 this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+
+The ratio has no clear meaning if negative incomes make one of the two totals negative, and there is no warning. The function stops if the total of the lower group is zero.
 }
 \section{Formulas}{
 

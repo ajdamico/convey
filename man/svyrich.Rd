@@ -92,6 +92,8 @@ Estimate Peichl, Schaefer and Scheicher (2010) richness measures.
 }
 \details{
 with a relative threshold (\code{type_thresh = "relq"} or \code{"relm"}), which is estimated from the full sample, you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration. With an absolute threshold, any design works.
+
+The function stops if the threshold is zero or negative, except for \code{type_measure = "FGTT1"} with \code{g = 0}, the proportion of rich people, which only gives a warning if a relative threshold is zero or negative.
 }
 \section{Formulas}{
 

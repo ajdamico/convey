@@ -108,3 +108,27 @@ test_that("update() on a domain keeps the full sample" , {
 test_that("the attribute full_design is kept" , {
   expect_true(all(c("repweights" , "scale" , "rscales") %in% names(attr(small_prepared()$replicates , "full_design"))))
 })
+
+test_that("nobody in the domain" , {
+  for (d in lapply(small_designs()[c("linearized" , "replicates")] , convey_prep)) {
+    d <- update(d , none = NA_real_)
+    f <- c(measures() , cdf = function(formula , design , ...) icdf(formula , design , 15000 , ...))
+    for (name in setdiff(names(f) , "rmir")) {
+      a <- suppressWarnings(f[[name]](~ y , subset(d , age > 200)))
+      expect_true(all(is.na(c(coef(a) , SE(a)))) , info = name)
+    }
+    for (g in list(function(...) svyisq(... , alpha = 0.3) , svyqsr , function(...) icdf(... , 15000))) {
+      a <- g(~ none , d , na.rm = TRUE)
+      expect_true(is.na(coef(a)) && is.na(SE(a)))
+    }
+  }
+})
+
+test_that("the total of svyisq in replicates with nobody from the domain" , {
+  # it is zero in these replicates, as in svytotal()
+  x <- data.frame(y = c(10 , 20 , 30 , 40) , w = 2 , g = c(1 , 1 , 2 , 2))
+  rw <- cbind(c(0 , 0 , 4 , 4) , c(4 , 4 , 0 , 0) , c(2 , 2 , 2 , 2))
+  d <- convey_prep(svrepdesign(weights = ~ w , repweights = rw , data = x , type = "bootstrap" , combined.weights = TRUE))
+  d <- subset(d , g == 1)
+  expect_same_estimates(svyisq(~ y , d , alpha = 1) , svytotal(~ y , d))
+})

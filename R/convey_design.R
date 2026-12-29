@@ -67,6 +67,8 @@ convey_prep <- function(design) {
     # weights given as a data frame become a vector
     if (is.data.frame(design$pweights)) design$pweights <- design$pweights[[1]]
 
+    check_weights(design)
+
     # replicate weights are stored as factors that multiply the sampling weights
     if (design$combined.weights) design <- split_combined_weights(design)
 

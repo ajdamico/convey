@@ -38,3 +38,13 @@ test_that("the poverty rate of svyfgt is svyarpr" , {
     expect_same_estimates(a , svyarpr(~ eqincome , design))
   }
 })
+
+test_that("svyfgt with an income that is infinite" , {
+  x <- small_data()
+  x$inf <- replace(x$y , which.max(x$y) , Inf)
+  for (d in lapply(list(small_design(x) , small_replicates(small_design(x))) , convey_prep)) for (g in 0:2) {
+    # the person is not poor, and has no gap
+    expect_same_estimates(svyfgt(~ inf , d , g = g , abs_thresh = 11000) , svyfgt(~ y , d , g = g , abs_thresh = 11000))
+    expect_same_estimates(svywatts(~ inf , d , abs_thresh = 11000) , svywatts(~ y , d , abs_thresh = 11000))
+  }
+})

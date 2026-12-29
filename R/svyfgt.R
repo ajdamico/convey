@@ -31,6 +31,8 @@
 #'
 #' People with incomes equal to the poverty threshold count as poor. With \code{g = 0}, they enter the variance of a relative threshold only through the density of the incomes at the threshold.
 #'
+#' With \code{g > 0}, the function stops if the threshold is zero or negative, because the measure divides by it. With \code{g = 0}, it gives a warning if a relative threshold is zero or negative.
+#'
 #' @section Formulas:
 #' Let \eqn{y_k} be the income of person \eqn{k}, \eqn{w_k} the sampling weight, which is zero outside the domain, \eqn{\hat{N} = \sum_k w_k} the estimated population size, \eqn{D_k} an indicator that is 1 in the domain and 0 outside it, \eqn{t} the poverty threshold, and \eqn{P_k} an indicator that is 1 if the person is poor (\eqn{y_k \leq t} or, with \code{strict = TRUE}, \eqn{y_k < t}) and 0 otherwise. The estimator is
 #' \deqn{\hat{P}_g = \frac{1}{\hat{N}} \sum_k w_k P_k \left( \frac{t - y_k}{t} \right)^g}
@@ -166,7 +168,8 @@ svyfgt <-
     if (!('g' %in% names(dots)))
       stop("g= parameter must be specified")
 
-    if (!is.na(dots[["g"]]) &&
+    check_one_number(dots[["g"]] , "g")
+    if (is.na(dots[["g"]]) ||
         !((dots[["g"]] >= 0) &
           (dots[["g"]] %% 1 == 0)))
       stop("g= must be an integer greater or equal to 0")
@@ -203,12 +206,12 @@ svyfgt.survey.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_relative(percent , quantiles , type_thresh)
     check_design(design , prepared = type_thresh != "abs")
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate
     labels <- income_names(formula)
@@ -238,6 +241,7 @@ svyfgt.survey.design <-
       th <-
         relative_threshold(incvar[, v] , wf[, v] , type_thresh , abs_thresh , percent , quantiles , design , bandwidth , ...)
       if (type_thresh != "abs") thresh.value[v] <- th$value
+      check_threshold(rows_of(th$value , w[, v] != 0) , type_thresh , positive = g > 0)
 
       # measure in the domain, and its linearized variable
       estimate[v] <- CalcFGT(incvar[, v] , w[, v] , g , th$value , strict)
@@ -299,12 +303,12 @@ svyfgt.svyrep.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_relative(percent , quantiles , type_thresh)
     check_design(design , prepared = type_thresh != "abs")
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate
     labels <- income_names(formula)
@@ -335,7 +339,8 @@ svyfgt.svyrep.design <-
       this.rep <-
         replicate_threshold_measure(
           incvar[, v] , w[, v] , wf[, v] , used[, v] , design , type_thresh , abs_thresh , percent , quantiles ,
-          function(y , w , thresh) CalcFGT(y , w , g , thresh , strict)
+          function(y , w , thresh) CalcFGT(y , w , g , thresh , strict) ,
+          positive = g > 0
         )
       estimate[v] <- this.rep$estimate
       qq[[v]] <- this.rep$replicates
@@ -422,8 +427,8 @@ CalcFGT <- function(y , w , g , thresh , strict = FALSE) {
 # normalized poverty gap to the power g
 CalcFGT_Score <- function(y , g , thresh , strict = FALSE) {
   poor <- is_poor(y , thresh , strict)
-  # the gap of the others is negative, and does not have all the powers
-  gap <- poor * (thresh - y) / thresh
+  # the gap of the others is negative or infinite, and does not have all the powers
+  gap <- ifelse(poor , (thresh - y) / thresh , 0)
   (if (g == 1) gap else gap ^ g) * poor
 }
 

@@ -133,3 +133,24 @@ test_that("formulas without variables, or with interactions, are not accepted" ,
   expect_error(svygini(~ 1 , small_ready()$linearized) , "names of one or more variables")
   expect_error(svygini(~ y1 * y2 , small_ready()$linearized) , "names of one or more variables")
 })
+
+test_that("formulas that name more variables than the function uses" , {
+  for (d in small_ready()[c("linearized" , "replicates")]) {
+    for (name in names(measures())) {
+      expect_error(measures()[[name]](y1 ~ y2 , d) , "without a left side" , info = name)
+      expect_error(measures()[[name]](~ y1:y2 , d) , "one or more variables|one variable" , info = name)
+      expect_error(measures()[[name]](~ cbind(y1 , y2) , d) , "variables with one column" , info = name)
+    }
+    expect_error(svyfgt(~ y1 , d , g = 0 , abs_thresh = ~ y1:y2) , "abs_thresh= must have the name of one variable")
+    expect_error(svyfgt(~ y1 , d , g = 0 , abs_thresh = y1 ~ y2) , "without a left side")
+    for (f in list(~ rb090 + ag , ~ rb090:ag , ag ~ rb090 , ~ 1)) {
+      expect_error(svygpg(~ y1 , d , sex = f) , "sex|without a left side")
+      expect_error(svyrmir(~ y1 , d , age = f) , "age|without a left side")
+    }
+    for (f in list(svygeidec , svyjdivdec)) {
+      expect_error(f(~ y1 , ~ 1 , d) , "subgroup= must have the name of one variable")
+      expect_error(f(~ y1 , ag ~ rb090 , d) , "without a left side")
+      expect_error(f(~ y1 , ~ ag + rb090 , d) , "only one variable")
+    }
+  }
+})

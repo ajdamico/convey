@@ -25,6 +25,8 @@
 #'
 #' For the \code{svywatts} and \code{svywattsdec} functions, zeroes and negative numbers in the analysis domain cause an error because of the logarithm function in the definition of this poverty measure.  However, zeroes and negative values in the full survey design that are outside of the domain of analysis are valid to calculate the poverty threshold because zeroes and negatives are not a problem for computing quantiles (used when \code{type_thresh = "relq"}) or means (used when \code{type_thresh = "relm"}) . Missing values are treated differently.  \code{NA} values anywhere in the full survey design (not only the subset, or the domain of analysis) will cause these quantiles and means to return \code{NA} results.  To ignore \code{NA} values throughout, set \code{na.rm = TRUE}.
 #' 
+#' The function stops if the threshold is zero or negative, because the measure uses its logarithm.
+#'
 #' @section Formulas:
 #' Let \eqn{\hat{W}} be the Watts index, given with its linearized variable in \code{\link{svywatts}}, and \eqn{\hat{P}_0} and \eqn{\hat{P}_1} the FGT measures with parameters 0 and 1, given with theirs in \code{\link{svyfgt}}. The other two components are the Watts poverty gap ratio, \eqn{\hat{Q}}, and the Theil-L index of the incomes of the poor, \eqn{\hat{L}}:
 #' \deqn{\hat{Q} = \log \left( \frac{\hat{P}_0}{\hat{P}_0 - \hat{P}_1} \right)}
@@ -173,11 +175,12 @@ svywattsdec.survey.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_relative(percent , quantiles , type_thresh)
     check_design(design , prepared = type_thresh != "abs")
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data
-    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    incvar <- income_data(formula , design)[, 1]
 
     # thresholds given by the user
     abs_thresh <- absolute_threshold(type_thresh , abs_thresh , design)
@@ -201,6 +204,7 @@ svywattsdec.survey.design <-
     # threshold, from the full sample
     th <-
       relative_threshold(incvar , wf , type_thresh , abs_thresh , percent , quantiles , design , bandwidth)
+    check_threshold(rows_of(th$value , w != 0) , type_thresh , positive = TRUE)
 
     # components in the domain, and their linearized variables
     dec <- wattsdec_linearized(incvar , w , th , strict , bandwidth)
@@ -269,11 +273,12 @@ svywattsdec.svyrep.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_relative(percent , quantiles , type_thresh)
     check_design(design , prepared = type_thresh != "abs")
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data
-    incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
+    incvar <- income_data(formula , design)[, 1]
 
     # thresholds given by the user
     abs_thresh <- absolute_threshold(type_thresh , abs_thresh , design)
@@ -302,15 +307,16 @@ svywattsdec.svyrep.design <-
       fgt0 <- CalcFGT(y , w , 0 , thresh , strict)
       fgt1 <- CalcFGT(y , w , 1 , thresh , strict)
       w_pgr <- log(fgt0 / (fgt0 - fgt1))
-      poor <- which(is_poor(y , thresh , strict))
-      L_poor <- if (is.na(watts)) NA_real_ else CalcGEI(y[poor] , w[poor] , epsilon = 0)
+      # theil index of the incomes of the poor, divided by their thresholds
+      L_poor <- watts / fgt0 - w_pgr
       est <- c(watts , fgt0 , w_pgr , L_poor)
       est[is.nan(est)] <- NA
       est
     }
     rep.dec <-
       replicate_threshold_measure(
-        incvar , w , wf , used , design , type_thresh , abs_thresh , percent , quantiles , ComputeWattsdec
+        incvar , w , wf , used , design , type_thresh , abs_thresh , percent , quantiles , ComputeWattsdec ,
+        positive = TRUE
       )
 
     # point estimates and replicates

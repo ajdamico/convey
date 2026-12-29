@@ -93,6 +93,8 @@ Notice that the 'empirical' curve is observation-based and is the one actually u
 On the other hand, the quantile-based curve is used to estimate the shares, SEs and confidence intervals.
 
 This way, as the number of quantiles of the quantile-based function increases, the quantile-based curve approaches the observation-based curve.
+
+The curve is a share of the total income. If negative incomes make the total zero or negative, the shares have no clear meaning, and there is no warning.
 }
 \section{Formulas}{
 

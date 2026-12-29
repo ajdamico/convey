@@ -68,6 +68,8 @@ The standard definition is to use 60\% of the median income.
 }
 \details{
 the functions that use this threshold in domains need the full sample, so you must run the \code{\link{convey_prep}} function on your survey design object immediately after creating it with the \code{svydesign} or \code{svrepdesign} function or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
+
+If the threshold is zero or negative, as it can be with net wealth or profits, there is a warning: 60\% of a negative median is above the median.
 }
 \section{Formulas}{
 

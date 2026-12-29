@@ -24,6 +24,8 @@
 #'
 #' If all the poor people of the domain have incomes of zero, the gap is one and the standard error is missing in linearized designs, with a warning, because the density cannot be estimated where many people have the same income.
 #'
+#' The function stops if the threshold is zero or negative, because the measure divides by it.
+#'
 #' @section Formulas:
 #' Let \eqn{\hat{t}} be the poverty threshold, estimated from the full sample, and \eqn{z_k^{t}} its linearized variable, both given in \code{\link{svyarpt}}. Let \eqn{\hat{m}} be the median income of the poor of the domain and \eqn{z_k^{m}} its linearized variable, both given in \code{\link{svypoormed}}. The estimator is
 #' \deqn{\hat{\Gamma} = \frac{\hat{t} - \hat{m}}{\hat{t}}}
@@ -132,13 +134,13 @@ svyrmpg.survey.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_relative(percent , quantiles)
     check_design(design , prepared = TRUE)
     check_srvyr(design)
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate
     labels <- income_names(formula)
@@ -163,6 +165,7 @@ svyrmpg.survey.design <-
       # threshold, from the full sample
       arpt <-
         relative_threshold(incvar[, v] , wf[, v] , "relq" , NULL , percent , quantiles , design , bandwidth)
+      check_threshold(arpt$value , "relq" , positive = TRUE)
 
       # median income of the poor of the domain
       medp <- poormed_linearized(incvar[, v] , w[, v] , arpt , design , labels[v] , strict , bandwidth)
@@ -170,7 +173,6 @@ svyrmpg.survey.design <-
       # linearize RMPG
       rmpg <-
         contrastinf(quote((ARPT - MEDP) / ARPT) , list(ARPT = arpt , MEDP = medp))
-      # it is not defined if the threshold is zero
       estimate[v] <- if (is.nan(rmpg$value)) NA else rmpg$value
       parts[v , ] <- c(arpt$value , medp$value)
       lin[, v] <- rmpg$lin
@@ -222,13 +224,13 @@ svyrmpg.svyrep.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_relative(percent , quantiles)
     check_design(design , prepared = TRUE)
     check_srvyr(design)
     warn_experimental(strict = strict , bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate
     labels <- income_names(formula)
@@ -258,13 +260,14 @@ svyrmpg.svyrep.design <-
       ComputePoormed <-
         poormed_function(y , w[rows , v] != 0 , quantiles , percent , strict)
       est <- ComputePoormed(wf[rows , v])
+      check_threshold(est[1] , "relq" , positive = TRUE)
       if (is.na(est[2]) && !is.na(est[1])) warn_no_poor(labels[v])
       parts[v , ] <- est
-      # it is not defined if the threshold is zero
-      estimate[v] <- if (isTRUE(est[1] == 0)) NA else 1 - est[2] / est[1]
+      estimate[v] <- 1 - est[2] / est[1]
       qq[[v]] <- replicate_estimates(design , wf[, v] , rows , function(wi) {
         this.est <- ComputePoormed(wi)
-        1 - this.est[2] / this.est[1]
+        # it is not defined if the threshold of the replicate is not positive
+        if (isTRUE(this.est[1] <= 0)) NA_real_ else 1 - this.est[2] / this.est[1]
       })
     }
     qq <- do.call(cbind , qq)

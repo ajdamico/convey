@@ -20,6 +20,8 @@
 #'
 #' @details this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
+#' The ratio has no clear meaning if one of the two medians is zero or negative, as it can be with negative incomes, and there is no warning.
+#'
 #' @section Formulas:
 #' Let \eqn{\hat{m}_1} be the quantile of order \code{quantiles} of the incomes of the people younger than \code{agelim}, \eqn{\hat{m}_2} the one of the people of this age or older, and \eqn{z_k^{1}} and \eqn{z_k^{2}} their linearized variables, given in \code{\link{svyiqalpha}} and equal to zero outside the group. The two densities use the bandwidth of the whole domain. The estimator is
 #' \deqn{\hat{R} = \frac{\hat{m}_2}{\hat{m}_1}}
@@ -129,13 +131,15 @@ svyrmir.survey.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_order(quantiles , "quantiles")
+    check_one_number(agelim , "agelim")
+    check_one_variable(age , "age")
     check_design(design)
     warn_experimental(bandwidth = bandwidth)
 
     # collect income data and ages, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
-    agevar <- model.frame(age , design$variables , na.action = na.pass)[[1]]
+    incvar <- income_data(formula , design)
+    agevar <- income_data(age , design , "age")[, 1]
 
     # name of each estimate
     labels <- income_names(formula)
@@ -209,13 +213,15 @@ svyrmir.svyrep.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_bandwidth(bandwidth)
+    check_order(quantiles , "quantiles")
+    check_one_number(agelim , "agelim")
+    check_one_variable(age , "age")
     check_design(design)
     warn_experimental(bandwidth = bandwidth)
 
     # collect income data and ages, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
-    agevar <- model.frame(age , design$variables , na.action = na.pass)[[1]]
+    incvar <- income_data(formula , design)
+    agevar <- income_data(age , design , "age")[, 1]
 
     # name of each estimate
     labels <- income_names(formula)

@@ -22,6 +22,8 @@
 #'
 #' @details this measure uses only the rows of the domain, so it works on any design. The \code{\link{convey_prep}} function is needed only for the covariances between domains (see \code{\link{svyby.convey.design}}). If you use it, run it immediately after creating the design with \code{svydesign} or \code{svrepdesign} or, if its weights are calibrated (with \code{postStratify}, \code{calibrate} or \code{rake}), immediately after the calibration.
 #'
+#' The ratio has no clear meaning if negative incomes make one of the two totals negative, and there is no warning. The function stops if the total of the lower group is zero.
+#'
 #' @section Formulas:
 #' Let \eqn{\hat{S}_L} be the total income of the people with incomes up to the quantile of order \code{alpha1}, \eqn{\hat{S}_U} the total income of the people above the quantile of order \code{alpha2}, and \eqn{z_k^{L}} and \eqn{z_k^{U}} their linearized variables, all given in \code{\link{svyisq}}. The estimator is
 #' \deqn{\hat{R} = \frac{\hat{S}_U}{\hat{S}_L}}
@@ -136,8 +138,7 @@ svyqsr.survey.design <-
     warn_experimental(bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate
     labels <- income_names(formula)
@@ -223,8 +224,7 @@ svyqsr.svyrep.design <-
     warn_experimental(bandwidth = bandwidth)
 
     # collect income data, with one column for each variable
-    incvar <-
-      as.matrix(model.frame(formula , design$variables , na.action = na.pass) , rownames.force = FALSE)
+    incvar <- income_data(formula , design)
 
     # name of each estimate
     labels <- income_names(formula)
@@ -259,7 +259,8 @@ svyqsr.svyrep.design <-
         c(quant_sup , quant_inf , S80 , S20 , S80 / S20)
       }
 
-      est <- ComputeQsr(w[rows , v])
+      # it is missing if nobody is in the domain
+      est <- if (any(w[rows , v] != 0)) ComputeQsr(w[rows , v]) else rep(NA_real_ , 5)
       if (!is.na(est[4]) && est[4] == 0) stop_zero_share(alpha1)
       estimate[v] <- est[5]
       parts[v , ] <- est[1:4]
@@ -270,7 +271,7 @@ svyqsr.svyrep.design <-
     incvar[w == 0] <- 0
 
     # compute variance. it is missing if a replicate cannot be computed
-    valid <- colSums(is.na(qq)) == 0
+    valid <- colSums(is.na(qq)) == 0 & !is.na(estimate)
     variance <- matrix(NA_real_ , length(labels) , length(labels) , dimnames = list(labels , labels))
     if (any(valid))
       variance[valid , valid] <-
