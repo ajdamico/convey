@@ -54,7 +54,7 @@ svylorenz(formula, design, ...)
 
 \item{...}{additional arguments passed to \code{plot} methods}
 
-\item{quantiles}{a sequence of probabilities that defines the quantiles sum to be calculated}
+\item{quantiles}{the shares of the population, between 0 and 1, at which the curve is estimated}
 
 \item{empirical}{Should an empirical Lorenz curve be estimated as well? Defaults to \code{FALSE}.}
 
@@ -81,8 +81,7 @@ svylorenz(formula, design, ...)
 \item{return.replicates}{Return the replicate estimates?}
 }
 \value{
-Object of class "\code{survey::oldsvyquantile}", which are vectors with a "\code{quantiles}" attribute giving the proportion of income below that quantile,
-and a "\code{SE}" attribute giving the standard errors of the estimates.
+Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic. Each estimate has the name of its quantile, such as \code{L(0.5)}.
 }
 \description{
 Estimate the Lorenz curve, an inequality graph
@@ -125,7 +124,9 @@ The argument \code{return.if} chooses what is returned, in an attribute with the
 
 The attribute is a matrix with one row for each row of the design and one column for each estimate. Rows outside the domain have zeros, except in measures with a relative threshold: the threshold is estimated from the full sample, so \eqn{z_k} is not zero for people outside the domain. For them, \eqn{w_k} in \code{"influence"} is the weight of the full sample, and \code{"rif"} does not add \eqn{\hat{\theta}}. With \code{na.rm = TRUE}, rows of the domain that are dropped have zeros in the first two scales, as they do not count in the variance, and \code{NA} in the last two, so that a regression drops them too.
 
-The weighted mean of the recentered influence function is the estimate. For the Gini coefficient, the difference is of the order of the ratio between a weight and \eqn{\hat{N}}. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
+The attribute \code{index} tells which row of the data each row of the matrix is. After \code{\link{convey_prep}}, it is the position of the row. In a design without \code{convey_prep}, whose domains may have only a part of the rows, it is the name of the row, which is its position only if the data were not sorted or filtered before the design was created. If the names are not numbers, it is the position in the design.
+
+The weighted mean of the recentered influence function is the estimate. For the Gini coefficient with the default estimator, \code{"osier"}, the difference is \eqn{1 / \hat{N}}. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
 
 \code{\link{svyisq}} estimates a total, which grows with the population. Its influence function takes \eqn{\hat{N}} as known: \eqn{\hat{N} z_k - \hat{\theta}} in \code{"hampel"}, and \eqn{\hat{N} z_k} in \code{"rif"}.
 
@@ -221,7 +222,7 @@ Robert I. Lerman and Shlomo Yitzhaki (1989). Improving the accuracy of estimates
 Matti Langel (2012). \emph{Measuring inequality in finite population sampling}. PhD thesis. DOI \doi{10.35662/unine-thesis-2252}.
 }
 \seealso{
-\code{\link[survey]{oldsvyquantile}}
+\code{\link{svygini}}
 }
 \author{
 Guilherme Jacob, Djalma Pessoa and Anthony Damico

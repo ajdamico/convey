@@ -67,6 +67,8 @@ this measure uses only the rows of the domain, so it works on any design. The \c
 }
 \note{
 In a simulation with simple random samples of 1,000 and 3,000 people from three populations, \code{"barabesi"} overestimated the index, by up to 0.6\%, and \code{"langel"} underestimated it, by up to 0.15\%, and \code{"barabesi"} had the smaller variance. Neither had the smaller mean squared error in all cases: \code{"langel"} did in the two populations with moderate inequality, where its bias was much smaller, and \code{"barabesi"} in the one with high inequality. The differences were small, and smaller with 3,000 people. The simulation is in \code{vignette("zenga-estimators", package = "convey")}, with code that can be run on other populations. It also shows how to average the two estimates and to compute the standard error of the average.
+
+In small samples or domains, and with low inequality, \code{"barabesi"} is much too high, and \code{"langel"} is the better choice. In simple random samples of 100 people from a lognormal population with an index of 0.59, \code{"barabesi"} overestimated it by 5\%, and its 95\% confidence intervals had the index in 78\% of the samples. With an index of 0.36, these numbers were 16\% and 20\%. For \code{"langel"}, which underestimated the index, they were 1\%, and 91\% in both. If everyone has the same income, the index of \code{"barabesi"} is 0.10 with 100 people with equal weights, 0.53 with 10 and 1 with 2, and the one of \code{"langel"} is 0.
 }
 \section{Formulas}{
 
@@ -89,9 +91,10 @@ With \eqn{I ( \cdot )} equal to 1 if the condition between the parentheses is tr
 \deqn{z_{3 k} = \sum_j \frac{A_j}{B_j} \left[ \frac{I ( j \geq k )}{H_j} - \frac{I ( j > k )}{H_{j-1}} \right]}
 \deqn{z_{4 k} = \frac{\hat{N} y_k - \hat{Y}}{\hat{N}^2} \sum_j \frac{b_j}{y_j}}
 \deqn{z_{5 k} = y_k \sum_j C_j \left[ \frac{I ( j \leq k )}{K_j} - \frac{I ( j < k )}{K_{j+1}} \right]}
-For the first person, \eqn{H_{j-1}} is zero, and for the last one, \eqn{K_{j+1}} is zero. The terms with \eqn{a_j} or \eqn{1 / H_{j-1}} of the first person, and with \eqn{b_j} or \eqn{1 / K_{j+1}} of the last one, have a factor of zero and are left out. A person with no income adds \eqn{w_j / \hat{N}} to the index.
+For the first person, \eqn{H_{j-1}} is zero, and for the last one, \eqn{K_{j+1}} is zero. The terms with \eqn{a_j} or \eqn{1 / H_{j-1}} of the first person, and with \eqn{b_j} or \eqn{1 / K_{j+1}} of the last one, have a factor of zero and are left out. A person with no income adds \eqn{w_j / \hat{N}} to the index, in place of the terms of the sum. If there are such people, the terms with \eqn{1 / y_j} are left out for them, and the linearized variable has a sixth term:
+\deqn{z_{6 k} = \frac{I ( y_k = 0 )}{\hat{N}} - \frac{1}{\hat{N}^2} \sum_j w_j I ( y_j = 0 )}
 
-The two estimators are close in large samples, and differ in how they treat people with the same income. The one of Langel and Tille does not depend on the order of the rows, gives the same linearized variable to people with the same income, and is zero if all incomes are equal. Barabesi, Diana and Perri define \eqn{H_k} and \eqn{K_k} with all the people who have the income \eqn{y_k}, so that the index would be 1 if all incomes were equal. The function does not follow them in this case: tied people enter the sums one by one, in the order of the rows, and the index of equal incomes is close to 0. The estimate and the linearized variable with \code{estimator = "barabesi"} therefore change slightly if tied rows are sorted in another way.
+The two estimators are close in large samples, and differ in how they treat people with the same income. The one of Langel and Tille does not depend on the order of the rows, gives the same linearized variable to people with the same income, and is zero if all incomes are equal. Barabesi, Diana and Perri define \eqn{H_k} and \eqn{K_k} with all the people who have the income \eqn{y_k}, so that the index would be 1 if all incomes were equal. The function does not follow them in this case: tied people enter the sums one by one, in the order of the rows, and the index of equal incomes is close to 0 in large samples. The estimate and the linearized variable with \code{estimator = "barabesi"} therefore change slightly if tied rows are sorted in another way.
 }
 
 \section{Linearized variables and influence functions}{
@@ -109,7 +112,9 @@ The argument \code{return.if} chooses what is returned, in an attribute with the
 
 The attribute is a matrix with one row for each row of the design and one column for each estimate. Rows outside the domain have zeros, except in measures with a relative threshold: the threshold is estimated from the full sample, so \eqn{z_k} is not zero for people outside the domain. For them, \eqn{w_k} in \code{"influence"} is the weight of the full sample, and \code{"rif"} does not add \eqn{\hat{\theta}}. With \code{na.rm = TRUE}, rows of the domain that are dropped have zeros in the first two scales, as they do not count in the variance, and \code{NA} in the last two, so that a regression drops them too.
 
-The weighted mean of the recentered influence function is the estimate. For the Gini coefficient, the difference is of the order of the ratio between a weight and \eqn{\hat{N}}. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
+The attribute \code{index} tells which row of the data each row of the matrix is. After \code{\link{convey_prep}}, it is the position of the row. In a design without \code{convey_prep}, whose domains may have only a part of the rows, it is the name of the row, which is its position only if the data were not sorted or filtered before the design was created. If the names are not numbers, it is the position in the design.
+
+The weighted mean of the recentered influence function is the estimate. For the Gini coefficient with the default estimator, \code{"osier"}, the difference is \eqn{1 / \hat{N}}. With a relative threshold in a domain, the mean must include the rows outside the domain: the sum over all rows, with the weights of the full sample, divided by \eqn{\hat{N}}.
 
 \code{\link{svyisq}} estimates a total, which grows with the population. Its influence function takes \eqn{\hat{N}} as known: \eqn{\hat{N} z_k - \hat{\theta}} in \code{"hampel"}, and \eqn{\hat{N} z_k} in \code{"rif"}.
 
