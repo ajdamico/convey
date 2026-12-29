@@ -64,7 +64,7 @@ In these cases the standard errors change too. They also change in the replicate
 * The pages of `svygeidec()` and `svyjdivdec()` say that the inequality between groups is too high on average, and its standard error too large, if the means of the groups are close for the size of the sample. The page of `svyfgtdec()` calls the income gap ratio by its name.
 * The page of `svyafc()` says when the standard error of the intensity is equal to equation 8.17 of Alkire and others (2015). The page on linearized variables says that the mean of the recentered influence function is close, but not equal, to an estimate that depends on a quantile.
 
-* The page of `convey_prep()` says how strata with only one cluster are treated, and that designs with two or more phases are not supported. The page of `svyby()` says which replicates the covariances use.
+* The page of `convey_prep()` says how strata with only one cluster are treated, that designs with two or more phases are not supported, and that the standard errors do not use the joint probabilities of designs with unequal probabilities (PPS), as in version 1.0.1. The page of `svyby()` says which replicates the covariances use.
 
 ## Tests
 
