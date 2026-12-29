@@ -52,7 +52,7 @@
 #' Inequality and Polarization - The Estimating Equations Approach. \emph{Journal of Official Statistics},
 #' Vol.13, No.1, 1997. pp. 41 58. URL \url{https://www.scb.se/contentassets/ca21efb41fee47d293bbee5bf7be7fb3/variance-estimation-for-measures-of-income-inequality-and-polarization---the-estimating-equations-approach.pdf}.
 #'
-#' Shlomo Yitzhaki and Robert Lerman (1989). Improving the accuracy of estimates of Gini coefficients.
+#' Robert I. Lerman and Shlomo Yitzhaki (1989). Improving the accuracy of estimates of Gini coefficients.
 #' \emph{Journal of Econometrics}, Vol.42(1), pp. 43-47, September.
 #'
 #' Matti Langel (2012). \emph{Measuring inequality in finite population sampling}. PhD thesis. DOI \doi{10.35662/unine-thesis-2252}.

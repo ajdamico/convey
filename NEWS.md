@@ -10,15 +10,17 @@ This version brings several variables to `svylorenz()`. No estimate or standard 
 
 * `svylorenz()` returns `NA` if all the incomes are missing, and in `svyby()` with `covmat = TRUE` for the domains with a missing income in linearized designs. It also works if some replicates have nobody from the domain, which are left out, with a warning. Before, the three cases stopped with an error.
 * The confidence intervals in the graph of `svylorenz()` have the level `1 - alpha`: with the default, `alpha = .05`, they are now the estimate plus or minus 1.96 standard errors, a 95% interval. Before, they used 1.645 standard errors, a 90% interval. The estimates and the standard errors do not change.
+* In `svyfgtdec()` and `svywattsdec()` with replicate-weighted designs, `return.replicates` is again the argument after `thresh`, as in version 1.0.1. Since version 1.1.0, `linearized` was there, so a call that gave `return.replicates` by its position returned the linearized variables and not the replicates.
 
 ## Documentation
 
 * The descriptions of `svywatts()`, `svyjdivdec()` and `svypoormed()`, which were the ones of other measures, and the one of `svyqsr()`, which was cut at a percent sign, are corrected. The page of `svyafc()` explains the difference between the variance of the index and equation 8.11 of Alkire and others (2015).
 * The examples of the help pages run only if the `laeken` package, whose data they use, is installed. Before, without it, they stopped with an error in `R CMD check`.
+* The pages of `svyarpt()`, `svyiqalpha()`, `svypoormed()` and `svyrmir()` say which arguments of `survey::oldsvyquantile()` they use. The references to Osier (2009) and to Lerman and Yitzhaki (1989) are corrected.
 
 ## Tests
 
-* `test-svylorenz.R` compares the curves of two variables with the ones of separate calls, and the standard error of their difference with a calculation by hand. `test-arguments.R` and `test-several-variables.R` do not expect an error from `svylorenz()` with two variables anymore.
+* `test-svylorenz.R` compares the curves of two variables with the ones of separate calls, and the standard error of their difference with a calculation by hand. `test-arguments.R` and `test-several-variables.R` do not expect an error from `svylorenz()` with two variables anymore. `test-arguments.R` also checks the position of `return.replicates` in the two decompositions.
 
 # convey 2.1.0
 

@@ -49,3 +49,16 @@ test_that("domains without people in a group of age" , {
     expect_true(is.na(coef(svyrmir(~ y.young , e , age = ~ age , agelim = 50))))
   }
 })
+
+# version 1.0.1 has return.replicates after thresh, so a call can give it by its position
+test_that("return.replicates of the decompositions keeps its position" , {
+  z <- small_prepared()$replicates
+  results <- list(
+    fgtdec = svyfgtdec(~ y , z , g = 2 , "abs" , 9000 , .6 , .5 , FALSE , FALSE , TRUE) ,
+    wattsdec = svywattsdec(~ y , z , "abs" , 9000 , .6 , .5 , FALSE , FALSE , TRUE)
+  )
+  for (name in names(results)) {
+    expect_true(is.matrix(results[[name]]$replicates) , info = name)
+    expect_null(attr(results[[name]] , "linearized") , info = name)
+  }
+})

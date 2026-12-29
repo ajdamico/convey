@@ -80,7 +80,7 @@ group_indicators <- function(group , w) {
 
 ### quantiles, densities and relative thresholds ------------------------------
 
-# arguments in `...` are passed on to survey::oldsvyquantile
+# arguments in `...` are passed on to survey::oldsvyquantile, except method
 domain_quantile <- function(y , w , design , p , ...) {
   dots <- list(...)
   dots <- dots[names(dots) %in% names(formals(utils::getS3method("oldsvyquantile" , "survey.design" , envir = asNamespace("survey"))))]

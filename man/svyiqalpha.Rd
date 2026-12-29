@@ -40,7 +40,7 @@ svyiqalpha(formula, design, ...)
 
 \item{design}{a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.}
 
-\item{...}{arguments passed on to `survey::oldsvyquantile`}
+\item{...}{in linearized designs, arguments of \code{\link[survey]{oldsvyquantile}}, of which only \code{f} can change the results. The quantiles always use \code{method = "constant"}: another \code{method} is ignored. Replicate-weighted designs ignore all these arguments}
 
 \item{alpha}{the order of the quantile}
 
@@ -155,7 +155,7 @@ dbDisconnect( conn , shutdown = TRUE )
 }
 \references{
 Guillaume Osier (2009). Variance estimation for complex indicators
-of poverty and inequality. \emph{Survey Research Methods}, Vol.3, No.3, pp. 167-195,
+of poverty and inequality using linearization techniques. \emph{Survey Research Methods}, Vol.3, No.3, pp. 167-195,
 ISSN 1864-3361, URL \url{https://ojs.ub.uni-konstanz.de/srm/article/view/369}.
 
 Jean-Claude Deville (1999). Variance estimation for complex statistics and estimators:

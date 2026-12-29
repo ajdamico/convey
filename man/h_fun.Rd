@@ -50,7 +50,7 @@ sapply(rules, function(r) h_fun(c(y, 1e7), c(w, 100), rule = r))
 }
 \references{
 Guillaume Osier (2009). Variance estimation for complex indicators
-of poverty and inequality. \emph{Survey Research Methods}, Vol.3, No.3, pp. 167-195,
+of poverty and inequality using linearization techniques. \emph{Survey Research Methods}, Vol.3, No.3, pp. 167-195,
 ISSN 1864-3361, URL \url{https://ojs.ub.uni-konstanz.de/srm/article/view/369}.
 
 Michal Brzezinski (2014). Statistical Inference for Richness Measures. \emph{Applied Economics},

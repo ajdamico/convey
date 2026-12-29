@@ -59,7 +59,7 @@
 #' University of Wisconsin. URL \url{https://www.irp.wisc.edu/publications/dps/pdfs/dp568.pdf}.
 #'
 #' Guillaume Osier (2009). Variance estimation for complex indicators
-#' of poverty and inequality. \emph{Survey Research Methods}, Vol.3, No.3, pp. 167-195,
+#' of poverty and inequality using linearization techniques. \emph{Survey Research Methods}, Vol.3, No.3, pp. 167-195,
 #' ISSN 1864-3361, URL \url{https://ojs.ub.uni-konstanz.de/srm/article/view/369}.
 #'
 #' Jean-Claude Deville (1999). Variance estimation for complex statistics and estimators:
@@ -255,8 +255,8 @@ svywattsdec.svyrep.design <-
            quantiles = .50,
            na.rm = FALSE,
            thresh = FALSE,
-           linearized = FALSE ,
            return.replicates = FALSE ,
+           linearized = FALSE ,
            return.if = c("none" , "linearized" , "influence" , "hampel" , "rif") ,
            bandwidth = "N" ,
            strict = FALSE ,
