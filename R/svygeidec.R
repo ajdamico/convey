@@ -160,6 +160,7 @@ svygeidec.survey.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_design(design)
+    check_epsilon(epsilon)
 
     # collect income data and groups
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
@@ -247,6 +248,7 @@ svygeidec.svyrep.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_design(design)
+    check_epsilon(epsilon)
 
     # collect income data and groups
     incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
@@ -259,30 +261,30 @@ svygeidec.svyrep.design <-
     missings <- na.rm & (is.na(incvar) | is.na(groupvar))
     w[missings] <- 0
 
-    # rows used by the replicates. without convey_prep, a row can have replicate
-    # weights and a sampling weight of zero
-    rows <- if (is.null(design$full_weights)) which(!missings) else which(w != 0)
+    # rows used by the estimate or by a replicate
+    used <- replicate_rows(design , w , missings)
+    rows <- which(used)
     y <- incvar[rows]
-    incvar[w == 0] <- 0
 
     # treat non-positive incomes
-    check_gei_incomes(incvar , w)
+    check_gei_incomes(incvar , 1 * used)
+    incvar[w == 0] <- 0
 
     # one indicator for each group
     ind <- group_indicators(groupvar , w)
-    ind.rows <- ind[rows , , drop = FALSE]
+    ind.rows <- group_indicators(groupvar , 1 * used)[rows , , drop = FALSE]
 
     # total and between components. the within component is the residual.
     score <- CalcGEI_Score(y , epsilon)
-    ComputeGeidec <- function(w) {
+    ComputeGeidec <- function(w , ind.rows) {
       ttl <- CalcGEI(y , w , epsilon , score)
       btw <- CalcGEI_between(y , w , ind.rows , epsilon)
       c(ttl , ttl - btw , btw)
     }
 
     # compute point estimates and replicates
-    estimate <- ComputeGeidec(w[rows])
-    qq <- replicate_estimates(design , w , rows , ComputeGeidec)
+    estimate <- ComputeGeidec(w[rows] , ind[rows , , drop = FALSE])
+    qq <- replicate_estimates(design , w , rows , function(wi) ComputeGeidec(wi , ind.rows))
 
     # name of each estimate
     labels <- c("total" , "within" , "between")
@@ -359,19 +361,14 @@ check_gei_incomes <- function(y , w) {
 
 # inequality between groups
 CalcGEI_between <- function(y , w , ind , epsilon) {
+  y[w == 0] <- 0
   N <- sum(w)
   Y <- sum(y * w)
   N.g <- colSums(ind * w)
   Y.g <- colSums(ind * w * y)
   # ratio of the mean of each group to the overall mean
   r.g <- (Y.g / N.g) / (Y / N)
-  if (epsilon == 0) {
-    -sum(N.g * log(r.g)) / N
-  } else if (epsilon == 1) {
-    sum((Y.g / Y) * log(r.g))
-  } else {
-    sum((N.g / N) * (r.g ^ epsilon - 1)) / (epsilon ^ 2 - epsilon)
-  }
+  sum(N.g * GEI_contribution(r.g , epsilon)) / N
 }
 
 # components of the decomposition and their linearized variables

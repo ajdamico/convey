@@ -115,3 +115,41 @@ test_that("variables created by update() in databases" , {
     }
   }
 })
+
+test_that("negative weights of a calibration count" , {
+  x <- small_data()[1:400 ,]
+  x$one <- nrow(x) / 40
+  # the total of the ages is much larger than the one of the sample
+  d <- calibrate(svydesign(ids = ~ 1 , weights = ~ one , data = x) , ~ age , c(sum(x$one) , 1.6 * sum(x$one * x$age)))
+  w <- weights(d)
+  expect_gt(sum(w < 0) , 10)
+  d <- convey_prep(d)
+  people <- c(which.min(w) , which.max(w) , which(w < 0)[2:4] , 1:3)
+  functions <-
+    list(
+      gini = list(svygini , function(y , w) convey:::CalcGini(y , w)) ,
+      eurostat = list(function(...) svygini(... , estimator = "eurostat") , function(y , w) sum(outer(w , w) * abs(outer(y , y , "-"))) / (2 * sum(w) * sum(w * y))) ,
+      jdiv = list(svyjdiv , function(y , w) sum(w * (y * sum(w) / sum(w * y) - 1) * log(y)) / sum(w)) ,
+      gei = list(svygei , function(y , w) sum(w * y * log(y)) / sum(w * y) - log(sum(w * y) / sum(w))) ,
+      atk = list(svyatk , function(y , w) 1 - exp(sum(w * log(y)) / sum(w)) * sum(w) / sum(w * y))
+    )
+  for (name in names(functions)) {
+    a <- functions[[name]][[1]](~ y , d , linearized = TRUE)
+    value <- functions[[name]][[2]]
+    expect_equal(coef(a)[[1]] , value(x$y , w) , tolerance = 1e-10 , info = name)
+    lin <- as.vector(attr(a , "linearized"))
+    slope <- vapply(people , function(k) {
+      change <- replace(numeric(400) , k , 1e-3)
+      (value(x$y , w + change) - value(x$y , w - change)) / 2e-3
+    } , 0)
+    expect_lt(max(abs(slope - lin[people])) / max(abs(lin)) , 1e-7 , label = name)
+  }
+  # all the weights count in the default estimator of the gini index
+  o <- order(x$y)
+  expect_equal(coef(svygini(~ y , d))[[1]] , sum((2 * cumsum(w[o]) - 1) * w[o] * x$y[o]) / (sum(w) * sum(w * x$y)) - 1)
+  parts <- lapply(0:1 , function(e) attr(svygei(~ y , d , epsilon = e , linearized = TRUE) , "linearized"))
+  expect_same_scale(attr(svyjdiv(~ y , d , linearized = TRUE) , "linearized") , parts[[1]] + parts[[2]])
+  # an income of zero with a negative weight is not valid either
+  e <- update(d , y = ifelse(seq_along(y) == which.min(w) , 0 , y))
+  expect_error(svywatts(~ y , e , abs_thresh = 10000) , "strictly positive")
+})

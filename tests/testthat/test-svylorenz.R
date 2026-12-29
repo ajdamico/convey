@@ -195,3 +195,95 @@ test_that("the intervals in the graph have the level 1 - alpha" , {
     expect_equal(y[5:7] , rev(unname(coef(a) + z * SE(a))) , tolerance = 1e-6)
   }
 })
+
+test_that("the points, the empirical curve and the line of the graph" , {
+  # y1 and y2 have different weights, because of the missing incomes, and the weights are unequal
+  x <- small_sample()[1:200 ,]
+  x$weight <- x$rb050 * seq(1 , 5 , length.out = 200)
+  x$y2[1:20] <- NA
+  d <- svydesign(ids = ~ 1 , weights = ~ weight , data = x)
+  shares <- c(0.05 , 0.5 , 0.95)
+  record <- function(...) {
+    grDevices::pdf(NULL)
+    on.exit(grDevices::dev.off())
+    grDevices::dev.control("enable")
+    a <- svylorenz(~ y1 + y2 , d , quantiles = shares , na.rm = TRUE , empirical = TRUE , ...)
+    commands <- grDevices::recordPlot()[[1]]
+    names <- vapply(commands , function(z) as.character(z[[2]][[1]]$name)[1] , "")
+    xy <- lapply(commands[names == "C_plotXY"] , function(z) z[[2]][[2]])
+    # the first one is the empty graph
+    list(result = a , xy = xy[lengths(lapply(xy , `[[` , "x")) > 0] , line = lapply(commands[names == "C_abline"] , `[[` , 2))
+  }
+  # other arguments are for the graph, and used to draw a horizontal line
+  for (dots in list(list() , list(cex = 0.5) , list(main = "title"))) {
+    expect_silent(a <- do.call(record , dots))
+    # one line for each variable, with an intercept and a slope, and no height of a horizontal line
+    expect_length(a$line , 2)
+    for (line in a$line) {
+      expect_equal(as.numeric(unlist(line[2:3])) , c(0 , 1))
+      expect_null(line[[4]])
+    }
+    # for each variable, the empirical curve and then the points
+    expect_length(a$xy , 4)
+    for (v in 1:2) {
+      y <- x[[c("y1" , "y2")[v]]]
+      o <- order(y , na.last = NA)
+      w <- x$weight[o]
+      expect_equal(a$xy[[2 * v - 1]]$x , cumsum(w) / sum(w))
+      expect_equal(a$xy[[2 * v - 1]]$y , cumsum(w * y[o]) / sum(w * y[o]))
+      expect_equal(a$xy[[2 * v]]$x , shares)
+      expect_equal(a$xy[[2 * v]]$y , unname(coef(a$result)[3 * (v - 1) + 1:3]))
+    }
+  }
+})
+
+test_that("quantiles at the exact share of a person" , {
+  # with these weights, the position of the quantile could be lost by rounding
+  for (weight in c(123.456 , 1 / 3 , 0.1)) for (n in seq(100 , 400 , 20)) {
+    y <- with_seed(n , rlnorm(n))
+    d <- svydesign(ids = ~ 1 , weights = rep(weight , n) , data = data.frame(y))
+    expect_silent(a <- svylorenz(~ y , d , plot = FALSE , linearized = TRUE))
+    b <- svylorenz(~ y , svydesign(ids = ~ 1 , weights = rep(1 , n) , data = data.frame(y)) , plot = FALSE , linearized = TRUE)
+    expect_equal(coef(a) , coef(b))
+    expect_equal(as.numeric(SE(a)) , as.numeric(SE(b)))
+    expect_same_scale(weight * attr(a , "linearized") , attr(b , "linearized"))
+  }
+})
+
+test_that("the linearized variable, by hand" , {
+  x <- small_sample()
+  for (d in small_ready()) for (inside in list(rep(TRUE , nrow(x)) , x$age < 60)) {
+    a <- svylorenz(~ y2 , subset(d , inside) , quantiles = p , plot = FALSE , linearized = TRUE)
+    y <- x$y2[inside]
+    w <- x$rb050[inside]
+    o <- order(y)
+    N <- sum(w)
+    Y <- sum(w * y)
+    for (i in one) {
+      # quantile interpolated between the incomes of two people
+      upto <- cumsum(w[o])
+      k <- which(upto >= p[i] * N)[1]
+      before <- c(0 , upto)[k]
+      part <- (p[i] * N - before) / w[o][k]
+      q <- y[o][k - 1] + (y[o][k] - y[o][k - 1]) * part
+      share <- (sum((w * y)[o][seq_len(k - 1)]) + y[o][k] * (p[i] * N - before)) / Y
+      z <- ((y - q) * (y <= q) + p[i] * q - y * share) / Y
+      expect_equal(coef(a)[[i]] , share)
+      expect_same_scale(unname(attr(a , "linearized")[, i]) , replace(numeric(nrow(x)) , inside , z))
+    }
+  }
+})
+
+test_that("invalid arguments" , {
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off())
+  for (d in small_ready()) {
+    for (quantiles in list(-0.1 , 1.2 , NA , "0.5" , numeric(0) , NULL , c(0.5 , 2)))
+      expect_error(svylorenz(~ y1 , d , quantiles = quantiles) , "quantiles= must be numbers between 0 and 1")
+    # larger than one only by rounding
+    expect_equal(coef(svylorenz(~ y1 , d , quantiles = 1 + 2e-16 , plot = FALSE))[[1]] , 1)
+    expect_error(svylorenz(~ y1 , d , xlim = c(0 , 1)) , "xlim=, ylim=, and col=")
+    expect_error(svylorenz(~ y1 , d , ylim = c(0 , 1)) , "xlim=, ylim=, and col=")
+    expect_error(svylorenz(~ y1 , d , col = "blue") , "xlim=, ylim=, and col=")
+  }
+})

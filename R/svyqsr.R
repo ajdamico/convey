@@ -239,8 +239,11 @@ svyqsr.svyrep.design <-
     w <- matrix(weights(design , "sampling") , nrow(incvar) , length(labels))
 
     # treat missing values: rows with a weight of zero do not count
-    if (na.rm) w[is.na(incvar)] <- 0
-    incvar[w == 0] <- 0
+    missings <- na.rm & is.na(incvar)
+    w[missings] <- 0
+
+    # rows used by the estimate or by a replicate
+    used <- replicate_rows(design , w , missings)
 
     # point estimates and replicates
     estimate <- rep(NA_real_ , length(labels))
@@ -248,8 +251,7 @@ svyqsr.svyrep.design <-
     # quantiles and totals of the two groups, one row for each variable
     parts <- matrix(NA_real_ , length(labels) , 4)
     for (v in seq_along(labels)) {
-      # rows used by the replicates
-      rows <- which(w[, v] != 0)
+      rows <- which(used[, v])
       y <- incvar[rows , v]
 
       # quantiles, totals and their ratio
@@ -258,8 +260,8 @@ svyqsr.svyrep.design <-
         quants <- qfun(w , c(alpha1 , alpha2))
         quant_inf <- quants[1]
         quant_sup <- quants[2]
-        S80 <- sum((y > quant_sup) * y * w)
-        S20 <- sum((y <= quant_inf) * y * w)
+        S80 <- weighted_total((y > quant_sup) * y , w)
+        S20 <- weighted_total((y <= quant_inf) * y , w)
         c(quant_sup , quant_inf , S80 , S20 , S80 / S20)
       }
 
@@ -271,6 +273,7 @@ svyqsr.svyrep.design <-
         replicate_estimates(design , w[, v] , rows , function(wi) ComputeQsr(wi)[5])
     }
     qq <- do.call(cbind , qq)
+    incvar[w == 0] <- 0
 
     # compute variance. it is missing if a replicate cannot be computed
     valid <- colSums(is.na(qq)) == 0

@@ -31,3 +31,17 @@ test_that("the components of svygeidec add up" , {
   a <- svygeidec(~ eqincome , subset(linearized_design() , eqincome > 0) , subgroup = ~ db040)
   expect_equal(coef(a)[[1]] , coef(a)[[2]] + coef(a)[[3]])
 })
+
+test_that("svygeidec with values of epsilon close to 0 and to 1" , {
+  for (d in small_prepared()[c("linearized" , "replicates")]) for (limit in 0:1) {
+    dec <- function(epsilon) svygeidec(~ y , ~ db040 , d , epsilon = epsilon , linearized = TRUE)
+    exact <- dec(limit)
+    for (change in c(5.6e-17 , -1e-9 , -1e-14 , 1e-14 , 1e-9)) {
+      a <- dec(limit + change)
+      info <- paste(limit , change)
+      for (i in 1:3) expect_equal(coef(a)[[i]] , coef(exact)[[i]] , tolerance = 1e-6 , info = info)
+      expect_equal(as.numeric(SE(a)) , as.numeric(SE(exact)) , tolerance = 1e-6 , info = info)
+      expect_same_scale(attr(a , "linearized") , attr(exact , "linearized") , 1e-6 , info = info)
+    }
+  }
+})

@@ -237,23 +237,24 @@ svyjdivdec.svyrep.design <-
     missings <- na.rm & (is.na(incvar) | is.na(groupvar))
     w[missings] <- 0
 
-    # rows used by the replicates. without convey_prep, a row can have replicate
-    # weights and a sampling weight of zero
-    rows <- if (is.null(design$full_weights)) which(!missings) else which(w != 0)
+    # rows used by the estimate or by a replicate
+    used <- replicate_rows(design , w , missings)
+    rows <- which(used)
     y <- incvar[rows]
-    incvar[w == 0] <- 0
 
     # treat non-positive incomes
-    check_jdiv_incomes(incvar , w)
+    check_jdiv_incomes(incvar , 1 * used)
+    incvar[w == 0] <- 0
 
     # one indicator for each group
     ind <- group_indicators(groupvar , w)
-    ind.rows <- ind[rows , , drop = FALSE]
+    ind.rows <- group_indicators(groupvar , 1 * used)[rows , , drop = FALSE]
 
     # total and between components. the within component is the residual.
     score <- CalcJDiv_Score(y)
-    ComputeJdivdec <- function(w) {
+    ComputeJdivdec <- function(w , ind.rows) {
       ttl <- CalcJDiv(y , w , score)
+      y[w == 0] <- 0
       N.g <- colSums(ind.rows * w)
       # ratio of the mean of each group to the overall mean
       r.g <- (colSums(ind.rows * w * y) / N.g) / (sum(y * w) / sum(w))
@@ -262,8 +263,8 @@ svyjdivdec.svyrep.design <-
     }
 
     # compute point estimates and replicates
-    estimate <- ComputeJdivdec(w[rows])
-    qq <- replicate_estimates(design , w , rows , ComputeJdivdec)
+    estimate <- ComputeJdivdec(w[rows] , ind[rows , , drop = FALSE])
+    qq <- replicate_estimates(design , w , rows , function(wi) ComputeJdivdec(wi , ind.rows))
 
     # name of each estimate
     labels <- c("total" , "within" , "between")

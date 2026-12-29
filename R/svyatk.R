@@ -262,8 +262,11 @@ svyatk.svyrep.design <-
     missings <- na.rm & is.na(incvar)
     w[missings] <- 0
 
+    # rows used by the estimate or by a replicate
+    used <- replicate_rows(design , w , missings)
+
     # treat non-positive incomes
-    if (any(incvar[w != 0] <= 0 , na.rm = TRUE))
+    if (any(incvar[used] <= 0 , na.rm = TRUE))
       stop(
         "The Atkinson Index is defined for strictly positive variables only. Negative and zero values not allowed."
       )
@@ -272,9 +275,7 @@ svyatk.svyrep.design <-
     estimate <- rep(NA_real_ , length(labels))
     qq <- list()
     for (v in seq_along(labels)) {
-      # rows used by the replicates. without convey_prep, a row can have replicate
-      # weights and a sampling weight of zero
-      rows <- if (is.null(design$full_weights)) which(!missings[, v]) else which(w[, v] != 0)
+      rows <- which(used[, v])
       y <- incvar[rows , v]
 
       estimate[v] <- CalcAtkinson(y , w[rows , v] , epsilon)

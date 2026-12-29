@@ -299,16 +299,18 @@ svywatts.svyrep.design <-
     wf <- matrix(full_sample_weights(design) , nrow(incvar) , length(labels))
 
     # treat missing values: rows with a weight of zero do not count
-    if (na.rm) {
-      missings <- is.na(incvar)
-      if (length(abs_thresh) > 1) missings <- missings | is.na(abs_thresh)
-      w[missings] <- 0
-      wf[missings] <- 0
-    }
-    incvar[wf == 0] <- 0
+    missings <- is.na(incvar)
+    if (length(abs_thresh) > 1) missings <- missings | is.na(abs_thresh)
+    missings <- na.rm & missings
+    w[missings] <- 0
+    wf[missings] <- 0
+
+    # rows used by the estimate or by a replicate
+    used <- replicate_rows(design , wf , missings)
+    incvar[!used] <- 0
 
     # treat non-positive incomes
-    check_watts_incomes(incvar , w)
+    check_watts_incomes(incvar , 1 * (used & (w != 0 | wf == 0)))
 
     # measure in the domain, with the threshold of the full sample
     estimate <- rep(NA_real_ , length(labels))
@@ -317,7 +319,7 @@ svywatts.svyrep.design <-
     for (v in seq_along(labels)) {
       this.rep <-
         replicate_threshold_measure(
-          incvar[, v] , w[, v] , wf[, v] , design , type_thresh , abs_thresh , percent , quantiles ,
+          incvar[, v] , w[, v] , wf[, v] , used[, v] , design , type_thresh , abs_thresh , percent , quantiles ,
           function(y , w , thresh) CalcWatts(y , w , thresh , strict)
         )
       estimate[v] <- this.rep$estimate
@@ -325,6 +327,7 @@ svywatts.svyrep.design <-
       if (type_thresh != "abs") thresh.value[v] <- this.rep$thresh
     }
     qq <- do.call(cbind , qq)
+    incvar[wf == 0] <- 0
 
     # compute variance. it is missing if a replicate cannot be computed
     valid <- colSums(is.na(qq)) == 0
@@ -395,7 +398,7 @@ svywatts.DBIsvydesign <-
   }
 
 check_watts_incomes <- function(y , w) {
-  if (any(y[w > 0] <= 0 , na.rm = TRUE))
+  if (any(y[w != 0] <= 0 , na.rm = TRUE))
     stop(
       "The Watts measure is defined for strictly positive variables only.\nNegative and zero values not allowed."
     )

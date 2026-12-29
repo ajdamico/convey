@@ -283,13 +283,15 @@ svyfgtdec.svyrep.design <-
     wf <- full_sample_weights(design)
 
     # treat missing values: rows with a weight of zero do not count
-    if (na.rm) {
-      missings <- is.na(incvar)
-      if (length(abs_thresh) > 1) missings <- missings | is.na(abs_thresh)
-      w[missings] <- 0
-      wf[missings] <- 0
-    }
-    incvar[wf == 0] <- 0
+    missings <- is.na(incvar)
+    if (length(abs_thresh) > 1) missings <- missings | is.na(abs_thresh)
+    missings <- na.rm & missings
+    w[missings] <- 0
+    wf[missings] <- 0
+
+    # rows used by the estimate or by a replicate
+    used <- replicate_rows(design , wf , missings)
+    incvar[!used] <- 0
 
     # components in the domain, with the threshold of the full sample
     ComputeFgtdec <- function(y , w , thresh) {
@@ -300,12 +302,13 @@ svyfgtdec.svyrep.design <-
     }
     rep.dec <-
       replicate_threshold_measure(
-        incvar , w , wf , design , type_thresh , abs_thresh , percent , quantiles , ComputeFgtdec
+        incvar , w , wf , used , design , type_thresh , abs_thresh , percent , quantiles , ComputeFgtdec
       )
 
     # point estimates and replicates
     estimate <- rep.dec$estimate
     qq <- rep.dec$replicates
+    incvar[wf == 0] <- 0
 
     # name of each estimate
     labels <- fgtdec_labels(g)
@@ -379,7 +382,7 @@ fgtdec_labels <- function(g)
 # generalized entropy index of the poverty gaps of the poor, for epsilon >= 2. the poor
 # are the same as in the other components, or the components would not add up.
 CalcGEI_gaps <- function(y , w , epsilon , thresh , strict = FALSE) {
-  if (anyNA(y) || anyNA(thresh)) return(NA_real_)
+  if ((anyNA(y) || anyNA(thresh)) && anyNA((y + thresh)[w != 0])) return(NA_real_)
   poor <- which(is_poor(y , thresh , strict))
   gap <- 1 - y[poor] / rows_of(thresh , poor)
   w <- w[poor]

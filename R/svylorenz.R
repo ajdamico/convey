@@ -4,7 +4,7 @@
 #'
 #' @param formula a formula specifying the income variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
-#' @param quantiles a sequence of probabilities that defines the quantiles sum to be calculated
+#' @param quantiles the shares of the population, between 0 and 1, at which the curve is estimated
 #' @param ci Should the confidence interval be plotted? Defaults to \code{TRUE}.
 #' @param alpha one minus the confidence level of the intervals in the graph. The default, \code{.05}, gives intervals of 95\%.
 #' @param empirical Should an empirical Lorenz curve be estimated as well? Defaults to \code{FALSE}.
@@ -41,12 +41,11 @@
 #' @section Curves of several variables:
 #' With several variables, the result has the curve of each one: all the \code{quantiles} of the first variable, then the ones of the second, with names such as \code{y1.L(0.5)}. The covariances are between all of them, so \code{\link[survey]{svycontrast}} can compare two curves at the same quantile. People are sorted by each variable in its own curve. The curves are drawn in the same graph, with a legend, unless \code{add = TRUE}, which draws no legend.
 #'
-#' @return Object of class "\code{survey::oldsvyquantile}", which are vectors with a "\code{quantiles}" attribute giving the proportion of income below that quantile,
-#' and a "\code{SE}" attribute giving the standard errors of the estimates.
+#' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic. Each estimate has the name of its quantile, such as \code{L(0.5)}.
 #'
 #' @author Guilherme Jacob, Djalma Pessoa and Anthony Damico
 #'
-#' @seealso \code{\link[survey]{oldsvyquantile}}
+#' @seealso \code{\link{svygini}}
 #'
 #' @references Milorad Kovacevic and David Binder (1997). Variance Estimation for Measures of Income
 #' Inequality and Polarization - The Estimating Equations Approach. \emph{Journal of Official Statistics},
@@ -235,6 +234,7 @@ svylorenz.survey.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_design(design)
+    check_shares(quantiles)
 
     # collect income data, with one column for each variable
     incvar <-
@@ -328,6 +328,7 @@ svylorenz.svyrep.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_design(design)
+    check_shares(quantiles)
 
     # collect income data, with one column for each variable
     incvar <-
@@ -345,12 +346,13 @@ svylorenz.svyrep.design <-
     missings <- na.rm & is.na(incvar)
     w[missings] <- 0
 
+    # rows used by the estimate or by a replicate
+    used <- replicate_rows(design , w , missings)
+
     # point estimates and replicates
     estimate <- qq <- list()
     for (v in seq_along(variables)) {
-      # rows used by the replicates. without convey_prep, a row can have replicate
-      # weights and a sampling weight of zero
-      rows <- if (is.null(design$full_weights)) which(!missings[, v]) else which(w[, v] != 0)
+      rows <- which(used[, v])
       rows <- rows[order(incvar[rows , v])]
       y <- incvar[rows , v]
 
@@ -441,6 +443,13 @@ svylorenz.DBIsvydesign <-
     NextMethod("svylorenz", design)
   }
 
+# shares of the population. the last one of a sum, such as cumsum(rep(0.05 , 20)), can be
+# larger than one only by rounding.
+check_shares <- function(quantiles) {
+  if (!is.numeric(quantiles) || length(quantiles) == 0 || !isTRUE(all(quantiles >= -1e-12 & quantiles <= 1 + 1e-12)))
+    stop("quantiles= must be numbers between 0 and 1." , call. = FALSE)
+}
+
 # name of each estimate: the quantile or, with several variables, the variable and the quantile
 lorenz_names <- function(variables , quantiles) {
   labels <- paste0("L(" , quantiles , ")")
@@ -511,18 +520,18 @@ plot_lorenz <-
     # remove `deff` argument sent by svyby
     plot_dots$deff <- NULL
 
-    # star new plot
-    if (!add)
-      do.call(svylorenzplot_wrap , plot_dots)
-
     # add error for special options
     if (any(c('xlim' , 'ylim' , 'col') %in% names(list(...))))
       stop(
         "xlim=, ylim=, and col= parameters are fixed within `svylorenz`.  use curve.col= to change the line color"
       )
 
+    # star new plot
+    if (!add)
+      do.call(svylorenzplot_wrap , plot_dots)
+
     # add reference line
-    abline(0 , 1 , ylim = c(0 , 1) , plot_dots)
+    abline(0 , 1)
 
     # add empirical curve
     if (empirical) {
@@ -677,21 +686,14 @@ smooth.quantile <-
     # population size
     N <- sum(weights)
 
-    # partial sums
-    x_1 <- c(min(x) , x[-length(x)])
+    # observation where each share ends, chosen in the same way as in wtd.psum()
     wsum <- cumsum(weights)
-    wsum_1 <- wsum - weights
-    alpha_k <- wsum / N
-    t_k <- ((q * N) - wsum_1) / weights
+    target <- pmin(pmax(q , 0) , 1) * N
+    k <- pmin(findInterval(target , wsum , left.open = TRUE) + 1 , length(x))
 
-    # interpolation
-    smth.vec <- (x_1 + (x - x_1) * t_k)
-
-    # find k
-    k <- which((wsum_1 < (q * N)) & ((q * N) <= wsum))
-
-    # return estimate
-    return(smth.vec[k])
+    # interpolation between its income and the previous one
+    before <- x[pmax(k - 1 , 1)]
+    before + (x[k] - before) * (1 - pmax(wsum[k] - target , 0) / weights[k])
 
   }
 

@@ -279,16 +279,18 @@ svywattsdec.svyrep.design <-
     wf <- full_sample_weights(design)
 
     # treat missing values: rows with a weight of zero do not count
-    if (na.rm) {
-      missings <- is.na(incvar)
-      if (length(abs_thresh) > 1) missings <- missings | is.na(abs_thresh)
-      w[missings] <- 0
-      wf[missings] <- 0
-    }
-    incvar[wf == 0] <- 0
+    missings <- is.na(incvar)
+    if (length(abs_thresh) > 1) missings <- missings | is.na(abs_thresh)
+    missings <- na.rm & missings
+    w[missings] <- 0
+    wf[missings] <- 0
+
+    # rows used by the estimate or by a replicate
+    used <- replicate_rows(design , wf , missings)
+    incvar[!used] <- 0
 
     # treat non-positive incomes
-    check_watts_incomes(incvar , w)
+    check_watts_incomes(incvar , 1 * (used & (w != 0 | wf == 0)))
 
     # measures in the domain, with the threshold of the full sample
     ComputeWattsdec <- function(y , w , thresh) {
@@ -304,12 +306,13 @@ svywattsdec.svyrep.design <-
     }
     rep.dec <-
       replicate_threshold_measure(
-        incvar , w , wf , design , type_thresh , abs_thresh , percent , quantiles , ComputeWattsdec
+        incvar , w , wf , used , design , type_thresh , abs_thresh , percent , quantiles , ComputeWattsdec
       )
 
     # point estimates and replicates
     estimate <- rep.dec$estimate
     qq <- rep.dec$replicates
+    incvar[wf == 0] <- 0
 
     # name of each estimate
     labels <- c("watts" , "fgt0" , "watts pov. gap ratio" , "theil(poor)")

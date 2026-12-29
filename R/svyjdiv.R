@@ -217,8 +217,11 @@ svyjdiv.svyrep.design <-
     missings <- na.rm & is.na(incvar)
     w[missings] <- 0
 
+    # rows used by the estimate or by a replicate
+    used <- replicate_rows(design , w , missings)
+
     # treat non-positive incomes
-    if (any(incvar[w != 0] <= 0 , na.rm = TRUE))
+    if (any(incvar[used] <= 0 , na.rm = TRUE))
       stop(
         "The J-divergence measure is defined for strictly positive variables only.  Negative and zero values not allowed."
       )
@@ -227,9 +230,7 @@ svyjdiv.svyrep.design <-
     estimate <- rep(NA_real_ , length(labels))
     qq <- list()
     for (v in seq_along(labels)) {
-      # rows used by the replicates. without convey_prep, a row can have replicate
-      # weights and a sampling weight of zero
-      rows <- if (is.null(design$full_weights)) which(!missings[, v]) else which(w[, v] != 0)
+      rows <- which(used[, v])
       y <- incvar[rows , v]
 
       estimate[v] <- CalcJDiv(y , w[rows , v])
@@ -318,7 +319,10 @@ CalcJDiv <-  function(y , w , score = CalcJDiv_Score(y)) {
 }
 
 # part of the index that depends only on the incomes
-CalcJDiv_Score <- function(y) CalcGEI_Score(y , 0)
+CalcJDiv_Score <- function(y) {
+  y[which(y <= 0)] <- 1
+  log(y)
+}
 
 # function to compute linearized function
 CalcJDiv_IF <-  function(y , w) {
@@ -332,9 +336,9 @@ CalcJDiv_IF <-  function(y , w) {
   Ytot <- sum( y * w )
   Ybar <- Ytot / Ntot
   jdiv <-
-    sum(ifelse(w > 0 ,  w * ((y / Ybar) - 1) * log(y / Ybar) , 0)) / Ntot
+    sum(ifelse(w != 0 ,  w * ((y / Ybar) - 1) * log(y / Ybar) , 0)) / Ntot
   gei1 <-
-    sum(w * ifelse(w > 0 , (y / Ybar) * log(y / Ybar) , 0)) / Ntot
+    sum(w * ifelse(w != 0 , (y / Ybar) * log(y / Ybar) , 0)) / Ntot
 
   # linearized function under fixed mean
   u.score <- (((y / Ybar) - 1) * log(y / Ybar))
@@ -349,7 +353,7 @@ CalcJDiv_IF <-  function(y , w) {
   lin <- lin.fixed + djdiv.dYbar * I.Ybar
 
   # fix domains
-  lin <- ifelse(w > 0 , lin , 0)
+  lin <- ifelse(w != 0 , lin , 0)
 
   # return final linearized function
   return(lin)

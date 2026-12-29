@@ -233,6 +233,19 @@ weighted_total <- function(x , w) {
 
 ### replicates ----------------------------------------------------------------
 
+# rows used by the estimate or by a replicate, in the shape of w. convey_prep gives replicate
+# weights of zero to the rows with a sampling weight of zero. in a design without it, these
+# rows can have replicate weights, and the replicates use them, as in the survey package.
+replicate_rows <- function(design , w , missings = FALSE) {
+  used <- w != 0
+  if (is.null(design$full_weights) && design$combined.weights && !all(used | missings)) {
+    weighted <- rowSums(unclass(as.matrix(design$repweights)) != 0) > 0
+    used <- used | (!missings & weighted)
+  }
+  used
+}
+
+
 # apply FUN to each set of replicate weights of the selected rows, in the order of
 # `rows`. returns a vector, or a matrix with one row per replicate.
 replicate_estimates <- function(design , w , rows , FUN) {
@@ -434,6 +447,7 @@ replicate_threshold_measure <-
   function(incvar ,
            w ,
            wf ,
+           used ,
            design ,
            type_thresh ,
            abs_thresh ,
@@ -443,7 +457,7 @@ replicate_threshold_measure <-
 
     # absolute thresholds only need the rows of the domain
     if (type_thresh == "abs") {
-      rows <- which(w != 0)
+      rows <- which(used & (w != 0 | wf == 0))
       y <- incvar[rows]
       th <- rows_of(abs_thresh , rows)
       return(list(

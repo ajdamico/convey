@@ -165,7 +165,9 @@ icdf <- function(formula, design, x, na.rm = FALSE, ...) {
   check_design(design , prepared = FALSE)
   incvar <- model.frame(formula , design$variables , na.action = na.pass)[[1]]
   w <- as.vector(weights(design , "sampling"))
-  if (na.rm) w[is.na(incvar)] <- 0
+  missings <- na.rm & is.na(incvar)
+  w[missings] <- 0
+  y <- incvar
   incvar[w == 0] <- 0
 
   N <- sum(w)
@@ -174,10 +176,9 @@ icdf <- function(formula, design, x, na.rm = FALSE, ...) {
 
   rval <- value
   if (inherits(design , "svyrep.design")) {
-    # rows used by the replicates
-    rows <- which(w != 0)
-    below <- incvar[rows] <= x
-    qq <- replicate_estimates(design , w , rows , function(wi) sum(below * wi) / sum(wi))
+    rows <- which(replicate_rows(design , w , missings))
+    below <- y[rows] <= x
+    qq <- replicate_estimates(design , w , rows , function(wi) weighted_total(below , wi) / sum(wi))
     # it is missing if a replicate cannot be computed
     variance <-
       if (anyNA(qq)) matrix(NA_real_)

@@ -231,28 +231,31 @@ svyisq.svyrep.design <-
     w <- matrix(weights(design , "sampling") , nrow(incvar) , length(labels))
 
     # treat missing values: rows with a weight of zero do not count
-    if (na.rm) w[is.na(incvar)] <- 0
-    incvar[w == 0] <- 0
+    missings <- na.rm & is.na(incvar)
+    w[missings] <- 0
+
+    # rows used by the estimate or by a replicate
+    used <- replicate_rows(design , w , missings)
 
     # point estimates and replicates
     estimate <- rep(NA_real_ , length(labels))
     qq <- list()
     q_alpha <- name_values(rep(NA_real_ , length(labels)) , labels)
     for (v in seq_along(labels)) {
-      # rows used by the replicates
-      rows <- which(w[, v] != 0)
+      rows <- which(used[, v])
       y <- incvar[rows , v]
 
       qfun <- quantile_function(y)
       q_alpha[v] <- qfun(w[rows , v] , alpha)
       ComputeIsq <- function(w) {
-        below <- sum(y * (y <= qfun(w , alpha)) * w)
-        if (upper) sum(w * y) - below else below
+        below <- weighted_total(y * (y <= qfun(w , alpha)) , w)
+        if (upper) weighted_total(y , w) - below else below
       }
       estimate[v] <- ComputeIsq(w[rows , v])
       qq[[v]] <- replicate_estimates(design , w[, v] , rows , ComputeIsq)
     }
     qq <- do.call(cbind , qq)
+    incvar[w == 0] <- 0
 
     # compute variance. it is missing if a replicate cannot be computed
     valid <- colSums(is.na(qq)) == 0

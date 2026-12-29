@@ -31,6 +31,8 @@
 #'
 #' With both estimators, neither the estimate nor the linearized variable depends on the order of the rows, also if some people have the same income. With \code{"eurostat"}, people with the same income have the same linearized variable. With \code{"osier"}, the linearized variables of two people with the same income differ only by the term with their own weights, \eqn{2 w_k y_k / ( \hat{N} \hat{Y} )}, which is very small in large samples.
 #'
+#' Negative incomes are accepted. The index can then be larger than one or, if the total income is negative, smaller than zero.
+#'
 #' @inheritSection linearized_variables Linearized variables and influence functions
 #' @inheritSection linearized_variables Several variables
 #'
@@ -229,13 +231,14 @@ svygini.svyrep.design <-
     missings <- na.rm & is.na(incvar)
     w[missings] <- 0
 
+    # rows used by the estimate or by a replicate
+    used <- replicate_rows(design , w , missings)
+
     # point estimates and replicates
     estimate <- rep(NA_real_ , length(labels))
     qq <- list()
     for (v in seq_along(labels)) {
-      # rows used by the replicates. without convey_prep, a row can have replicate
-      # weights and a sampling weight of zero
-      rows <- if (is.null(design$full_weights)) which(!missings[, v]) else which(w[, v] != 0)
+      rows <- which(used[, v])
       rows <- rows[order(incvar[rows , v])]
       y <- incvar[rows , v]
 
@@ -313,8 +316,8 @@ svygini.DBIsvydesign <-
 CalcGini <-
   function(y, w, estimator = "osier") {
     # filter observations
-    y <- y[w > 0]
-    w <- w[w > 0]
+    y <- y[w != 0]
+    w <- w[w != 0]
 
     # reorder, unless the incomes are already sorted
     if (!isFALSE(is.unsorted(y))) {
@@ -341,8 +344,8 @@ CalcGini <-
 CalcGini_IF <- function(y , w , estimator = "osier") {
   # filter observations
   w.all <- w
-  y <- y[w > 0]
-  w <- w[w > 0]
+  y <- y[w != 0]
+  w <- w[w != 0]
 
   # reorder observations
   ordx <- order(y)
@@ -379,7 +382,7 @@ CalcGini_IF <- function(y , w , estimator = "osier") {
 
   # return object, with zeros in the rows with zero weight
   lin <- rep(0 , length(w.all))
-  lin[w.all > 0] <- lingini
+  lin[w.all != 0] <- lingini
   lin
 
 }

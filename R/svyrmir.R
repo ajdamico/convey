@@ -230,8 +230,11 @@ svyrmir.svyrep.design <-
     w <- matrix(weights(design , "sampling") , nrow(incvar) , length(labels))
 
     # treat missing values: rows with a weight of zero do not count
-    if (na.rm) w[is.na(incvar) | is.na(agevar)] <- 0
-    incvar[w == 0] <- 0
+    missings <- na.rm & (is.na(incvar) | is.na(agevar))
+    w[missings] <- 0
+
+    # rows used by the estimate or by a replicate
+    used <- replicate_rows(design , w , missings)
 
     # point estimates and replicates
     estimate <- rep(NA_real_ , length(labels))
@@ -239,23 +242,23 @@ svyrmir.svyrep.design <-
     # medians of the old and of the young, one row for each variable
     medians <- matrix(NA_real_ , length(labels) , 2)
     for (v in seq_along(labels)) {
-      # rows used by the replicates
-      rows <- which(w[, v] != 0)
+      rows <- which(used[, v])
       y <- incvar[rows , v]
 
       # medians of the old and of the young, and their ratio
       ages <- agevar[rows]
       old <- which(ages >= agelim)
       young <- which(ages < agelim)
-      if (!anyNA(ages)) {
-        if (length(young) == 0) stop_no_ages("non-elderly")
-        if (length(old) == 0) stop_no_ages("elderly")
+      domain <- w[rows , v] != 0
+      if (!anyNA(ages[domain])) {
+        if (!any(domain[young])) stop_no_ages("non-elderly")
+        if (!any(domain[old])) stop_no_ages("elderly")
       }
       qfun.old <- quantile_function(y[old])
       qfun.young <- quantile_function(y[young])
       ComputeRmir <- function(w) {
         # the age groups are not known if an age is missing
-        if (anyNA(ages)) return(rep(NA_real_ , 3))
+        if (anyNA(ages[w != 0])) return(rep(NA_real_ , 3))
         above <- qfun.old(w[old] , quantiles)
         below <- qfun.young(w[young] , quantiles)
         c(above , below , above / below)
@@ -268,6 +271,7 @@ svyrmir.svyrep.design <-
         replicate_estimates(design , w[, v] , rows , function(wi) ComputeRmir(wi)[3])
     }
     qq <- do.call(cbind , qq)
+    incvar[w == 0] <- 0
 
     # compute variance. it is missing if a replicate cannot be computed
     valid <- colSums(is.na(qq)) == 0

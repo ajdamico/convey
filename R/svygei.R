@@ -4,7 +4,7 @@
 #'
 #' @param formula a formula specifying the income variable, or several, such as \code{~ y1 + y2} (see the section \emph{Several variables})
 #' @param design a design object of class \code{survey.design} or class \code{svyrep.design} from the \code{survey} library.
-#' @param epsilon a parameter that determines the sensitivity towards inequality in the top of the distribution. Defaults to epsilon = 1.
+#' @param epsilon a parameter that determines the sensitivity towards inequality in the top of the distribution: one number, which can be negative. Defaults to epsilon = 1.
 #' @param na.rm Should cases with missing values be dropped?
 #' @param deff Return the design effect (see \code{survey::svymean})
 #' @param linearized Should a matrix of linearized variables be returned? It has one row for each row of the design, with zeros where the observation is outside the domain.
@@ -111,19 +111,19 @@
 #'
 #' # database-backed linearized design
 #' svygei( ~eqincome , subset(dbd_eusilc, eqincome > 0), epsilon = 0 )
-#' svygei( ~eqincome , dbd_eusilc, epsilon = .5 )
+#' svygei( ~eqincome , subset(dbd_eusilc, eqincome > 0), epsilon = .5 )
 #' svygei( ~eqincome , subset(dbd_eusilc, eqincome > 0), epsilon = 1 )
-#' svygei( ~eqincome , dbd_eusilc, epsilon = 2 )
+#' svygei( ~eqincome , subset(dbd_eusilc, eqincome > 0), epsilon = 2 )
 #'
 #' # database-backed linearized design using a variable with missings
 #' svygei( ~py010n , subset(dbd_eusilc, py010n > 0 | is.na(py010n) ), epsilon = 0 )
 #' svygei( ~py010n , subset(dbd_eusilc, py010n > 0 | is.na(py010n) ), epsilon = 0, na.rm = TRUE )
-#' svygei( ~py010n , dbd_eusilc, epsilon = .5 )
-#' svygei( ~py010n , dbd_eusilc, epsilon = .5, na.rm = TRUE )
+#' svygei( ~py010n , subset(dbd_eusilc, py010n > 0 | is.na(py010n) ), epsilon = .5 )
+#' svygei( ~py010n , subset(dbd_eusilc, py010n > 0 | is.na(py010n) ), epsilon = .5, na.rm = TRUE )
 #' svygei( ~py010n , subset(dbd_eusilc, py010n > 0 | is.na(py010n) ), epsilon = 1 )
 #' svygei( ~py010n , subset(dbd_eusilc, py010n > 0 | is.na(py010n) ), epsilon = 1, na.rm = TRUE )
-#' svygei( ~py010n , dbd_eusilc, epsilon = 2 )
-#' svygei( ~py010n , dbd_eusilc, epsilon = 2, na.rm = TRUE )
+#' svygei( ~py010n , subset(dbd_eusilc, py010n > 0 | is.na(py010n) ), epsilon = 2 )
+#' svygei( ~py010n , subset(dbd_eusilc, py010n > 0 | is.na(py010n) ), epsilon = 2, na.rm = TRUE )
 #'
 #' dbRemoveTable( conn , 'eusilc' )
 #'
@@ -153,6 +153,7 @@ svygei.survey.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_design(design)
+    check_epsilon(epsilon)
 
     # collect income data, with one column for each variable
     incvar <-
@@ -236,6 +237,7 @@ svygei.svyrep.design <-
     # check the arguments and the design
     return.if <- match.arg(return.if)
     check_design(design)
+    check_epsilon(epsilon)
 
     # collect income data, with one column for each variable
     incvar <-
@@ -251,8 +253,11 @@ svygei.svyrep.design <-
     missings <- na.rm & is.na(incvar)
     w[missings] <- 0
 
+    # rows used by the estimate or by a replicate
+    used <- replicate_rows(design , w , missings)
+
     # treat non-positive incomes
-    if (any(incvar[w != 0] <= 0 , na.rm = TRUE))
+    if (any(incvar[used] <= 0 , na.rm = TRUE))
       stop(
         "The GEI indices are defined for strictly positive variables only.\nNegative and zero values not allowed."
       )
@@ -261,9 +266,7 @@ svygei.svyrep.design <-
     estimate <- rep(NA_real_ , length(labels))
     qq <- list()
     for (v in seq_along(labels)) {
-      # rows used by the replicates. without convey_prep, a row can have replicate
-      # weights and a sampling weight of zero
-      rows <- if (is.null(design$full_weights)) which(!missings[, v]) else which(w[, v] != 0)
+      rows <- which(used[, v])
       y <- incvar[rows , v]
 
       estimate[v] <- CalcGEI(y , w[rows , v] , epsilon)
@@ -339,9 +342,20 @@ svygei.DBIsvydesign <-
   }
 
 
-# function for point estimates
+check_epsilon <- function(epsilon) {
+  if (!is.numeric(epsilon) || length(epsilon) != 1 || !is.finite(epsilon))
+    stop("epsilon= must be one number." , call. = FALSE)
+}
+
+# with epsilon close to 0 or to 1, the formula of the help page divides two numbers that are
+# almost zero. so the powers are computed with expm1(), and the terms whose weighted sum is
+# zero are left out of the scores. each value of epsilon uses the formula of the closest limit.
+near_zero <- function(epsilon) abs(epsilon) < abs(epsilon - 1)
+
+# function for point estimates. the incomes are divided by a constant, so that the powers
+# do not overflow.
 CalcGEI <-
-  function(y , w , epsilon , score = CalcGEI_Score(y , epsilon)) {
+  function(y , w , epsilon , score = CalcGEI_Score(ifelse(w == 0 , 0 , y) , epsilon)) {
 
     # filter observations
     w[which(y <= 0)] <- 0
@@ -349,24 +363,47 @@ CalcGEI <-
     # intermediate stats
     N <- sum( w )
     Ybar <- weighted_total(y , w) / N
-    mean.score <- weighted_total(score , w) / N
+    log.mean <- log(Ybar) - score$center
+    mean.score <- weighted_total(score$value , w) / N
+    if (!near_zero(epsilon)) mean.score <- mean.score / Ybar
 
     # branch on epsilon
     if (epsilon == 0) {
-      log(Ybar) - mean.score
+      log.mean - mean.score
     } else if (epsilon == 1) {
-      mean.score / Ybar - log(Ybar)
+      mean.score - log.mean
     } else {
-      (mean.score / Ybar ^ epsilon - 1) / (epsilon ^ 2 - epsilon)
+      power <- if (near_zero(epsilon)) epsilon else epsilon - 1
+      expm1(log1p(mean.score) - power * log.mean) / (epsilon * (epsilon - 1))
     }
 
   }
 
 # part of the index that depends only on the incomes. it is the same in all the
-# replicates, which compute it once.
+# replicates, which compute it once. center is the logarithm of the constant that divides
+# the incomes, their geometric mean without weights.
 CalcGEI_Score <- function(y , epsilon) {
-  y[which(y <= 0)] <- 1
-  if (epsilon == 0) log(y) else if (epsilon == 1) y * log(y) else y ^ epsilon
+  x <- y
+  x[which(y <= 0)] <- NA
+  x <- log(x)
+  center <- mean(x , na.rm = TRUE)
+  x <- x - center
+  x[which(y <= 0)] <- 0
+  value <-
+    if (epsilon == 0) x
+    else if (epsilon == 1) y * x
+    else if (near_zero(epsilon)) expm1(epsilon * x)
+    else y * expm1((epsilon - 1) * x)
+  list(center = center , value = value)
+}
+
+# contribution of a person with an income of u times the mean. the weighted mean of the
+# contributions is the index.
+GEI_contribution <- function(u , epsilon) {
+  if (epsilon == 0) -log(u)
+  else if (epsilon == 1) u * log(u)
+  else if (near_zero(epsilon)) expm1(epsilon * log(u)) / (epsilon * (epsilon - 1))
+  else u * expm1((epsilon - 1) * log(u)) / (epsilon * (epsilon - 1))
 }
 
 # function for linearized functions
@@ -375,40 +412,21 @@ CalcGEI_IF <-
 
     # filter observations
     w <- ifelse( y > 0 & w != 0 , w , 0 )
-    y <- ifelse( w!=0 , y , 1 )
+    y <- ifelse( w != 0 , y , 1 )
 
-    # compute intermediate
+    # incomes divided by their mean. the rows that are not used have one, so that they
+    # do not overflow
     N <- sum( w )
-    Ytot <- sum( w * y )
-    Ybar <- Ytot / N
-    gei <- CalcGEI( y , w , epsilon )
+    u <- ifelse( w != 0 , y / ( sum( w * y ) / N ) , 1 )
 
-    # income-inequality score
-    uscore <- y / Ybar
-    if (epsilon == 0)
-      yscore <- -log(uscore)
-    else if (epsilon == 1)
-      yscore <- uscore * log(uscore)
-    else
-      yscore <- (uscore ^ epsilon - 1) / (epsilon ^ 2 - epsilon)
+    # index under a fixed mean
+    score <- GEI_contribution(u , epsilon)
+    gei <- sum( w * score ) / N
 
-    # first term
-    l1 <- (1 / N) * (yscore - gei)
-
-    # second term
-    if (epsilon == 0)
-      partial.Ybar <- 1 / Ybar
-    else if (epsilon == 1)
-      partial.Ybar <- -(1 / Ybar) * (gei + 1)
-    else
-      partial.Ybar <-
-      -(1 / (Ybar * (epsilon - 1))) * ((epsilon ^ 2 - epsilon) * gei + 1)
-    lin.Ybar <- (y - Ybar) / N
-    l2 <- partial.Ybar * lin.Ybar
+    # weighted mean of the derivatives of the contributions, times u
+    slope <- epsilon * gei + if (near_zero(epsilon)) 1 / (epsilon - 1) else 1 / epsilon
 
     # linearized
-    ll <- l1 + l2
-    ll <- ifelse( w != 0 , ll , 0 )
-    ll
+    ifelse( w != 0 , ( score - gei - slope * ( u - 1 ) ) / N , 0 )
 
   }

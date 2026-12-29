@@ -101,3 +101,55 @@ test_that("domains, svyby() and replicates" , {
   rw <- weights(d , "analysis")
   expect_equal(as.numeric(qq[c(1 , 30)]) , c(CalcZenga(small_sample()$y1 , rw[, 1] , "langel") , CalcZenga(small_sample()$y1 , rw[, 30] , "langel")))
 })
+
+test_that("the estimator of barabesi and others, by hand" , {
+  # equation of page 1166, where tied people enter one by one
+  by_hand <- function(y , w) {
+    w <- w[order(y)]
+    y <- sort(y)
+    total <- 0
+    for (k in seq_along(y)) {
+      H <- sum(w[seq_len(k)])
+      K <- sum((w * y)[k:length(y)])
+      total <- total + w[k] * (sum(w) - H) * (sum(w * y) - K) / (sum(w) * H * K)
+    }
+    1 - total
+  }
+  expect_equal(CalcZenga(1:3 , rep(1 , 3)) , 29 / 30)
+  x <- small_sample()
+  for (d in small_ready()) for (inside in list(rep(TRUE , nrow(x)) , x$age < 20)) {
+    a <- svyzenga(~ y1 , subset(d , inside))
+    expect_equal(coef(a)[[1]] , by_hand(x$y1[inside] , x$rb050[inside]) , tolerance = 1e-10)
+  }
+})
+
+test_that("nobody in the domain, or in some replicates" , {
+  for (estimator in c("barabesi" , "langel")) {
+    for (d in small_ready()) {
+      expect_silent(a <- svyzenga(~ y1 , subset(d , age > 1000) , estimator = estimator , linearized = TRUE))
+      expect_true(is.na(coef(a)) && is.na(SE(a)))
+    }
+    # the standard error is missing, as in the other measures
+    few <- small_sample()$rb030[1:2]
+    d <- subset(small_ready()$replicates , rb030 %in% few)
+    empty <- colSums(as.matrix(small_ready()$replicates$repweights)[1:2 ,]) == 0
+    expect_true(any(empty) && !all(empty))
+    a <- svyzenga(~ y1 , d , estimator = estimator , return.replicates = TRUE)
+    expect_equal(is.na(as.vector(a$replicates)) , empty)
+    expect_true(is.finite(coef(a$mean)) && is.na(SE(a$mean)))
+    expect_true(is.na(SE(svygini(~ y1 , d))))
+  }
+})
+
+test_that("incomes that are almost zero" , {
+  x <- small_sample()
+  few <- x$age %in% 30:35
+  zero <- ifelse(few , 0 , x$y1)
+  for (tiny in c(1e-300 , 1e-12 , 1e-9 , 1e-6)) {
+    y <- ifelse(few , tiny , x$y1)
+    for (estimator in c("barabesi" , "langel")) {
+      expect_equal(CalcZenga(y , x$rb050 , estimator) , CalcZenga(zero , x$rb050 , estimator) , tolerance = 1e-8 , info = paste(tiny))
+      expect_same_scale(CalcZenga_IF(y , x$rb050 , estimator) , CalcZenga_IF(zero , x$rb050 , estimator) , 1e-8 , info = paste(tiny))
+    }
+  }
+})

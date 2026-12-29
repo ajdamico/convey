@@ -186,28 +186,34 @@ svygpg.svyrep.design <-
     w <- matrix(weights(design , "sampling") , nrow(incvar) , length(labels))
 
     # treat missing values: rows with a weight of zero do not count
-    if (na.rm) w[is.na(incvar) | is.na(sexvar)] <- 0
-    incvar[w == 0] <- 0
+    missings <- na.rm & (is.na(incvar) | is.na(sexvar))
+    w[missings] <- 0
+
+    # rows used by the estimate or by a replicate
+    used <- replicate_rows(design , w , missings)
 
     # point estimates and replicates
     estimate <- rep(NA_real_ , length(labels))
     qq <- list()
     for (v in seq_along(labels)) {
-      # rows used by the replicates
-      rows <- which(w[, v] != 0)
+      rows <- which(used[, v])
       y <- incvar[rows , v]
 
       # one indicator for women and one for men
-      xx <- sex_indicators(sexvar , w[, v])[rows , , drop = FALSE]
+      xx <- sex_indicators(sexvar , 1 * used[, v])[rows , , drop = FALSE]
 
       ComputeGpg <- function(w) {
-        means <- colSums(xx * w * y) / colSums(xx * w)
+        # rows with a weight of zero do not count, even if they have missing values
+        in.use <- which(w != 0)
+        weight <- xx[in.use , , drop = FALSE] * w[in.use]
+        means <- colSums(weight * y[in.use]) / colSums(weight)
         1 - means[[1]] / means[[2]]
       }
       estimate[v] <- ComputeGpg(w[rows , v])
       qq[[v]] <- replicate_estimates(design , w[, v] , rows , ComputeGpg)
     }
     qq <- do.call(cbind , qq)
+    incvar[w == 0] <- 0
 
     # compute variance. the replicates without men or without women are left out, with a
     # warning. it is missing if less than two can be computed

@@ -35,9 +35,10 @@
 #' \deqn{z_{3 k} = \sum_j \frac{A_j}{B_j} \left[ \frac{I ( j \geq k )}{H_j} - \frac{I ( j > k )}{H_{j-1}} \right]}
 #' \deqn{z_{4 k} = \frac{\hat{N} y_k - \hat{Y}}{\hat{N}^2} \sum_j \frac{b_j}{y_j}}
 #' \deqn{z_{5 k} = y_k \sum_j C_j \left[ \frac{I ( j \leq k )}{K_j} - \frac{I ( j < k )}{K_{j+1}} \right]}
-#' For the first person, \eqn{H_{j-1}} is zero, and for the last one, \eqn{K_{j+1}} is zero. The terms with \eqn{a_j} or \eqn{1 / H_{j-1}} of the first person, and with \eqn{b_j} or \eqn{1 / K_{j+1}} of the last one, have a factor of zero and are left out. A person with no income adds \eqn{w_j / \hat{N}} to the index.
+#' For the first person, \eqn{H_{j-1}} is zero, and for the last one, \eqn{K_{j+1}} is zero. The terms with \eqn{a_j} or \eqn{1 / H_{j-1}} of the first person, and with \eqn{b_j} or \eqn{1 / K_{j+1}} of the last one, have a factor of zero and are left out. A person with no income adds \eqn{w_j / \hat{N}} to the index, in place of the terms of the sum. If there are such people, the terms with \eqn{1 / y_j} are left out for them, and the linearized variable has a sixth term:
+#' \deqn{z_{6 k} = \frac{I ( y_k = 0 )}{\hat{N}} - \frac{1}{\hat{N}^2} \sum_j w_j I ( y_j = 0 )}
 #'
-#' The two estimators are close in large samples, and differ in how they treat people with the same income. The one of Langel and Tille does not depend on the order of the rows, gives the same linearized variable to people with the same income, and is zero if all incomes are equal. Barabesi, Diana and Perri define \eqn{H_k} and \eqn{K_k} with all the people who have the income \eqn{y_k}, so that the index would be 1 if all incomes were equal. The function does not follow them in this case: tied people enter the sums one by one, in the order of the rows, and the index of equal incomes is close to 0. The estimate and the linearized variable with \code{estimator = "barabesi"} therefore change slightly if tied rows are sorted in another way.
+#' The two estimators are close in large samples, and differ in how they treat people with the same income. The one of Langel and Tille does not depend on the order of the rows, gives the same linearized variable to people with the same income, and is zero if all incomes are equal. Barabesi, Diana and Perri define \eqn{H_k} and \eqn{K_k} with all the people who have the income \eqn{y_k}, so that the index would be 1 if all incomes were equal. The function does not follow them in this case: tied people enter the sums one by one, in the order of the rows, and the index of equal incomes is close to 0 in large samples. The estimate and the linearized variable with \code{estimator = "barabesi"} therefore change slightly if tied rows are sorted in another way.
 #'
 #' @inheritSection linearized_variables Linearized variables and influence functions
 #' @inheritSection linearized_variables Several variables
@@ -45,6 +46,8 @@
 #' @return Object of class "\code{cvystat}", which are vectors with a "\code{var}" attribute giving the variance and a "\code{statistic}" attribute giving the name of the statistic.
 #'
 #' @note In a simulation with simple random samples of 1,000 and 3,000 people from three populations, \code{"barabesi"} overestimated the index, by up to 0.6\%, and \code{"langel"} underestimated it, by up to 0.15\%, and \code{"barabesi"} had the smaller variance. Neither had the smaller mean squared error in all cases: \code{"langel"} did in the two populations with moderate inequality, where its bias was much smaller, and \code{"barabesi"} in the one with high inequality. The differences were small, and smaller with 3,000 people. The simulation is in \code{vignette("zenga-estimators", package = "convey")}, with code that can be run on other populations. It also shows how to average the two estimates and to compute the standard error of the average.
+#'
+#' In small samples or domains, and with low inequality, \code{"barabesi"} is much too high, and \code{"langel"} is the better choice. In simple random samples of 100 people from a lognormal population with an index of 0.59, \code{"barabesi"} overestimated it by 5\%, and its 95\% confidence intervals had the index in 78\% of the samples. With an index of 0.36, these numbers were 16\% and 20\%. For \code{"langel"}, which underestimated the index, they were 1\%, and 91\% in both. If everyone has the same income, the index of \code{"barabesi"} is 0.10 with 100 people with equal weights, 0.53 with 10 and 1 with 2, and the one of \code{"langel"} is 0.
 #'
 #' @author Djalma Pessoa, Guilherme Jacob, and Anthony Damico
 #'
@@ -239,8 +242,11 @@ svyzenga.svyrep.design <-
     missings <- na.rm & is.na(incvar)
     w[missings] <- 0
 
+    # rows used by the estimate or by a replicate
+    used <- replicate_rows(design , w , missings)
+
     # check for negative incomes
-    if (any(incvar[w != 0] < 0 , na.rm = TRUE))
+    if (any(incvar[used] < 0 , na.rm = TRUE))
       stop(
         "The Zenga index is defined for non-negative numeric variables only."
       )
@@ -249,9 +255,7 @@ svyzenga.svyrep.design <-
     estimate <- rep(NA_real_ , length(labels))
     qq <- list()
     for (v in seq_along(labels)) {
-      # rows used by the replicates. without convey_prep, a row can have replicate
-      # weights and a sampling weight of zero
-      rows <- if (is.null(design$full_weights)) which(!missings[, v]) else which(w[, v] != 0)
+      rows <- which(used[, v])
       rows <- rows[order(incvar[rows , v])]
       y <- incvar[rows , v]
 
@@ -331,6 +335,9 @@ CalcZenga <- function(y , w , estimator = "barabesi") {
   y <- y[w != 0]
   w <- w[w != 0]
 
+  # nobody in the domain, or in a replicate of it
+  if (length(y) == 0) return(NA_real_)
+
   # reorder, unless the incomes are already sorted
   if (!isFALSE(is.unsorted(y))) {
     ordy <- order(y)
@@ -378,7 +385,10 @@ langel_parts <- function(y , w) {
   B <- Tot + A
   C <- Tot / (N * y) - Tot / B
   logH <- log(H / H.before)
-  logK <- log(K / K.after)
+  # if the income of a person is a small part of K , log(K / K.after) loses precision, and
+  # C is very large if the income is almost zero
+  part <- w * y / K
+  logK <- ifelse(part < 0.5 , -log1p(-pmin(part , 0.5)) , log(K / K.after))
 
   # first and last person
   logH[1] <- 0
@@ -426,8 +436,10 @@ CalcZenga_IF <- function(y , w , estimator = "barabesi") {
       from(parts$ratio / parts$H) -
       after(ifelse(parts$H.before == 0 , 0 , parts$ratio / parts$H.before))
     T4 <- (N * y - Tot) / N ^ 2 * sum(ifelse(y == 0 , 0 , parts$logK / y))
-    after.K <- ifelse(parts$K.after == 0 , 0 , parts$C / parts$K.after)
-    T5 <- y * (cumsum(parts$C / parts$K) - (cumsum(after.K) - after.K))
+    # C / K - C / K.after of the people before each one, without the difference of two
+    # numbers that are very large if an income is almost zero
+    change <- ifelse(parts$K.after == 0 , 0 , -parts$C * w * y / (parts$K * parts$K.after))
+    T5 <- y * (parts$C / parts$K + (cumsum(change) - change))
 
     # share of the people with no income
     T6 <- (y == 0) / N - sum(w[y == 0]) / N ^ 2

@@ -1,6 +1,14 @@
 # convey 2.1.1
 
-This version brings several variables to `svylorenz()` and corrects results in special cases. Estimates change only if people have an income equal to a relative threshold that the computer had rounded down or up, or if all the poor people of a domain have incomes of zero. Standard errors change also in `svygpg()` with several variables, if some replicates cannot be computed.
+This version brings several variables to `svylorenz()` and corrects results in special cases. Estimates change only:
+
+* if people have an income equal to a relative threshold that the computer had rounded down or up;
+* if all the poor people of a domain have incomes of zero;
+* in `svygini()`, if a calibration gave negative weights;
+* in `svygei()` and `svygeidec()`, if `epsilon` is almost 0 or almost 1, but not equal;
+* in `svyzenga()`, if nobody is in the domain or, with `estimator = "langel"`, if some incomes are almost zero.
+
+In these cases the standard errors change too. They also change in `svygpg()` with several variables, if some replicates cannot be computed, in `svyzenga()`, if some replicates have nobody from the domain, in `svyjdiv()`, with negative weights, and in designs without `convey_prep()`, if rows with a sampling weight of zero have replicate weights.
 
 ## New
 
@@ -19,6 +27,13 @@ This version brings several variables to `svylorenz()` and corrects results in s
 * `svyqsr()` stops if `alpha1` and `alpha2` are not between 0 and 1, or if `alpha1` is larger than `alpha2`. Before, it checked an argument `alpha` that does not exist, and `alpha1 = 0.9` divided the income of the richest 10% by the one of the poorest 90%.
 * `svyrich()` with `type_measure = "FGTT1"`, a relative threshold and `g` between 0 and 0.5 gives a warning in linearized designs: one person with an income just above the threshold can make the standard error much too large. The results do not change.
 * `svyrich()` with `type_measure = "Cha"` does not accept `g = 0`, for which the result was always zero.
+* `svygei()` and `svygeidec()` work with values of `epsilon` that are almost 0 or almost 1. Before, the results were wrong, without a message: the fourth value of `seq(-0.3, 0.3, by = 0.1)`, which is 5.6e-17 and not 0, gave an index of -4. With `epsilon = 1 + 1e-8`, the estimate looked right, but the standard error was more than twice too large. The two functions stop if `epsilon` is not one number, and large values of it do not overflow so soon.
+* `svygini()` counts the people with negative weights, which a calibration without bounds can give, as `svyatk()` and `svygei()` do. Before, it left them out. `svyjdiv()` left them out of the standard error only.
+* `svylorenz()` does not stop if one of the `quantiles` is at the exact share of a person, which can happen with equal weights, depending on their value. Before, it stopped with "replacement has length zero" in some of these designs.
+* Other arguments of `svylorenz()` for the graph, such as `cex = 0.5`, do not draw a horizontal line anymore. Before, the line was at the height of their value, or there was a warning if they were text. The function also stops if `quantiles` are not between 0 and 1, and the error about `xlim`, `ylim` and `col` is shown.
+* `svyzenga()` returns `NA` if nobody is in the domain. Before, `estimator = "barabesi"`, the default, returned 1, with a standard error of 0. In the same way, it took an index of 1 for the replicates with nobody from the domain, and now the standard error is missing if there are any, as in the other measures.
+* `svyzenga()` with `estimator = "langel"` is right also if some incomes are positive but almost zero, such as 1e-12.
+* In designs without `convey_prep()`, the replicates of all the measures use the rows that have replicate weights and a sampling weight of zero, as in the `survey` package. Before, the measures with an absolute threshold, `svyiqalpha()`, `svyisq()`, `svyqsr()`, `svygpg()`, `svyrmir()` left them out, and the components of `svygeidec()` and `svyjdivdec()` did not count them in the groups. `convey_prep()` still sets these replicate weights to zero, with a warning.
 * `icdf()` works in replicate-weighted designs, as its help page says. Before, it stopped with an error.
 * `densfun()` and `icdf()` stop if `x` is not one number or if there are several variables, and `densfun()` if `h` is not positive. Before, they returned one wrong number, or a negative density.
 
@@ -39,6 +54,7 @@ This version brings several variables to `svylorenz()` and corrects results in s
 * `test-derivatives.R` also compares with formulas by hand, in the two kinds of design, the measures with relative thresholds with other values of `quantiles`, `percent` and `g`, and with `strict = TRUE` and many people exactly at the threshold. `test-svyqsr.R` does the same for other groups. `test-icdf.R` compares `icdf()` in replicate-weighted designs with `svymean()`. The files of the corrections above check them.
 
 # convey 2.1.0
+* `test-svygei.R` compares `svygei()` with the formulas of Biewen and Jenkins (2003), `test-svyzenga.R` the default estimator with the one of Barabesi and others (2016), and `test-svylorenz.R` the linearized variable of the curve, and what is drawn in the graph, all written by hand. `test-designs.R` checks negative calibrated weights, and `test-without-convey_prep.R` replicate weights in rows with a sampling weight of zero, in all the measures that do not need `convey_prep()`.
 
 This version completes the multidimensional measures of version 2.0.0 and corrects `svyrmir()`. No other estimate or standard error changes.
 
