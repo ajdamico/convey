@@ -1,3 +1,7 @@
+# convey 1.2.2
+
+* `svygini()` has the argument `estimator`. The default, `"osier"`, is the estimator of Osier (2009) that it always used, whose result changes if all the weights are multiplied by a constant. `"eurostat"` is the one of Eurostat and of `laeken::gini()`, which does not depend on the scale of the weights. The help page has both formulas, and explains when the difference matters (#484).
+
 # convey 1.2.1
 
 * `[` never drops rows from a design prepared with `convey_prep()`. As `subset()`, it sets to zero the weights of the rows outside the domain, now also in replicate-weighted designs. Version 1.2.0 dropped the rows of these designs, so functions with a relative poverty or richness threshold stopped with an error. This also happened with `subset()` on multiply imputed designs, such as the ones of the Survey of Consumer Finances, because the `subset()` of the `survey` package uses `[` on each imputation.
