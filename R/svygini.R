@@ -282,7 +282,10 @@ svygini.DBIsvydesign <-
 
 # gini estimate function
 CalcGini <-
-  function(y, w, estimator = "osier") {
+  function(y, w, estimator = c("osier" , "eurostat")) {
+    # stop if the estimator is unknown
+    estimator <- match.arg(estimator)
+
     # filter observations
     y <- y[w > 0]
     w <- w[w > 0]
@@ -309,7 +312,10 @@ CalcGini <-
   }
 
 # gini linearized function
-CalcGini_IF <- function(y , w , estimator = "osier") {
+CalcGini_IF <- function(y , w , estimator = c("osier" , "eurostat")) {
+  # stop if the estimator is unknown
+  estimator <- match.arg(estimator)
+
   # filter observations
   w.all <- w
   y <- y[w > 0]

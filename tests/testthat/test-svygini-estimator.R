@@ -68,7 +68,19 @@ test_that("the default is the estimator of osier" , {
   w <- eusilc$rb050[o]
   hand <- sum((2 * cumsum(w) - 1) * y * w) / (sum(w) * sum(w * y)) - 1
   expect_equal(as.numeric(coef(svygini(~ eqincome , des))) , hand , tolerance = 1e-10)
-  expect_error(svygini(~ eqincome , des , estimator = "other") , "eurostat")
+})
+
+test_that("an unknown estimator stops, also in the internal functions" , {
+  y <- c(1 , 2 , 2 , 3 , 9 , 15 , 4)
+  w <- c(3 , 1 , 5 , 2 , 4 , 2 , 0)
+  for (d in list(des , rep)) {
+    expect_error(svygini(~ eqincome , d , estimator = "other") , "eurostat")
+    expect_error(svyby(~ eqincome , ~ hsize , d , svygini , estimator = "other") , "eurostat")
+  }
+  expect_error(convey:::CalcGini(y , w , "other") , "eurostat")
+  expect_error(convey:::CalcGini_IF(y , w , "other") , "eurostat")
+  expect_identical(convey:::CalcGini(y , w) , convey:::CalcGini(y , w , "osier"))
+  expect_identical(convey:::CalcGini_IF(y , w) , convey:::CalcGini_IF(y , w , "osier"))
 })
 
 test_that("the scale of the weights matters only in the default estimator" , {
