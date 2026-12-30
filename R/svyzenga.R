@@ -324,7 +324,10 @@ svyzenga.DBIsvydesign <-
 
 
 # estimators of Barabesi, Diana and Perri (2016) and of Langel and Tille (2012)
-CalcZenga <- function(y , w , estimator = "barabesi") {
+CalcZenga <- function(y , w , estimator = c("barabesi" , "langel")) {
+  # stop if the estimator is unknown
+  estimator <- match.arg(estimator)
+
   # filter observation
   y <- y[w != 0]
   w <- w[w != 0]
@@ -396,7 +399,10 @@ langel_parts <- function(y , w) {
 }
 
 # linearized functions of the two estimators
-CalcZenga_IF <- function(y , w , estimator = "barabesi") {
+CalcZenga_IF <- function(y , w , estimator = c("barabesi" , "langel")) {
+  # stop if the estimator is unknown
+  estimator <- match.arg(estimator)
+
   # treat null weights
   y <- ifelse(w == 0 , 0 , y)
 

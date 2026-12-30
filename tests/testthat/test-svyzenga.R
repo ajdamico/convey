@@ -22,7 +22,17 @@ test_that("the default is the estimator of barabesi and others" , {
     expect_identical(coef(a) , coef(b))
     expect_identical(vcov(a) , vcov(b))
     expect_false(isTRUE(all.equal(coef(a) , coef(svyzenga(~ y1 , d , estimator = "langel")))))
+  }
+})
+
+test_that("an unknown estimator stops, also in the internal functions" , {
+  for (d in small_ready()) {
     expect_error(svyzenga(~ y1 , d , estimator = "other") , "langel")
+    expect_error(svyby(~ y1 , ~ ag , d , svyzenga , estimator = "other") , "langel")
+  }
+  for (f in list(convey:::CalcZenga , convey:::CalcZenga_IF)) {
+    expect_error(f(1:3 , rep(1 , 3) , "other") , "langel")
+    expect_identical(f(1:3 , rep(1 , 3)) , f(1:3 , rep(1 , 3) , "barabesi"))
   }
 })
 
